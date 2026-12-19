@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jazz Chord Lab</title>
+  <meta name="description" content="Listen to a piano recording, see jazz chord names and voicings, get a clean piano score, and train your ear.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Jazz Chord Lab</h1>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#transcribe" data-tab="transcribe">Transcribe</a>
+      <a href="#ear" data-tab="ear">Ear training</a>
+    </nav>
+  </header>
+
+  <p class="hint">Best results: solo or jazz piano recordings. Full band songs work, but less accurately.</p>
+
+  <main>
+    <section id="transcribe">
+      <h2>Transcribe</h2>
+      <p>Chord names, voicings and a piano score from a recording. Coming together step by step.</p>
+    </section>
+
+    <section id="ear" hidden>
+      <h2>Ear training</h2>
+      <p>Chord quality, inversions, extensions and ii&ndash;V&ndash;I drills. Coming together step by step.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Jazz Chord Lab. Runs entirely in your browser; your audio never leaves your device.</p>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
