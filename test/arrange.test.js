@@ -167,3 +167,52 @@ test('arrange: voicing is filled from Rootless A when fewer than 2 notes are det
     assert.equal(v.end, s.end);
   }
 });
+
+test('arrange: the melody is the highest note of an onset even if it starts a little late', () => {
+  // E5 starts 12 ms after the chord: it is still the top of the same onset.
+  const notes = [n(36, 0, 2), ...chord([64, 67, 71, 74], 0, 2), n(76, 0.012, 2)];
+  const a = arrange(notes, { bpm: 120 });
+  assert.deepEqual(a.melody.map((x) => x.midi), [76]);
+  assert.ok(!a.voicing.some((x) => x.midi === 76));
+  assert.ok(a.voicing.some((x) => x.midi === 74));
+});
+
+test('arrange: a note tail just past the last beat makes no extra span', () => {
+  // Cmaj7 for 2 s, melody released at 2.02
+  const notes = [...chord([36, 64, 67, 71], 0, 2), n(76, 0, 2.02)];
+  const a = arrange(notes, { bpm: 120 });
+  assert.deepEqual(a.chords.map((c) => c.chord.symbol), ['Cmaj7']);
+  assert.deepEqual(a.bass.map((x) => x.midi), [36]);
+  assert.ok(!a.voicing.some((x) => x.amp === 0.5));
+});
+
+test('makeSpans: ignores slivers under 40 ms and merges a short final interval', () => {
+  const beats = [0, 0.5, 1, 1.5, 2];
+  const spans = makeSpans([...chord([48, 52, 55], 0, 2), n(72, 0, 2.03), n(74, 1.98, 0.3)], beats);
+  assert.equal(spans.at(-1).end, 2.28);
+  // D5 (1.98-2.28) starts a new span only from 2; the 20 ms before 2 does not split [0,2)
+  assert.deepEqual(spans.map((s) => s.start), [0, 2]);
+  assert.ok(!spans[1].notes.some((x) => x.midi === 72), 'C5 30 ms tail is a sliver');
+  const tail = makeSpans([...chord([48, 52, 55], 0, 2), n(72, 0, 2.02)], beats);
+  assert.deepEqual(tail.map((s) => [s.start, s.end]), [[0, 2.02]]);
+});
+
+test('arrange: a voicing note held into the next span is not reused as its bass', () => {
+  const notes = [
+    n(36, 0, 2), n(43, 0, 4), // C2, G2 held 0-4
+    ...chord([52, 59], 0, 2), n(76, 0, 2), // E3 B3, E5
+    ...chord([65, 69], 2, 2), n(77, 2, 2), // F4 A4, F5
+  ];
+  const a = arrange(notes, { bpm: 120 });
+  const inBoth = a.bass.filter((b) => a.voicing.some((v) => v.midi === b.midi && v.start === b.start));
+  assert.deepEqual(inBoth, []);
+});
+
+test('arrange: voicing notes end at their span end', () => {
+  const notes = [n(36, 0, 2), n(43, 0, 4), ...chord([52, 59], 0, 2), n(76, 0, 2), ...chord([65, 69], 2, 2), n(77, 2, 2)];
+  const a = arrange(notes, { bpm: 120 });
+  for (const v of a.voicing) {
+    const s = a.chords.find((c) => v.start >= c.start && v.start < c.end);
+    assert.ok(v.end <= s.end, `${v.midi} ends ${v.end} after span end ${s.end}`);
+  }
+});

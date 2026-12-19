@@ -16,7 +16,6 @@ const DEFAULT_SPLIT = 60;
 const BASS_MIN_AMP = 0.3;
 const FALLBACK_BASS_FLOOR = 36; // chord root in octave 2
 const MELODY_MIN_DUR = 0.08;
-const MELODY_LOW = 60;
 const MELODY_HIGH = 96;
 const PASSING_MAX_DUR = 0.25;
 const ONSET_MERGE = 0.03; // notes starting this close together share an onset
@@ -41,15 +40,20 @@ function spanAt(spans, t) {
  * still sounding. Returns the source notes of the line, in time order.
  */
 function skyline(notes) {
-  const sorted = [...notes].sort((a, b) => a.start - b.start || b.midi - a.midi);
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
   const line = [];
-  let groupStart = -Infinity;
-  for (const x of sorted) {
-    if (x.start - groupStart < ONSET_MERGE) continue; // a lower note of the same onset
-    groupStart = x.start;
+  for (let i = 0; i < sorted.length; ) {
+    // An onset group: notes starting within ONSET_MERGE of the group's first note.
+    let j = i;
+    let top = sorted[i];
+    while (j < sorted.length && sorted[j].start - sorted[i].start < ONSET_MERGE) {
+      if (sorted[j].midi > top.midi) top = sorted[j];
+      j++;
+    }
+    i = j;
     const prev = line.at(-1);
-    if (prev && prev.end > x.start + ONSET_MERGE && prev.midi > x.midi) continue;
-    line.push(x);
+    if (prev && prev.end > top.start + ONSET_MERGE && prev.midi > top.midi) continue;
+    line.push(top);
   }
   return line;
 }
@@ -59,12 +63,12 @@ const isStep = (a, b) => {
   return d === 1 || d === 2;
 };
 
-/** Melody: one line in key, a chord tone or tension, or a passing tone. */
+/**
+ * Melody: one line in key, a chord tone or tension, or a passing tone.
+ * Range: from the split (default 60) up to MIDI 96.
+ */
 function buildMelody(notes, spans, key, split) {
-  const low = Math.min(MELODY_LOW, split);
-  const pool = notes.filter(
-    (x) => x.midi >= split && x.midi >= low && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR,
-  );
+  const pool = notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
   const removed = new Set();
   let line = [];
   for (;;) {
@@ -130,7 +134,7 @@ export function arrange(notes, opts = {}) {
     const here = notes.filter((x) => overlaps(x, s) && !melodySources.has(x));
 
     // Bass: the lowest strong note below the split, preferring notes that start here.
-    const low = here.filter((x) => x.amp >= BASS_MIN_AMP && x.midi < split);
+    const low = here.filter((x) => x.amp >= BASS_MIN_AMP && x.midi < split && !usedVoicing.has(x));
     const starting = low.filter((x) => x.start >= s.start);
     const pick = (starting.length ? starting : low).reduce((a, b) => (a === null || b.midi < a.midi ? b : a), null);
     let bassMidi;
@@ -154,7 +158,8 @@ export function arrange(notes, opts = {}) {
       .sort((a, b) => b.amp - a.amp)
       .slice(0, MAX_VOICING);
     for (const x of chosen) usedVoicing.add(x);
-    const parts = chosen.map(copy);
+    // Clipped to the span: a held note belongs to this span's voicing only.
+    const parts = chosen.map((x) => ({ ...copy(x), start: Math.max(x.start, s.start), end: Math.min(x.end, s.end) }));
 
     if (parts.length < 2) {
       const options = suggestVoicings(chord.symbol);

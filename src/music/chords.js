@@ -66,6 +66,12 @@ const MISSING_REQUIRED = 0.6;
 const MISSING_THRESHOLD = 0.15;
 const SIMPLICITY = 0.04;
 const ROOT_IN_BASS = 0.35;
+// With a sustained bass, a candidate whose root is not heard at all (weight
+// below ABSENT_ROOT_WEIGHT) is penalised, so 'Am9/C' stays well behind 'Cmaj7'
+// over a C bass even after progression bonuses. Not applied without a bass,
+// so rootless voicings are still named.
+const ABSENT_ROOT = 0.3;
+const ABSENT_ROOT_WEIGHT = 0.05;
 const DIATONIC_ROOT = 0.1;
 const FOREIGN_BASS_SLASH = 0.2;
 const FOREIGN_BASS_MIN = 0.3;
@@ -128,6 +134,7 @@ export function nameChord(notes, key) {
       score -= MISSING_REQUIRED * type.required.filter((i) => w[pc(root + i)] < MISSING_THRESHOLD).length;
       score -= SIMPLICITY * (tones.length - 3);
       if (bass === root) score += ROOT_IN_BASS;
+      else if (bass !== null && w[root] < ABSENT_ROOT_WEIGHT) score -= ABSENT_ROOT;
       if (key && isDiatonic(root, key)) score += DIATONIC_ROOT;
       let slash = null;
       if (bass !== null && bass !== root) {

@@ -100,3 +100,12 @@ test('smoothChords estimates the key when none is given', () => {
   const out = smoothChords([span(0, [48, 52, 55, 59])]);
   assert.equal(out.length, 1);
 });
+
+test('smoothChords: a short tail span does not turn Cmaj7 into Am9/C', () => {
+  const key = { tonic: 4, mode: 'minor', score: 1 };
+  const spans = [
+    { start: 0, end: 2, notes: chord([36, 64, 67, 71, 76], 0, 2) },
+    { start: 2, end: 2.012, notes: [n(76, 2, 0.012)] },
+  ];
+  assert.equal(smoothChords(spans, key)[0].chord.symbol, 'Cmaj7');
+});

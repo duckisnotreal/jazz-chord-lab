@@ -111,3 +111,17 @@ test('parseSymbol splits root, quality and slash bass', () => {
   assert.equal(parseSymbol('Cxyz'), null);
   assert.equal(parseSymbol('H7'), null);
 });
+
+// A candidate whose root is absent must not come close to one whose root is the sustained bass.
+for (const [midis, want, absent] of [
+  [[36, 64, 67, 71, 76], 'Cmaj7', 'Am9/C'],
+  [[36, 64, 67, 71, 74, 76], 'Cmaj9', 'Am11/C'],
+]) {
+  test(`C2 + ${midis.slice(1).join(' ')} -> ${want}, ${absent} well behind`, () => {
+    const { best, candidates } = nameChord(chord(midis), { tonic: 4, mode: 'minor', score: 1 });
+    assert.equal(best.symbol, want);
+    const rival = candidates.find((c) => c.symbol === absent);
+    // more than any transition bonus (fifth fall + both diatonic = 0.5)
+    if (rival) assert.ok(best.score - rival.score > 0.6, `${best.score} vs ${rival.score}`);
+  });
+}
