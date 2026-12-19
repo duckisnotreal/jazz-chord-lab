@@ -8,6 +8,7 @@ import { pc } from './theory.js';
 const BY_QUALITY = new Map(CHORD_TYPES.map((t) => [t.quality, t]));
 
 const RH_FLOOR = 60; // the right hand sits at or above middle C
+const LOW_FLOORS = [60, 55, 52]; // rootless and quartal may step down to fit under `high`
 const DOMINANT = new Set(['7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt']);
 const QUARTAL_FROM_THIRD = new Set(['6', '69']);
 const QUARTAL_FROM_NINTH = new Set(['m7', 'm9', 'm11', '7sus4', '13sus4']);
@@ -46,7 +47,7 @@ function degrees(type) {
   const seventh = required[1]; // the 7th, or the 6th when there is no 7th; undefined for triads
   const fifth = [7, 6, 8].find(has);
   const ninth = has(1) ? 1 : has(3) && has(4) ? 3 : quality === 'm7b5' ? 5 : 2;
-  const thirteenth = !has(7) && has(8) ? 8 : 9;
+  const thirteenth = has(8) ? 8 : 9;
   const basic = new Set([0, third, fifth, seventh]);
   const color = intervals.filter((i) => !basic.has(i)).pop();
   return { third, seventh, fifth, ninth, thirteenth, color };
@@ -61,8 +62,8 @@ function degrees(type) {
  * @param {{low?:number, high?:number}} [opts]
  * @returns {Voicing[]}
  */
-export function suggestVoicings(symbol, opts = {}) {
-  const { low = 36, high = 84 } = opts;
+export function suggestVoicings(symbol, opts) {
+  const { low = 36, high = 84 } = opts ?? {};
   const parsed = parseSymbol(symbol);
   if (!parsed) return [];
   const { root, quality, bass } = parsed;
@@ -80,6 +81,13 @@ export function suggestVoicings(symbol, opts = {}) {
     if (all.every((m) => m >= low && m <= high)) result.push({ name, lh: [...lh], rh });
   };
   const placed = (intervals) => stack(intervals.map(at), rhFloor);
+  // Add a voicing built from a floor, stepping the floor down until it fits.
+  const addStepped = (name, build) => {
+    for (const f of LOW_FLOORS) {
+      const rh = build(Math.max(f, low));
+      if ([...lh, ...rh].every((m) => m >= low && m <= high)) return result.push({ name, lh: [...lh], rh });
+    }
+  };
 
   if (triad) {
     add('Shell', placed([d.third, d.fifth]));
@@ -93,8 +101,8 @@ export function suggestVoicings(symbol, opts = {}) {
     let five = DOMINANT.has(quality) ? d.thirteenth : d.fifth;
     const nine = d.ninth;
     if (quality === 'm11') three = 5; // the 11th replaces the 3rd
-    add('Rootless A', placed([three, five, d.seventh, nine]));
-    add('Rootless B', placed([d.seventh, nine, three, five]));
+    addStepped('Rootless A', (f) => stack([three, five, d.seventh, nine].map(at), f));
+    addStepped('Rootless B', (f) => stack([d.seventh, nine, three, five].map(at), f));
   }
 
   // Drop 2: close-position stack (root, 3rd, 5th or colour tone, 7th), then the
@@ -119,7 +127,7 @@ export function suggestVoicings(symbol, opts = {}) {
 
   if (QUARTAL_FROM_THIRD.has(quality) || QUARTAL_FROM_NINTH.has(quality)) {
     const start = at(QUARTAL_FROM_THIRD.has(quality) ? d.third : 2);
-    add('Quartal', stack([0, 5, 10, 15].map((s) => start + s), rhFloor));
+    addStepped('Quartal', (f) => stack([0, 5, 10, 15].map((x) => start + x), f));
   }
 
   return result;

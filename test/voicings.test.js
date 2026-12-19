@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestVoicings } from '../src/music/voicings.js';
-import { CHORD_TYPES } from '../src/music/chords.js';
+import { CHORD_TYPES, chordTones } from '../src/music/chords.js';
 
 const byName = (list, name) => list.find((v) => v.name === name);
 const pcs = (midis) => [...new Set(midis.map((m) => m % 12))].sort((a, b) => a - b);
@@ -102,7 +102,8 @@ test('every voicing for every root and quality is playable', () => {
       for (const v of list) {
         assert.equal(v.lh.length, 1, sym);
         assert.ok(v.lh[0] >= 36 && v.lh[0] <= 47, `${sym} ${v.name} lh`);
-        assert.ok(v.rh[0] >= 60, `${sym} ${v.name} rh low`);
+        const floor = ['Rootless A', 'Rootless B', 'Quartal'].includes(v.name) ? 52 : 60;
+        assert.ok(v.rh[0] >= floor, `${sym} ${v.name} rh low`);
         for (const m of [...v.lh, ...v.rh]) assert.ok(m >= 36 && m <= 84, `${sym} ${v.name} range`);
         assert.deepEqual(v.rh, [...v.rh].sort((a, b) => a - b));
         assert.equal(new Set(v.rh).size, v.rh.length);
@@ -114,5 +115,44 @@ test('every voicing for every root and quality is playable', () => {
 test('low and high options bound every note', () => {
   for (const v of suggestVoicings('Dm9', { low: 40, high: 80 })) {
     for (const m of [...v.lh, ...v.rh]) assert.ok(m >= 40 && m <= 80);
+  }
+});
+
+test('G7b13 rootless uses the b13, not the natural 13', () => {
+  const v = suggestVoicings('G7b13');
+  for (const name of ['Rootless A', 'Rootless B']) {
+    const p = pcs(byName(v, name).rh);
+    assert.ok(p.includes(3), name);
+    assert.ok(!p.includes(4), name); // no natural 13 (E)
+  }
+});
+
+test('rootless and quartal voicings are present for the common qualities in every key', () => {
+  for (let r = 0; r < 12; r++) {
+    for (const q of ['m7', '7', 'maj7', 'm7b5', '9', '13', 'm9']) {
+      const names = suggestVoicings(NAMES[r] + q).map((v) => v.name);
+      assert.ok(names.includes('Rootless A') && names.includes('Rootless B'), NAMES[r] + q);
+    }
+    for (const q of ['m7', 'm9', 'm11', '7sus4']) {
+      assert.ok(suggestVoicings(NAMES[r] + q).some((v) => v.name === 'Quartal'), NAMES[r] + q);
+    }
+  }
+});
+
+test('every right-hand pitch class belongs to the chord or an allowed extension', () => {
+  const DOMINANT = ['7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt'];
+  for (let r = 0; r < 12; r++) {
+    for (const t of CHORD_TYPES) {
+      const sym = NAMES[r] + t.quality;
+      const ok = new Set(chordTones(sym));
+      if (DOMINANT.includes(t.quality)) ok.add((r + 9) % 12); // 13
+      if (t.quality === 'm7b5' || t.quality === 'm11') ok.add((r + 5) % 12); // 11
+      ok.add((r + 2) % 12); // natural 9 is an allowed extension
+      if (t.quality === '7b13' || t.quality === '7alt') ok.delete((r + 9) % 12);
+      for (const v of suggestVoicings(sym)) {
+        const allowed = v.name === 'Quartal' ? new Set([...ok, (r + 5) % 12]) : ok; // quartal stacks reach the 11
+        for (const m of v.rh) assert.ok(allowed.has(m % 12), `${sym} ${v.name} has stray pc ${m % 12}`);
+      }
+    }
   }
 });

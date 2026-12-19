@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHORD_TYPES, pcWeights, nameChord, chordTones } from '../src/music/chords.js';
+import { CHORD_TYPES, pcWeights, nameChord, chordTones, parseSymbol } from '../src/music/chords.js';
 import { chord, n } from './helpers.js';
 
 const sym = (midis, key) => nameChord(chord(midis), key).best.symbol;
@@ -103,8 +103,7 @@ test('chordTones parses symbols', () => {
   assert.deepEqual(chordTones('H7'), []);
 });
 
-test('parseSymbol splits root, quality and slash bass', async () => {
-  const { parseSymbol } = await import('../src/music/chords.js');
+test('parseSymbol splits root, quality and slash bass', () => {
   assert.deepEqual(parseSymbol('F/A'), { root: 5, quality: '', bass: 9 });
   assert.deepEqual(parseSymbol('Bb7b9'), { root: 10, quality: '7b9', bass: null });
   assert.deepEqual(parseSymbol('F#m7b5/C'), { root: 6, quality: 'm7b5', bass: 0 });
