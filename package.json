@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Jazz chord transcriber, voicings, sheet music and ear training. Static site, no build step.",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "vendor": "node scripts/vendor.mjs"
   },
   "engines": { "node": ">=20" }
 }

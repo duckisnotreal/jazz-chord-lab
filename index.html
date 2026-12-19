@@ -9,6 +9,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <!-- Bare imports used by the vendored Basic Pitch (see scripts/vendor.mjs). -->
+  <script type="importmap">
+    {
+      "imports": {
+        "@tensorflow/tfjs": "./vendor/tf-shim.js",
+        "@tonejs/midi": "./vendor/midi-stub.js"
+      }
+    }
+  </script>
 </head>
 <body>
   <header class="site-header">
