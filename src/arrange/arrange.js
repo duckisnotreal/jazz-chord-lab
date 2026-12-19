@@ -98,6 +98,57 @@ function buildMelody(notes, spans, key, split) {
 }
 
 /**
+ * The bass written when none is heard: the chord's bass (or root) in octave 2,
+ * held for the whole span.
+ * @returns {Note}
+ */
+export function fallbackBass(span, chord) {
+  return { start: span.start, end: span.end, midi: FALLBACK_BASS_FLOOR + (chord.bass ?? chord.root), amp: FILL_AMP };
+}
+
+/**
+ * The voicing of one chord span: chord tones heard in `pool` strictly between
+ * the bass and the lowest melody note, strongest first (at most 4), clipped
+ * to the span. With fewer than 2, Rootless A (or the first suggestion) fills
+ * in under the melody.
+ * @param {{start:number,end:number}} span
+ * @param {import('../music/theory.js').ChordGuess} chord
+ * @param {number} bassMidi
+ * @param {Note[]} melody the arrangement's melody line
+ * @param {Note[]} pool notes free to use in this span
+ * @returns {{voicing: Note[], used: Note[]}} the voicing notes and the pool notes they came from
+ */
+export function voiceSpan(span, chord, bassMidi, melody, pool) {
+  const tops = melody.filter((m) => overlaps(m, span)).map((m) => m.midi);
+  const upper = tops.length ? Math.min(...tops) : Infinity;
+  const used = pool
+    .filter((x) => overlaps(x, span) && x.midi > bassMidi && x.midi < upper && chord.tones.includes(pc(x.midi)))
+    .sort((a, b) => b.amp - a.amp)
+    .slice(0, MAX_VOICING);
+  // Clipped to the span: a held note belongs to this span's voicing only.
+  const parts = used.map((x) => ({ ...copy(x), start: Math.max(x.start, span.start), end: Math.min(x.end, span.end) }));
+
+  if (parts.length < 2) {
+    const options = suggestVoicings(chord.symbol);
+    const v = options.find((o) => o.name === 'Rootless A') ?? options[0];
+    if (v) {
+      let rh = v.rh;
+      // Move the whole voicing down by octaves until it sits under the melody.
+      while (Number.isFinite(upper) && Math.max(...rh) >= upper && Math.min(...rh) - 12 > bassMidi) {
+        rh = rh.map((m) => m - 12);
+      }
+      for (const midi of rh) {
+        if (parts.length >= MAX_VOICING) break;
+        if (midi > bassMidi && midi < upper && !parts.some((p) => p.midi === midi)) {
+          parts.push({ start: span.start, end: span.end, midi, amp: FILL_AMP });
+        }
+      }
+    }
+  }
+  return { voicing: parts, used };
+}
+
+/**
  * Arrange notes for two hands.
  * @param {Note[]} notes
  * @param {{split?:number, bpm?:number}} [opts]
@@ -145,39 +196,14 @@ export function arrange(notes, opts = {}) {
         bass.push(copy(pick));
       }
     } else {
-      bassMidi = FALLBACK_BASS_FLOOR + (chord.bass ?? chord.root);
-      bass.push({ start: s.start, end: s.end, midi: bassMidi, amp: FILL_AMP });
+      const fill = fallbackBass(s, chord);
+      bassMidi = fill.midi;
+      bass.push(fill);
     }
 
-    // Voicing: chord tones strictly between the bass and the melody, strongest first.
-    const tops = melody.filter((m) => overlaps(m, s)).map((m) => m.midi);
-    const upper = tops.length ? Math.min(...tops) : Infinity;
-    const chosen = here
-      .filter((x) => !usedBass.has(x) && !usedVoicing.has(x))
-      .filter((x) => x.midi > bassMidi && x.midi < upper && chord.tones.includes(pc(x.midi)))
-      .sort((a, b) => b.amp - a.amp)
-      .slice(0, MAX_VOICING);
-    for (const x of chosen) usedVoicing.add(x);
-    // Clipped to the span: a held note belongs to this span's voicing only.
-    const parts = chosen.map((x) => ({ ...copy(x), start: Math.max(x.start, s.start), end: Math.min(x.end, s.end) }));
-
-    if (parts.length < 2) {
-      const options = suggestVoicings(chord.symbol);
-      const v = options.find((o) => o.name === 'Rootless A') ?? options[0];
-      if (v) {
-        let rh = v.rh;
-        // Move the whole voicing down by octaves until it sits under the melody.
-        while (Number.isFinite(upper) && Math.max(...rh) >= upper && Math.min(...rh) - 12 > bassMidi) {
-          rh = rh.map((m) => m - 12);
-        }
-        for (const midi of rh) {
-          if (parts.length >= MAX_VOICING) break;
-          if (midi > bassMidi && midi < upper && !parts.some((p) => p.midi === midi)) {
-            parts.push({ start: s.start, end: s.end, midi, amp: FILL_AMP });
-          }
-        }
-      }
-    }
+    const pool = here.filter((x) => !usedBass.has(x) && !usedVoicing.has(x));
+    const { voicing: parts, used } = voiceSpan(s, chord, bassMidi, melody, pool);
+    for (const x of used) usedVoicing.add(x);
     voicing.push(...parts);
   }
 
