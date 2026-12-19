@@ -1,0 +1,181 @@
+// Clean piano arrangement: melody on top (right hand), the chord voicing
+// under it, and the bass note in the left hand.
+import { pc } from '../music/theory.js';
+import { estimateKey } from '../music/key.js';
+import { smoothChords } from '../music/progression.js';
+import { suggestVoicings } from '../music/voicings.js';
+import { estimateTempo } from '../analysis/tempo.js';
+import { makeSpans } from '../analysis/spans.js';
+
+/** @typedef {import('../music/theory.js').Note} Note */
+/** @typedef {import('../music/theory.js').Key} Key */
+/** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
+/** @typedef {import('../music/theory.js').Arrangement} Arrangement */
+
+const DEFAULT_SPLIT = 60;
+const BASS_MIN_AMP = 0.3;
+const FALLBACK_BASS_FLOOR = 36; // chord root in octave 2
+const MELODY_MIN_DUR = 0.08;
+const MELODY_LOW = 60;
+const MELODY_HIGH = 96;
+const PASSING_MAX_DUR = 0.25;
+const ONSET_MERGE = 0.03; // notes starting this close together share an onset
+const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
+const MAX_VOICING = 4;
+const FILL_AMP = 0.5;
+
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+const NATURAL_MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+const inKey = (midi, key) => (key.mode === 'minor' ? NATURAL_MINOR : MAJOR_SCALE).includes(pc(midi - key.tonic));
+const copy = (x) => ({ start: x.start, end: x.end, midi: x.midi, amp: x.amp });
+const overlaps = (x, s) => Math.min(x.end, s.end) > Math.max(x.start, s.start);
+
+/** The span a time falls in (the last span for times at or after its end). */
+function spanAt(spans, t) {
+  return spans.find((s) => t >= s.start && t < s.end) ?? (t >= spans.at(-1).end ? spans.at(-1) : spans[0]);
+}
+
+/**
+ * Skyline: at each onset the highest note, unless a higher melody note is
+ * still sounding. Returns the source notes of the line, in time order.
+ */
+function skyline(notes) {
+  const sorted = [...notes].sort((a, b) => a.start - b.start || b.midi - a.midi);
+  const line = [];
+  let groupStart = -Infinity;
+  for (const x of sorted) {
+    if (x.start - groupStart < ONSET_MERGE) continue; // a lower note of the same onset
+    groupStart = x.start;
+    const prev = line.at(-1);
+    if (prev && prev.end > x.start + ONSET_MERGE && prev.midi > x.midi) continue;
+    line.push(x);
+  }
+  return line;
+}
+
+const isStep = (a, b) => {
+  const d = Math.abs(a - b);
+  return d === 1 || d === 2;
+};
+
+/** Melody: one line in key, a chord tone or tension, or a passing tone. */
+function buildMelody(notes, spans, key, split) {
+  const low = Math.min(MELODY_LOW, split);
+  const pool = notes.filter(
+    (x) => x.midi >= split && x.midi >= low && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR,
+  );
+  const removed = new Set();
+  let line = [];
+  for (;;) {
+    line = skyline(pool.filter((x) => !removed.has(x)));
+    const bad = line.filter((x, i) => {
+      if (inKey(x.midi, key)) return false;
+      const { chord } = spanAt(spans, x.start);
+      if (chord.symbol !== '') {
+        const fits = [...chord.tones, ...TENSIONS.map((t) => pc(chord.root + t))];
+        if (fits.includes(pc(x.midi))) return false;
+      }
+      const prev = line[i - 1];
+      const next = line[i + 1];
+      const passing =
+        x.end - x.start <= PASSING_MAX_DUR &&
+        prev && next &&
+        inKey(prev.midi, key) && inKey(next.midi, key) &&
+        isStep(prev.midi, x.midi) && isStep(next.midi, x.midi);
+      return !passing;
+    });
+    if (!bad.length) break;
+    for (const x of bad) removed.add(x);
+  }
+  const melody = line.map(copy);
+  for (let i = 0; i + 1 < melody.length; i++) melody[i].end = Math.min(melody[i].end, melody[i + 1].start);
+  return { melody, sources: new Set(line) };
+}
+
+/**
+ * Arrange notes for two hands.
+ * @param {Note[]} notes
+ * @param {{split?:number, bpm?:number}} [opts]
+ * @returns {Arrangement}
+ */
+export function arrange(notes, opts = {}) {
+  const split = opts.split ?? DEFAULT_SPLIT;
+  let bpm;
+  let beats;
+  if (opts.bpm) {
+    bpm = opts.bpm;
+    beats = [];
+    if (notes.length) {
+      const first = Math.min(...notes.map((x) => x.start));
+      const last = Math.max(...notes.map((x) => x.end));
+      for (let t = first; t < last; t += 60 / bpm) beats.push(t);
+    }
+  } else {
+    ({ bpm, beats } = estimateTempo(notes));
+  }
+  const key = estimateKey(notes);
+  const chords = smoothChords(makeSpans(notes, beats), key);
+  if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
+
+  const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);
+  const bass = [];
+  const voicing = [];
+  const usedBass = new Set();
+  const usedVoicing = new Set();
+
+  for (const s of chords) {
+    const { chord } = s;
+    if (chord.symbol === '') continue;
+    const here = notes.filter((x) => overlaps(x, s) && !melodySources.has(x));
+
+    // Bass: the lowest strong note below the split, preferring notes that start here.
+    const low = here.filter((x) => x.amp >= BASS_MIN_AMP && x.midi < split);
+    const starting = low.filter((x) => x.start >= s.start);
+    const pick = (starting.length ? starting : low).reduce((a, b) => (a === null || b.midi < a.midi ? b : a), null);
+    let bassMidi;
+    if (pick) {
+      bassMidi = pick.midi;
+      if (!usedBass.has(pick)) {
+        usedBass.add(pick);
+        bass.push(copy(pick));
+      }
+    } else {
+      bassMidi = FALLBACK_BASS_FLOOR + (chord.bass ?? chord.root);
+      bass.push({ start: s.start, end: s.end, midi: bassMidi, amp: FILL_AMP });
+    }
+
+    // Voicing: chord tones strictly between the bass and the melody, strongest first.
+    const tops = melody.filter((m) => overlaps(m, s)).map((m) => m.midi);
+    const upper = tops.length ? Math.min(...tops) : Infinity;
+    const chosen = here
+      .filter((x) => !usedBass.has(x) && !usedVoicing.has(x))
+      .filter((x) => x.midi > bassMidi && x.midi < upper && chord.tones.includes(pc(x.midi)))
+      .sort((a, b) => b.amp - a.amp)
+      .slice(0, MAX_VOICING);
+    for (const x of chosen) usedVoicing.add(x);
+    const parts = chosen.map(copy);
+
+    if (parts.length < 2) {
+      const options = suggestVoicings(chord.symbol);
+      const v = options.find((o) => o.name === 'Rootless A') ?? options[0];
+      if (v) {
+        let rh = v.rh;
+        // Move the whole voicing down by octaves until it sits under the melody.
+        while (Number.isFinite(upper) && Math.max(...rh) >= upper && Math.min(...rh) - 12 > bassMidi) {
+          rh = rh.map((m) => m - 12);
+        }
+        for (const midi of rh) {
+          if (parts.length >= MAX_VOICING) break;
+          if (midi > bassMidi && midi < upper && !parts.some((p) => p.midi === midi)) {
+            parts.push({ start: s.start, end: s.end, midi, amp: FILL_AMP });
+          }
+        }
+      }
+    }
+    voicing.push(...parts);
+  }
+
+  voicing.sort((a, b) => a.start - b.start || a.midi - b.midi);
+  return { bpm, beats, key, chords, melody, voicing, bass, split };
+}
