@@ -1,6 +1,7 @@
 // Viterbi smoothing of chord candidates across a progression.
 import { pc } from './theory.js';
 import { nameChord } from './chords.js';
+import { estimateKey } from './key.js';
 
 /** @typedef {import('./theory.js').Key} Key */
 /** @typedef {import('./theory.js').ChordGuess} ChordGuess */
@@ -20,7 +21,8 @@ function diatonic(p, key) {
 }
 
 /** Transition bonus from chord a to chord b. Uses roots (slash basses ignored). */
-function transition(a, b, key) {
+export function transition(a, b, key) {
+  if (a.symbol === '' || b.symbol === '') return 0; // silence is not a chord
   let t = 0;
   if (a.root === b.root && a.quality === b.quality) t += SAME_CHORD;
   const down = pc(a.root - b.root);
@@ -37,7 +39,7 @@ function transition(a, b, key) {
  * @param {Key} key
  * @returns {ChordSpan[]}
  */
-export function smoothChords(spans, key) {
+export function smoothChords(spans, key = estimateKey(spans.flatMap((s) => s.notes))) {
   if (!spans.length) return [];
   const cands = spans.map((s) => nameChord(s.notes, key).candidates);
   // Spans with no candidates (silence) get a single empty placeholder.

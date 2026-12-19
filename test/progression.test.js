@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { estimateKey } from '../src/music/key.js';
-import { smoothChords } from '../src/music/progression.js';
+import { smoothChords, transition } from '../src/music/progression.js';
 import { nameChord } from '../src/music/chords.js';
 import { chord, n } from './helpers.js';
 
@@ -67,4 +67,36 @@ test('smoothChords handles empty spans list and silent spans', () => {
   assert.equal(out.length, 2);
   assert.equal(out[0].chord.symbol, '');
   assert.deepEqual(out[0].candidates, []);
+});
+
+const g = (root, quality, symbol = 'x') => ({ symbol, root, quality, bass: null, tones: [], score: 0 });
+const SILENCE = g(0, '', '');
+
+test('transition: same chord +0.3 (non-diatonic roots isolate it)', () => {
+  assert.ok(Math.abs(transition(g(1, 'm7'), g(1, 'm7'), C_MAJOR) - 0.3) < 1e-9);
+});
+
+test('transition: root falls a 5th +0.4, plus 0.1 when both diatonic', () => {
+  assert.ok(Math.abs(transition(g(1, 'm7'), g(6, 'm7'), C_MAJOR) - 0.4) < 1e-9); // Db -> Gb
+  assert.ok(Math.abs(transition(g(2, 'm7'), g(7, '7'), C_MAJOR) - 0.5) < 1e-9); // D -> G
+});
+
+test('transition: tritone sub needs a dominant and a half-step drop', () => {
+  assert.ok(Math.abs(transition(g(1, '7'), g(0, 'maj7'), { tonic: 6, mode: 'major', score: 1 }) - 0.25) < 1e-9);
+  assert.equal(transition(g(1, 'maj7'), g(0, 'maj7'), { tonic: 6, mode: 'major', score: 1 }), 0);
+});
+
+test('transition: both diatonic +0.1, otherwise 0', () => {
+  assert.ok(Math.abs(transition(g(0, 'maj7'), g(4, 'm7'), C_MAJOR) - 0.1) < 1e-9);
+  assert.equal(transition(g(0, 'maj7'), g(1, 'maj7'), C_MAJOR), 0);
+});
+
+test('transition: silence gives no bonus either way', () => {
+  assert.equal(transition(g(7, '7'), SILENCE, C_MAJOR), 0);
+  assert.equal(transition(SILENCE, g(7, '7'), C_MAJOR), 0);
+});
+
+test('smoothChords estimates the key when none is given', () => {
+  const out = smoothChords([span(0, [48, 52, 55, 59])]);
+  assert.equal(out.length, 1);
 });
