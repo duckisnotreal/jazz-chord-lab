@@ -163,21 +163,28 @@ function parseNote(name) {
 }
 
 /**
+ * Split an ASCII chord symbol into root pitch class, quality and slash bass
+ * (pitch class or null), e.g. 'F/A' -> {root:5, quality:'', bass:9}.
+ * Returns null for '' or a symbol with an unknown quality.
+ * @param {string} symbol
+ * @returns {{root:number, quality:string, bass:number|null}|null}
+ */
+export function parseSymbol(symbol) {
+  const m = SYMBOL_RE.exec(symbol ?? '');
+  if (!m || !BY_QUALITY.has(m[2])) return null;
+  return { root: parseNote(m[1]), quality: m[2], bass: m[3] ? parseNote(m[3]) : null };
+}
+
+/**
  * Pitch classes of a chord symbol, e.g. 'Bb7' -> [10,2,5,8]. A slash bass not
  * in the chord is appended. Returns [] for '' or an unknown symbol.
  * @param {string} symbol
  * @returns {number[]}
  */
 export function chordTones(symbol) {
-  const m = SYMBOL_RE.exec(symbol ?? '');
-  if (!m) return [];
-  const type = BY_QUALITY.get(m[2]);
-  if (!type) return [];
-  const root = parseNote(m[1]);
-  const tones = type.intervals.map((i) => pc(root + i));
-  if (m[3]) {
-    const b = parseNote(m[3]);
-    if (!tones.includes(b)) tones.push(b);
-  }
+  const parsed = parseSymbol(symbol);
+  if (!parsed) return [];
+  const tones = BY_QUALITY.get(parsed.quality).intervals.map((i) => pc(parsed.root + i));
+  if (parsed.bass !== null && !tones.includes(parsed.bass)) tones.push(parsed.bass);
   return tones;
 }

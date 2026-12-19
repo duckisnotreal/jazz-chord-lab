@@ -102,3 +102,13 @@ test('chordTones parses symbols', () => {
   assert.deepEqual(chordTones(''), []);
   assert.deepEqual(chordTones('H7'), []);
 });
+
+test('parseSymbol splits root, quality and slash bass', async () => {
+  const { parseSymbol } = await import('../src/music/chords.js');
+  assert.deepEqual(parseSymbol('F/A'), { root: 5, quality: '', bass: 9 });
+  assert.deepEqual(parseSymbol('Bb7b9'), { root: 10, quality: '7b9', bass: null });
+  assert.deepEqual(parseSymbol('F#m7b5/C'), { root: 6, quality: 'm7b5', bass: 0 });
+  assert.equal(parseSymbol(''), null);
+  assert.equal(parseSymbol('Cxyz'), null);
+  assert.equal(parseSymbol('H7'), null);
+});
