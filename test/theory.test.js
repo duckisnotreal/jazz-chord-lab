@@ -25,6 +25,17 @@ test('spellPc with no key uses Db Eb F# Ab Bb', () => {
   assert.equal(spellPc(-1), 'B');
 });
 
+test('C major and A minor spell black keys with the default names', () => {
+  const names = [1, 3, 6, 8, 10];
+  assert.deepEqual(names.map((p) => spellPc(p, { tonic: 0, mode: 'major' })), ['Db', 'Eb', 'F#', 'Ab', 'Bb']);
+  assert.deepEqual(names.map((p) => spellPc(p, { tonic: 9, mode: 'minor' })), ['Db', 'Eb', 'F#', 'Ab', 'Bb']);
+  assert.equal(spellPc(10, { tonic: 0, mode: 'major' }), 'Bb');
+  assert.equal(noteName(70, { tonic: 0, mode: 'major' }), 'Bb4');
+  // other sharp keys keep sharps
+  assert.equal(spellPc(10, { tonic: 7, mode: 'major' }), 'A#');
+  assert.equal(spellPc(1, { tonic: 4, mode: 'minor' }), 'C#');
+});
+
 test('usesFlats: majors and relative-major minors', () => {
   for (const t of [5, 10, 3, 8, 1]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), true, `maj ${t}`);
   for (const t of [0, 7, 2, 9, 4, 11, 6]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), false, `maj ${t}`);

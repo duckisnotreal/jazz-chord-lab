@@ -30,9 +30,14 @@ export function usesFlats(key) {
   return FLAT_MAJOR_TONICS.has(majorTonic);
 }
 
-/** Spell a pitch class, e.g. 'Bb' or 'F#'. */
+/**
+ * Spell a pitch class, e.g. 'Bb' or 'F#'. C major and A minor have no
+ * accidentals of their own, so they spell black keys with the default names
+ * (Db Eb F# Ab Bb), like no key. Other sharp keys use sharps.
+ */
 export function spellPc(p, key) {
-  const names = usesFlats(key) ? FLAT_NAMES : SHARP_NAMES;
+  const noAccidentals = key && pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic) === 0;
+  const names = !key || noAccidentals || usesFlats(key) ? FLAT_NAMES : SHARP_NAMES;
   return names[pc(p)];
 }
 

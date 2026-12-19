@@ -1,0 +1,183 @@
+// Jazz chord dictionary and chord naming from a set of notes.
+import { pc, spellPc } from './theory.js';
+
+/** @typedef {import('./theory.js').Note} Note */
+/** @typedef {import('./theory.js').Key} Key */
+/** @typedef {import('./theory.js').ChordGuess} ChordGuess */
+
+// quality -> intervals from the root
+const DICTIONARY = [
+  ['', [0, 4, 7]],
+  ['m', [0, 3, 7]],
+  ['dim', [0, 3, 6]],
+  ['aug', [0, 4, 8]],
+  ['sus2', [0, 2, 7]],
+  ['sus4', [0, 5, 7]],
+  ['6', [0, 4, 7, 9]],
+  ['m6', [0, 3, 7, 9]],
+  ['69', [0, 4, 7, 9, 2]],
+  ['maj7', [0, 4, 7, 11]],
+  ['m7', [0, 3, 7, 10]],
+  ['7', [0, 4, 7, 10]],
+  ['m7b5', [0, 3, 6, 10]],
+  ['dim7', [0, 3, 6, 9]],
+  ['mMaj7', [0, 3, 7, 11]],
+  ['7sus4', [0, 5, 7, 10]],
+  ['maj9', [0, 4, 7, 11, 2]],
+  ['m9', [0, 3, 7, 10, 2]],
+  ['9', [0, 4, 7, 10, 2]],
+  ['m11', [0, 3, 7, 10, 2, 5]],
+  ['maj7#11', [0, 4, 7, 11, 6]],
+  ['13', [0, 4, 7, 10, 2, 9]],
+  ['13sus4', [0, 5, 7, 10, 2, 9]],
+  ['7b9', [0, 4, 7, 10, 1]],
+  ['7#9', [0, 4, 7, 10, 3]],
+  ['7#11', [0, 4, 7, 10, 6]],
+  ['7b13', [0, 4, 7, 10, 8]],
+  ['7alt', [0, 4, 10, 1, 3, 8]],
+  ['m9b5', [0, 3, 6, 10, 2]],
+];
+
+/**
+ * Required tones: the 3rd (major 3rd first, then minor, then the 4th or 2nd
+ * for sus chords), plus the 7th, or the 6th when there is no 7th.
+ * Root and 5th are optional, so rootless voicings still match.
+ */
+function requiredOf(intervals) {
+  const has = (i) => intervals.includes(i);
+  const req = [[4, 3, 5, 2].find(has)];
+  const seventh = [10, 11].find(has) ?? (has(9) ? 9 : undefined);
+  if (seventh !== undefined) req.push(seventh);
+  return req;
+}
+
+/** @type {{quality:string, intervals:number[], required:number[]}[]} */
+export const CHORD_TYPES = DICTIONARY.map(([quality, intervals]) => ({
+  quality,
+  intervals,
+  required: requiredOf(intervals),
+}));
+
+const BY_QUALITY = new Map(CHORD_TYPES.map((t) => [t.quality, t]));
+
+// Scoring weights: the plan's numbers, unchanged (all tests pass with them).
+const FOREIGN = 1.0;
+const MISSING_REQUIRED = 0.6;
+const MISSING_THRESHOLD = 0.15;
+const SIMPLICITY = 0.04;
+const ROOT_IN_BASS = 0.35;
+const DIATONIC_ROOT = 0.1;
+const FOREIGN_BASS_SLASH = 0.2;
+const FOREIGN_BASS_MIN = 0.3;
+// A note counts as the "sustained" bass if its weight is at least this share
+// of the heaviest note, so a short ghost note low down is not the bass.
+const BASS_MIN_SHARE = 0.25;
+
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+const NATURAL_MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+const noteWeight = (note) => Math.max(0, note.end - note.start) * note.amp;
+
+/**
+ * Pitch-class weights: duration x amp summed per pitch class, normalised to max 1.
+ * @param {Note[]} notes
+ * @returns {number[]}
+ */
+export function pcWeights(notes) {
+  const w = new Array(12).fill(0);
+  for (const note of notes) w[pc(note.midi)] += noteWeight(note);
+  const max = Math.max(...w);
+  return max > 0 ? w.map((x) => x / max) : w;
+}
+
+/** Pitch class of the lowest sustained note, or null. */
+function bassPc(notes) {
+  const maxW = Math.max(0, ...notes.map(noteWeight));
+  if (maxW <= 0) return null;
+  let low = null;
+  for (const note of notes) {
+    if (noteWeight(note) >= BASS_MIN_SHARE * maxW && (low === null || note.midi < low.midi)) low = note;
+  }
+  return low ? pc(low.midi) : null;
+}
+
+function isDiatonic(p, key) {
+  const scale = key.mode === 'minor' ? NATURAL_MINOR : MAJOR_SCALE;
+  return scale.includes(pc(p - key.tonic));
+}
+
+const EMPTY = Object.freeze({ symbol: '', root: 0, quality: '', bass: null, tones: [], score: 0 });
+
+/**
+ * Name the chord the notes make.
+ * @param {Note[]} notes
+ * @param {Key} [key]
+ * @returns {{best: ChordGuess, candidates: ChordGuess[]}}
+ */
+export function nameChord(notes, key) {
+  const w = pcWeights(notes);
+  if (!w.some((x) => x > 0)) return { best: { ...EMPTY, tones: [] }, candidates: [] };
+  const bass = bassPc(notes);
+  const all = [];
+  for (let root = 0; root < 12; root++) {
+    for (const type of CHORD_TYPES) {
+      const tones = type.intervals.map((i) => pc(root + i));
+      const inTemplate = new Set(tones);
+      let score = 0;
+      for (let p = 0; p < 12; p++) score += inTemplate.has(p) ? w[p] : -FOREIGN * w[p];
+      score -= MISSING_REQUIRED * type.required.filter((i) => w[pc(root + i)] < MISSING_THRESHOLD).length;
+      score -= SIMPLICITY * (tones.length - 3);
+      if (bass === root) score += ROOT_IN_BASS;
+      if (key && isDiatonic(root, key)) score += DIATONIC_ROOT;
+      let slash = null;
+      if (bass !== null && bass !== root) {
+        if (inTemplate.has(bass)) slash = bass;
+        else if (w[bass] >= FOREIGN_BASS_MIN) {
+          slash = bass;
+          score -= FOREIGN_BASS_SLASH;
+        }
+      }
+      const name = spellPc(root, key) + type.quality;
+      all.push({
+        symbol: slash === null ? name : `${name}/${spellPc(slash, key)}`,
+        root,
+        quality: type.quality,
+        bass: slash,
+        tones,
+        score,
+      });
+    }
+  }
+  // Stable sort: on a tie the simpler (earlier) dictionary entry wins.
+  all.sort((a, b) => b.score - a.score);
+  const candidates = all.slice(0, 5);
+  return { best: candidates[0], candidates };
+}
+
+const SYMBOL_RE = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/;
+const LETTER_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+function parseNote(name) {
+  const acc = name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0;
+  return pc(LETTER_PC[name[0]] + acc);
+}
+
+/**
+ * Pitch classes of a chord symbol, e.g. 'Bb7' -> [10,2,5,8]. A slash bass not
+ * in the chord is appended. Returns [] for '' or an unknown symbol.
+ * @param {string} symbol
+ * @returns {number[]}
+ */
+export function chordTones(symbol) {
+  const m = SYMBOL_RE.exec(symbol ?? '');
+  if (!m) return [];
+  const type = BY_QUALITY.get(m[2]);
+  if (!type) return [];
+  const root = parseNote(m[1]);
+  const tones = type.intervals.map((i) => pc(root + i));
+  if (m[3]) {
+    const b = parseNote(m[3]);
+    if (!tones.includes(b)) tones.push(b);
+  }
+  return tones;
+}
