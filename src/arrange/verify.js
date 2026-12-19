@@ -14,6 +14,8 @@ import { voiceSpan, fallbackBass } from './arrange.js';
 const MATCH = 0.75; // cosine similarity below this is a mismatch
 const HOP = 2048;
 const SILENT = 1e-6;
+const GATE = 0.02; // a span quieter than 2% of the loud frames is silence or noise
+const GATE_PERCENTILE = 0.95;
 
 const overlaps = (x, s) => Math.min(x.end, s.end) > Math.max(x.start, s.start);
 
@@ -46,6 +48,29 @@ function cosine(a, b) {
 
 const isSilent = (c) => Math.hypot(...c) < SILENT;
 
+/** RMS of pcm[i0, i1). */
+function rms(pcm, i0, i1) {
+  let s = 0;
+  for (let i = i0; i < i1; i++) s += pcm[i] * pcm[i];
+  return i1 > i0 ? Math.sqrt(s / (i1 - i0)) : 0;
+}
+
+/** The 95th-percentile RMS of HOP-sample frames of the whole source. */
+function loudRms(pcm) {
+  const frames = [];
+  for (let i = 0; i < pcm.length; i += HOP) frames.push(rms(pcm, i, Math.min(pcm.length, i + HOP)));
+  if (!frames.length) return 0;
+  frames.sort((a, b) => a - b);
+  return frames[Math.min(frames.length - 1, Math.floor(GATE_PERCENTILE * frames.length))];
+}
+
+/** Relative noise gate: the span's source RMS is under 2% of the loud-frame RMS. */
+function isQuiet(pcm, span, sr, loud) {
+  const i0 = Math.max(0, Math.round(span.start * sr));
+  const i1 = Math.min(pcm.length, Math.round(span.end * sr));
+  return rms(pcm, i0, i1) < GATE * loud;
+}
+
 /** Chroma of the whole arrangement rendered over the recording's length. */
 function renderedChroma(arr, length, sr) {
   return chromagram(renderNotes([...arr.melody, ...arr.voicing, ...arr.bass], sr, length / sr), sr, HOP);
@@ -56,7 +81,9 @@ function renderedChroma(arr, length, sr) {
  * mean source chroma and the mean rendered-arrangement chroma. Below 0.75 the
  * span is re-named once with nameChord on its source notes (each amp times
  * 1 + source chroma at its pitch class) and its voicing rebuilt; if it is
- * still below 0.75 it is marked unsure. Silent spans are kept as they are.
+ * still below 0.75 it is marked unsure. Silent spans are kept as they are:
+ * no chroma, or a source RMS under 2% of the whole source's 95th-percentile
+ * frame RMS (quiet noise, a fade, the wrong tab).
  * Returns a new Arrangement; the input is not changed.
  * @param {Arrangement} arr
  * @param {Float32Array} sourcePcm
@@ -69,12 +96,13 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
   if (!out.chords.length) return out;
   const src = chromagram(sourcePcm, sr, HOP);
   const ren = renderedChroma(out, sourcePcm.length, sr);
+  const loud = loudRms(sourcePcm);
 
   const renamed = [];
   for (const s of out.chords) {
     if (s.chord.symbol === '') continue;
     const want = spanChroma(src, s, sr);
-    if (isSilent(want) || cosine(want, spanChroma(ren, s, sr)) >= MATCH) continue;
+    if (isSilent(want) || isQuiet(sourcePcm, s, sr, loud) || cosine(want, spanChroma(ren, s, sr)) >= MATCH) continue;
 
     // Re-name from the source notes, weighted by what the recording shows.
     const heard = sourceNotes

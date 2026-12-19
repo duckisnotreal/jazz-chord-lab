@@ -148,3 +148,19 @@ test('verify: a filled-in bass follows the re-named chord', () => {
   assert.equal(v.chords[0].unsure, false);
   assert.deepEqual(v.bass.map((b) => b.midi), [41]);
 });
+
+test('verify: a span of quiet noise (1% amplitude) next to a loud chord is not marked unsure', () => {
+  // The arrangement holds C then G7; the recording has the C chord, then only quiet noise.
+  const arrNotes = [n(36, 0, 2), ...chord([52, 55, 60], 0, 2), n(72, 0, 2), n(43, 2, 2), ...chord([53, 59, 62], 2, 2), n(71, 2, 2)];
+  const a = arrange(arrNotes, { bpm: 120 });
+  assert.equal(a.chords.length, 2);
+  const pcm = renderNotes(arrNotes.filter((x) => x.start < 2), SR, 4);
+  let peak = 0;
+  for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+  let seed = 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let i = 2 * SR; i < pcm.length; i++) pcm[i] = 0.01 * peak * rand();
+  const v = verifyArrangement(a, pcm, SR, arrNotes);
+  assert.equal(v.chords[1].unsure, false);
+  assert.deepEqual(v.chords[1], a.chords[1]);
+});

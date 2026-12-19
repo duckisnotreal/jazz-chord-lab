@@ -1,0 +1,24 @@
+// Module worker: arrange + verify off the main thread, so long files keep the
+// page responsive. The source PCM is sent once and kept for re-runs.
+import { arrange } from '../arrange/arrange.js';
+import { verifyArrangement } from '../arrange/verify.js';
+
+let source = null; // {pcm, sr}
+
+self.onmessage = (e) => {
+  const msg = e.data;
+  if (msg.type === 'source') {
+    source = { pcm: msg.pcm, sr: msg.sr };
+    return;
+  }
+  if (msg.type === 'run') {
+    try {
+      const arr = arrange(msg.notes, { split: msg.split, bpm: msg.bpm });
+      self.postMessage({ id: msg.id, stage: 'check' });
+      const checked = verifyArrangement(arr, source.pcm, source.sr, msg.notes);
+      self.postMessage({ id: msg.id, arr: checked });
+    } catch (err) {
+      self.postMessage({ id: msg.id, error: String(err?.message ?? err) });
+    }
+  }
+};

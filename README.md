@@ -9,6 +9,7 @@ Plain ES modules, no build step, no backend.
 ## Develop
 
     npm test                 # unit tests (Node 20+)
+    npm run e2e              # browser smoke test (Playwright Chromium)
     python3 -m http.server   # then open http://localhost:8000
 
 ## Deploy

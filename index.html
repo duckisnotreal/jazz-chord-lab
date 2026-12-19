@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%2312203a%22/%3E%3Cpath d=%22M3 3h2v10H3zM7 3h2v10H7zM11 3h2v10h-2z%22 fill=%22%23f6f1e4%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <!-- Bare imports used by the vendored Basic Pitch (see scripts/vendor.mjs). -->
   <script type="importmap">
@@ -31,9 +32,74 @@
   <p class="hint">Best results: solo or jazz piano recordings. Full band songs work, but less accurately.</p>
 
   <main>
-    <section id="transcribe">
-      <h2>Transcribe</h2>
-      <p>Chord names, voicings and a piano score from a recording. Coming together step by step.</p>
+    <section id="transcribe" aria-labelledby="tx-heading">
+      <h2 id="tx-heading" class="visually-hidden">Transcribe</h2>
+
+      <div class="tx-input card">
+        <form id="tx-listen-form" class="tx-row" novalidate>
+          <label class="visually-hidden" for="tx-link">Video link</label>
+          <input id="tx-link" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="Paste a video link (YouTube or any site)">
+          <button id="tx-listen" class="btn primary" type="submit">Listen</button>
+          <button id="tx-stop" class="btn danger" type="button" hidden>Stop</button>
+        </form>
+        <ol id="tx-steps" class="tx-steps">
+          <li>The video opens in a new tab. Start it playing.</li>
+          <li>Come back here and pick that tab in Chrome's box.</li>
+          <li>Switch on <strong>Also share tab audio</strong>.</li>
+        </ol>
+        <p id="tx-unsupported" class="tx-unsupported" hidden>Listening to a tab works in Chrome or Edge on a computer. You can still upload an audio or video file.</p>
+        <div class="tx-row tx-upload-row">
+          <label class="btn" for="tx-file">Upload file</label>
+          <input id="tx-file" class="visually-hidden" type="file" accept="audio/*,video/*">
+          <span class="muted">MP3, WAV, MP4 and other audio or video files.</span>
+        </div>
+        <div id="tx-status" class="tx-status" role="status" aria-live="polite" hidden>
+          <span id="tx-status-text"></span>
+          <progress id="tx-progress" max="100" value="0" hidden></progress>
+          <button id="tx-retry" class="btn small" type="button" hidden>Retry</button>
+        </div>
+      </div>
+
+      <div class="tx-hero">
+        <p class="eyebrow">Current chord</p>
+        <button id="tx-now" class="tx-now" type="button" disabled aria-describedby="tx-now-notes">
+          <span id="tx-now-symbol">&mdash;</span>
+          <span id="tx-now-badge" class="badge unsure" hidden>unsure</span>
+        </button>
+        <p id="tx-now-notes" class="tx-now-notes muted">Paste a link or upload a recording to begin.</p>
+        <p id="tx-empty" class="tx-empty" hidden>No notes heard yet</p>
+      </div>
+
+      <div class="kb-wrap full" id="tx-keyboard"></div>
+
+      <audio id="tx-audio" class="tx-audio" controls hidden></audio>
+
+      <div class="tx-chart-wrap" aria-label="Chord chart">
+        <ol id="tx-chart" class="tx-chart"></ol>
+      </div>
+
+      <section id="tx-voicings" class="tx-voicings card" aria-label="Voicings" hidden></section>
+
+      <section class="tx-score card" id="tx-score-area" aria-labelledby="tx-score-heading">
+        <div class="tx-score-head">
+          <h3 id="tx-score-heading">Piano score</h3>
+          <div class="tx-controls">
+            <label class="field">Tempo
+              <input id="tx-tempo" type="number" min="40" max="240" step="1" inputmode="numeric" placeholder="auto">
+            </label>
+            <button id="tx-tap" class="btn" type="button">Tap tempo</button>
+            <label class="field">Split
+              <select id="tx-split"></select>
+            </label>
+            <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
+            <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
+            <button id="tx-print" class="btn" type="button" disabled>Print</button>
+          </div>
+        </div>
+        <div id="tx-score" class="tx-score-paper"><p class="muted">The score appears here when listening stops or a file is analysed.</p></div>
+        <p id="tx-unsure-note" class="muted small" hidden>Bars marked unsure didn't match the recording after a second check — check them by ear.</p>
+      </section>
     </section>
 
     <section id="ear" hidden>
