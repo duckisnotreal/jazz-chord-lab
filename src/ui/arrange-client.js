@@ -19,6 +19,10 @@ function getWorker() {
   return worker;
 }
 
+// Inline fallback: used when module workers are unavailable (the Worker
+// constructor throws) or the worker fails to start (its 'error' event). It runs
+// the same arrange + verify on the main thread, so the page blocks while it
+// works (a few seconds on a 10-minute file) but the result is the same.
 function arrangeInline(src, notes, split, bpm, onCheck) {
   const arr = arrange(notes, { split, bpm });
   onCheck();

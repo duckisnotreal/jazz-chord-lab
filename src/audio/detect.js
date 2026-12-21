@@ -129,21 +129,34 @@ function loadEngine() {
   return engine;
 }
 
+function aborted() {
+  const err = new Error('Note detection was stopped');
+  err.name = 'AbortError';
+  return err;
+}
+
 /**
  * Detect notes in 22050 Hz mono PCM.
+ * `opts.shouldStop` is checked before each chunk (and after the model loads);
+ * when it returns true, detection rejects with an AbortError. A chunk that has
+ * started runs to its end. `opts.engine` replaces the loaded model (tests).
  * @param {Float32Array} pcm22k
  * @param {(f:number)=>void} [onProgress] fraction 0..1
+ * @param {{shouldStop?:()=>boolean, engine?:any}} [opts]
  * @returns {Promise<Note[]>}
  */
-export async function detectNotes(pcm22k, onProgress = () => {}) {
+export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
+  const shouldStop = opts.shouldStop ?? (() => false);
   const chunks = planChunks(pcm22k.length / BP_SR, CHUNK_SEC, CHUNK_OVERLAP);
   if (chunks.length === 0) {
     onProgress(1);
     return [];
   }
-  const { bp, tf, outputToNotesPoly, noteFramesToTime } = await loadEngine();
+  if (shouldStop()) throw aborted();
+  const { bp, tf, outputToNotesPoly, noteFramesToTime } = opts.engine ?? (await loadEngine());
   const results = [];
   for (let k = 0; k < chunks.length; k++) {
+    if (shouldStop()) throw aborted();
     const { start, end } = chunks[k];
     const slice = pcm22k.subarray(Math.round(start * BP_SR), Math.round(end * BP_SR));
     const frames = [];

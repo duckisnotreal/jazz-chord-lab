@@ -105,6 +105,16 @@ try {
   check(empty.includes('No notes heard yet'), '"No notes heard yet" on a silent file');
   check((await page.$$('#tx-chart .chart-chord')).length === 0, 'chart is empty after silence');
 
+  // 3. A new file picked while the previous one is still being analysed wins.
+  await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+  await page.waitForFunction(() => /Finding notes/.test(document.querySelector('#tx-status-text')?.textContent ?? ''));
+  await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
+  await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
+  await page.waitForTimeout(3000); // give a stale run time to (wrongly) draw
+  check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
+  check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
+  check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+
   check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
 } catch (err) {
   failed = true;

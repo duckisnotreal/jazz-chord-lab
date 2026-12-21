@@ -31,7 +31,10 @@ const MIN_BPM = 40;
 const MAX_BPM = 240;
 
 const overlaps = (x, a, b) => Math.min(x.end, b) > Math.max(x.start, a);
-const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const fmtTime = (t) => {
+  const s = Math.round(t);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 /** Text with **bold** parts as DOM nodes. */
@@ -303,14 +306,15 @@ export function initTranscribe(root) {
     setStatus('Writing the score', { progress: 96 });
     await nextFrame();
     try {
-      await score.render(arr, cache.title);
+      const drawn = await score.render(arr, cache.title, () => run === state.arrangeId);
+      if (!drawn) return;
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't draw the score: ${err.message}`, { error: true, retry: rearrange });
       return;
     }
     if (run !== state.arrangeId) return;
     ui.print.disabled = false;
-    ui.unsureNote.hidden = false;
+    ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
   };
 
@@ -321,9 +325,13 @@ export function initTranscribe(root) {
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
       const notes = await exclusive(() =>
-        detectNotes(pcm22, (f) => {
-          if (run === state.runId) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
-        }),
+        detectNotes(
+          pcm22,
+          (f) => {
+            if (run === state.runId) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+          },
+          { shouldStop: () => run !== state.runId }, // a newer file or session takes over
+        ),
       );
       if (run !== state.runId) return;
       state.cache = { notes, src: { pcm: pcm22, sr: BP_SR }, title };
@@ -394,7 +402,7 @@ export function initTranscribe(root) {
     const start = Math.max(0, end - LIVE_WINDOW);
     try {
       const win = await toBasicPitchRate(tail(state.chunks, Math.round((end - start) * state.sr)), state.sr);
-      const found = await exclusive(() => detectNotes(win));
+      const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
       state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
@@ -418,7 +426,7 @@ export function initTranscribe(root) {
       }
       state.liveDone = end;
     } catch {
-      state.liveDone = end; // skip this window; the next one may work
+      if (cap === state.capture) state.liveDone = end; // skip this window; the next one may work
     } finally {
       state.liveBusy = false;
     }

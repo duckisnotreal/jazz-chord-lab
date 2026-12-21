@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeChunkNotes, eventsToNotes, MIN_NOTE_FRAMES } from '../src/audio/detect.js';
+import { mergeChunkNotes, eventsToNotes, MIN_NOTE_FRAMES, BP_SR, detectNotes } from '../src/audio/detect.js';
 import { n } from './helpers.js';
 
 test('mergeChunkNotes: offsets each chunk by its start and sorts', () => {
@@ -88,4 +88,39 @@ test('eventsToNotes: maps Basic Pitch events and clamps amp to 0..1', () => {
 
 test('MIN_NOTE_FRAMES: 0.11 s at 22050 / 256 frames per second', () => {
   assert.equal(MIN_NOTE_FRAMES, 9);
+});
+
+// A fake engine: detectNotes' chunk loop runs in node without TF.
+function fakeEngine(calls) {
+  return {
+    bp: {
+      async evaluateModel(slice, onFrames, onProgress) {
+        calls.push(slice.length);
+        onFrames([], []);
+        onProgress(1);
+      },
+    },
+    tf: { engine: () => ({ startScope() {}, endScope() {} }) },
+    outputToNotesPoly: () => [],
+    noteFramesToTime: () => [],
+  };
+}
+
+test('detectNotes: shouldStop is checked between chunks and stops with an AbortError', async () => {
+  const pcm = new Float32Array(70 * BP_SR); // 3 chunks
+  const calls = [];
+  await assert.rejects(
+    detectNotes(pcm, () => {}, { engine: fakeEngine(calls), shouldStop: () => calls.length >= 1 }),
+    { name: 'AbortError' },
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('detectNotes: without shouldStop every chunk runs (old two-argument call still works)', async () => {
+  const calls = [];
+  const progress = [];
+  const notes = await detectNotes(new Float32Array(70 * BP_SR), (f) => progress.push(f), { engine: fakeEngine(calls) });
+  assert.deepEqual(notes, []);
+  assert.equal(calls.length, 3);
+  assert.equal(progress.at(-1), 1);
 });

@@ -26,6 +26,8 @@ function loadOsmd() {
 export function createScore(el, links) {
   let osmd = null;
   let urls = [];
+  let token = 0; // bumped by every render and clear: older renders stop drawing
+  let inflight = Promise.resolve(); // one OSMD load/render at a time
 
   const setLink = (a, blob, name) => {
     const url = URL.createObjectURL(blob);
@@ -37,6 +39,7 @@ export function createScore(el, links) {
 
   /** Drop the score and disable the downloads. */
   const clear = () => {
+    token++;
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
     for (const a of [links.xml, links.midi]) {
@@ -49,31 +52,49 @@ export function createScore(el, links) {
   };
 
   /**
-   * Write the downloads and render the score.
+   * Write the downloads and render the score. A render that a later render or
+   * clear() overtakes, or whose isCurrent() turns false, stops after its
+   * current await and draws nothing.
    * @param {Arrangement} arr
    * @param {string} [title]
+   * @param {()=>boolean} [isCurrent]
+   * @returns {Promise<boolean>} true when this render drew the score
    */
-  const render = async (arr, title) => {
+  const render = async (arr, title, isCurrent = () => true) => {
+    const my = ++token;
+    const stale = () => my !== token || !isCurrent();
     const xml = toMusicXML(arr, { title });
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
     const base = fileName(title);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMidi(arr)], { type: 'audio/midi' }), `${base}.mid`);
-    const lib = await loadOsmd();
-    if (!osmd) {
-      el.replaceChildren();
-      osmd = new lib.OpenSheetMusicDisplay(el, {
-        backend: 'svg',
-        autoResize: true,
-        drawTitle: false,
-        drawPartNames: false,
-        drawingParameters: 'compacttight',
-      });
+    const prev = inflight;
+    let done;
+    inflight = new Promise((r) => (done = r));
+    try {
+      await prev;
+      if (stale()) return false;
+      const lib = await loadOsmd();
+      if (stale()) return false;
+      if (!osmd) {
+        el.replaceChildren();
+        osmd = new lib.OpenSheetMusicDisplay(el, {
+          backend: 'svg',
+          autoResize: true,
+          drawTitle: false,
+          drawPartNames: false,
+          drawingParameters: 'compacttight',
+        });
+      }
+      await osmd.load(xml);
+      if (stale()) return false;
+      osmd.render();
+      links.xml.dataset.split = String(arr.split);
+      return true;
+    } finally {
+      done();
     }
-    await osmd.load(xml);
-    osmd.render();
-    links.xml.dataset.split = String(arr.split);
   };
 
   return { render, clear };
