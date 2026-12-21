@@ -112,6 +112,15 @@ test('quantize: a note before the first beat is kept, shifting the grid back by 
   assert.deepEqual(q.map((x) => x.startDiv), [6, 24]);
 });
 
+test('gridOrigin: a note up to a quarter beat before beats[0] counts as on the beat', async () => {
+  const { gridOrigin } = await import('../src/export/quantize.js');
+  // 15 ms of jitter before the first beat must not move the grid back a whole beat
+  assert.equal(gridOrigin([0.985, 1.5], 120, [1, 1.5]), 1);
+  assert.deepEqual(quantize([n(60, 0.985, 0.5), n(64, 1.5, 0.5)], 120, [1, 1.5]).map((x) => x.startDiv), [0, 12]);
+  // more than a quarter beat early is a pickup: back one beat
+  assert.equal(gridOrigin([0.8, 1.5], 120, [1, 1.5]), 0.5);
+});
+
 // ---- MusicXML ----
 
 test('ii-V-I: two staves, three <harmony>, m9 / 13 / maj9 kinds, valid score', () => {

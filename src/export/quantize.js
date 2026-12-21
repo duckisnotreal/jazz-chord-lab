@@ -8,6 +8,9 @@ export const MEASURE = 4 * DIVISIONS; // 4/4
 const EIGHTH = 6;
 const TRIPLET = 4;
 const MIN_DUR = 3;
+// The beat tracker can put beats[0] a little after the first onset; notes up
+// to a quarter beat early still belong to that beat.
+const ON_BEAT_TOLERANCE = 0.25;
 
 /** Snap a position in divisions to the nearer grid; on a tie the eighth grid wins. */
 export function snapDiv(d) {
@@ -19,7 +22,8 @@ export function snapDiv(d) {
 /**
  * Time zero of the grid: the first beat, or else the earliest note. When a
  * note starts before the first beat, the grid moves back by whole beats so
- * that note is kept and the beat grid stays where it is.
+ * that note is kept and the beat grid stays where it is. A note less than
+ * ON_BEAT_TOLERANCE beats early is timing jitter: it counts as on the beat.
  * @param {number[]} starts note start times (s)
  * @param {number} bpm
  * @param {number[]} beats
@@ -28,7 +32,7 @@ export function gridOrigin(starts, bpm, beats) {
   const earliest = starts.length ? Math.min(...starts) : 0;
   if (!beats?.length) return earliest;
   const beat = 60 / bpm;
-  const back = Math.max(0, Math.ceil((beats[0] - earliest) / beat - 1e-6));
+  const back = Math.max(0, Math.ceil((beats[0] - earliest) / beat - ON_BEAT_TOLERANCE));
   return beats[0] - back * beat;
 }
 
