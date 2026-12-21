@@ -1,19 +1,82 @@
 # Jazz Chord Lab
 
-A static website for jazz pianists. It listens to a piano recording (a shared browser tab or an uploaded file), shows chord names and voicings, writes a clean two-hand piano arrangement as sheet music, and includes chord ear training.
+**Open it here: https://duckisnotreal.github.io/jazz-chord-lab/**
 
-Best results come from solo or jazz piano recordings. Full band songs work, but less accurately.
+A website for jazz pianists. It listens to a piano recording and shows you the chord names (like Dm11, G13, G7♭9, Cmaj9, F/A) and how to voice them. It then writes a clean two-hand piano arrangement as sheet music: melody on top, chord voicing underneath, bass note in the left hand. It also has chord ear training.
 
-Plain ES modules, no build step, no backend.
+Nothing to install and no account needed.
 
-## Develop
+## Best results
 
-    npm test                 # unit tests (Node 20+)
-    npm run e2e              # browser smoke test (Playwright Chromium)
-    python3 -m http.server   # then open http://localhost:8000
+**Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
 
-## Deploy
+## How to use it: paste a link
 
-Pushing to `main` runs the tests and deploys the repo root to GitHub Pages (`.github/workflows/pages.yml`).
+1. Open the site in Chrome or Edge on a computer. Go to the **Transcribe** tab.
+2. Paste the link to the recording (for example a YouTube video) and press the button.
+3. The video opens in a **new tab**. Start it playing there.
+4. Come back to Jazz Chord Lab. Chrome shows a box asking what to share. Pick the tab with your video.
+5. Switch on **Also share tab audio** at the bottom of that box. Without this the site hears nothing. If you forget, the site tells you and lets you try again.
+6. Chords and voicings appear a second or two behind the music. Press **Stop** when you are done and the score is written.
 
-Design notes: `docs/superpowers/specs/2026-12-19-piano-chord-transcriber-design.md`.
+## How to use it: upload a file
+
+Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any modern browser, including Safari, Firefox and phones. Long files show a progress percentage.
+
+## What you get
+
+- Live chord names and voicings: shell (1-3-7 / 1-7-3), rootless A and B, drop-2, and quartal where it fits.
+- A piano arrangement. The hands split at middle C by default, and you can move the split point.
+- The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
+- Export as MusicXML or MIDI, or print the score.
+
+## What "unsure" means
+
+Some bars carry an **unsure** mark. It means the app re-checked that section against the recording and the arrangement still did not match well enough. The chord may be right, but check it by ear. Notes are also shaded by how confident the detection was.
+
+If nothing is heard (a quiet intro, or the wrong tab shared) the site says "No notes heard yet".
+
+## Ear training
+
+Levels unlock as your accuracy improves (80% of your last 20 answers):
+
+1. Major or minor
+2. Triads plus diminished, augmented and sus4
+3. Seventh chords
+4. Inversions
+5. Find every note: triads
+6. Find every note: sevenths
+7. Jazz extensions
+8. ii–V–I
+9. ii–V–I altered
+
+Your score, streak and stats are saved in your browser.
+
+## Privacy
+
+Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress is stored only in your own browser.
+
+## For developers
+
+Plain ES modules, no build step, no backend. Node 20 or newer.
+
+    npm test                    # unit tests
+    npm run e2e                 # browser smoke test (Playwright Chromium)
+    node scripts/vendor.mjs     # refresh the vendored libraries
+    python3 -m http.server      # then open http://localhost:8000
+
+Folder map:
+
+- `index.html`, `styles.css`: the page
+- `src/music`: chord naming, key, progressions, voicings
+- `src/analysis`: chord spans, tempo, chroma
+- `src/arrange`: arrangement and the check-twice verification
+- `src/export`: quantising, MusicXML, MIDI
+- `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
+- `src/ear`: ear-training drills and progress
+- `src/ui`: on-screen keyboard, score, tab wiring
+- `vendor/`: libraries and the note-detection model, copied in by `scripts/vendor.mjs`
+- `test/`: unit tests and `test/e2e/smoke.mjs`
+- `docs/`: design spec
+
+Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only.
