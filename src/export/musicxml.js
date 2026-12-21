@@ -10,6 +10,7 @@ import { DIVISIONS, MEASURE, arrangementGrid } from './quantize.js';
 const FIFTHS = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: 6, 5: -1, 10: -2, 3: -3, 8: -4, 1: -5 };
 
 const add = (value, alter = 0) => ({ value, alter, type: 'add' });
+const alter = (value, by) => ({ value, alter: by, type: 'alter' });
 // Chord quality -> MusicXML <kind> value, display text and <degree>s.
 // An 'add' degree-alter is relative to a dominant chord (so add 7 = minor 7th).
 const KINDS = {
@@ -42,6 +43,15 @@ const KINDS = {
   '7b13': { kind: 'dominant', degrees: [add(13, -1)] },
   '7alt': { kind: 'dominant', degrees: [{ value: 5, alter: 0, type: 'subtract' }, add(9, -1), add(9, 1), add(13, -1)] },
   m9b5: { kind: 'half-diminished', degrees: [add(9)] },
+  add9: { kind: 'major', degrees: [add(9)] },
+  maj13: { kind: 'major-13th' },
+  m13: { kind: 'minor-13th' },
+  '9sus4': { kind: 'suspended-fourth', degrees: [add(7), add(9)] },
+  '7#5': { kind: 'augmented-seventh' },
+  'maj7#5': { kind: 'major-seventh', degrees: [alter(5, 1)] },
+  '9#11': { kind: 'dominant-ninth', degrees: [add(11, 1)] },
+  '13#11': { kind: 'dominant-13th', degrees: [alter(11, 1)] },
+  '13b9': { kind: 'dominant-13th', degrees: [alter(9, -1)] },
 };
 
 // Written note values: duration in divisions -> type, dots, triplet.

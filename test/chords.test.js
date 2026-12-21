@@ -8,7 +8,18 @@ const BB_MAJOR = { tonic: 10, mode: 'major', score: 1 };
 
 test('dictionary has the jazz qualities with intervals and required tones', () => {
   const byQ = Object.fromEntries(CHORD_TYPES.map((t) => [t.quality, t]));
-  assert.equal(CHORD_TYPES.length, 29);
+  assert.equal(CHORD_TYPES.length, 38);
+  assert.deepEqual(byQ['add9'].intervals, [0, 4, 7, 2]);
+  assert.deepEqual(byQ['maj13'].intervals, [0, 4, 7, 11, 2, 9]);
+  assert.deepEqual(byQ['m13'].intervals, [0, 3, 7, 10, 2, 9]);
+  assert.deepEqual(byQ['9sus4'].intervals, [0, 5, 7, 10, 2]);
+  assert.deepEqual(byQ['7#5'].intervals, [0, 4, 8, 10]);
+  assert.deepEqual(byQ['maj7#5'].intervals, [0, 4, 8, 11]);
+  assert.deepEqual(byQ['9#11'].intervals, [0, 4, 7, 10, 2, 6]);
+  assert.deepEqual(byQ['13#11'].intervals, [0, 4, 7, 10, 2, 6, 9]);
+  assert.deepEqual(byQ['13b9'].intervals, [0, 4, 7, 10, 1, 9]);
+  assert.deepEqual(byQ['add9'].required, [4]);
+  assert.deepEqual(byQ['9sus4'].required, [5, 10]);
   assert.deepEqual(byQ['m11'].intervals, [0, 3, 7, 10, 2, 5]);
   assert.deepEqual(byQ['7alt'].intervals, [0, 4, 10, 1, 3, 8]);
   assert.deepEqual(byQ[''].required, [4]);
@@ -125,3 +136,34 @@ for (const [midis, want, absent] of [
     if (rival) assert.ok(best.score - rival.score > 0.6, `${best.score} vs ${rival.score}`);
   });
 }
+
+// ---- common textures (final review C2) ----
+
+test('Cmaj13 (C2 | E3 B3 D4 A4) is Cmaj13, not D13/C', () => {
+  assert.equal(sym([36, 52, 59, 62, 69]), 'Cmaj13');
+});
+
+test('C triad + D on top -> C or Cadd9, not D13sus4/C', () => {
+  assert.match(sym([36, 52, 55, 60, 74], { tonic: 0, mode: 'major', score: 1 }), /^C(add9)?$/);
+});
+
+test('Cmaj7 + A on top -> a C major-seventh or sixth chord, not Am9/C', () => {
+  const best = nameChord(chord([36, 52, 55, 59, 69]), { tonic: 0, mode: 'major', score: 1 }).best;
+  assert.equal(best.root, 0);
+  assert.match(best.quality, /^(maj7|maj9|maj13|6|69)$/);
+});
+
+test('new jazz qualities are named: 9sus4, 13b9, 7#5, maj7#5, m13, 9#11', () => {
+  assert.equal(sym([36, 58, 62, 65]), 'C9sus4'); // Bb/C
+  assert.equal(sym([43, 53, 59, 64, 68]), 'G13b9');
+  assert.equal(sym([36, 52, 56, 58]), 'C7#5');
+  assert.equal(sym([36, 52, 56, 59]), 'Cmaj7#5');
+  assert.equal(sym([38, 53, 60, 64, 71]), 'Dm13');
+  assert.equal(sym([36, 52, 58, 62, 66]), 'C9#11');
+});
+
+test('a faint pitch class (under 15% of the strongest) neither adds a tension nor counts as foreign', () => {
+  // C triad held 2 s, a D passing by for 0.1 s at low amp
+  const notes = [...chord([36, 52, 55, 60], 0, 2, 0.5), n(74, 0.5, 0.1, 0.5)];
+  assert.equal(nameChord(notes).best.symbol, 'C');
+});

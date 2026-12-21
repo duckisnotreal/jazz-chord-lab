@@ -5,7 +5,7 @@ import { pc } from '../music/theory.js';
 import { nameChord } from '../music/chords.js';
 import { chromagram } from '../analysis/chroma.js';
 import { renderNotes } from '../audio/render.js';
-import { voiceSpan, fallbackBass } from './arrange.js';
+import { voiceSpan, fallbackBass, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -80,7 +80,7 @@ function renderedChroma(arr, length, sr) {
  * Check an arrangement against the recording. Per chord span, cosine of the
  * mean source chroma and the mean rendered-arrangement chroma. Below 0.75 the
  * span is re-named once with nameChord on its source notes (each amp times
- * 1 + source chroma at its pitch class) and its voicing rebuilt; if it is
+ * 1 + source chroma at its pitch class, the melody line times 0.3) and its voicing rebuilt; if it is
  * still below 0.75 it is marked unsure. Silent spans are kept as they are:
  * no chroma, or a source RMS under 2% of the whole source's 95th-percentile
  * frame RMS (quiet noise, a fade, the wrong tab).
@@ -105,10 +105,14 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
     if (isSilent(want) || isQuiet(sourcePcm, s, sr, loud) || cosine(want, spanChroma(ren, s, sr)) >= MATCH) continue;
 
     // Re-name from the source notes, weighted by what the recording shows.
-    const heard = sourceNotes
-      .filter((x) => overlaps(x, s))
-      .map((x) => ({ start: Math.max(x.start, s.start), end: Math.min(x.end, s.end), midi: x.midi, amp: x.amp }));
-    const weighted = heard.map((x) => ({ ...x, amp: x.amp * (1 + want[pc(x.midi)]) }));
+    const heardSrc = sourceNotes.filter((x) => overlaps(x, s));
+    const heard = heardSrc.map((x) => ({ start: Math.max(x.start, s.start), end: Math.min(x.end, s.end), midi: x.midi, amp: x.amp }));
+    // The melody line weighs less, as in arrange(), so it does not rename the chord.
+    const isMelody = (x) => out.melody.some((m) => m.midi === x.midi && Math.abs(m.start - x.start) < 1e-6);
+    const weighted = heard.map((x, i) => ({
+      ...x,
+      amp: x.amp * (1 + want[pc(x.midi)]) * (isMelody(heardSrc[i]) ? MELODY_WEIGHT : 1),
+    }));
     const { best, candidates } = nameChord(weighted, out.key);
     if (best.symbol === '') {
       s.unsure = true; // the recording sounds here but no source notes name a chord

@@ -9,9 +9,11 @@ const BY_QUALITY = new Map(CHORD_TYPES.map((t) => [t.quality, t]));
 
 const RH_FLOOR = 60; // the right hand sits at or above middle C
 const LOW_FLOORS = [60, 55, 52]; // rootless and quartal may step down to fit under `high`
-const DOMINANT = new Set(['7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt']);
+const DOMINANT = new Set([
+  '7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt', '9sus4', '7#5', '9#11', '13#11', '13b9',
+]);
 const QUARTAL_FROM_THIRD = new Set(['6', '69']);
-const QUARTAL_FROM_NINTH = new Set(['m7', 'm9', 'm11', '7sus4', '13sus4']);
+const QUARTAL_FROM_NINTH = new Set(['m7', 'm9', 'm11', 'm13', '7sus4', '9sus4', '13sus4']);
 const NO_ROOTLESS = new Set(['dim7']);
 
 /** Lowest MIDI note >= floor with pitch class p. */

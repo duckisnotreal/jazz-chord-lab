@@ -1,10 +1,12 @@
 // Group notes into chord spans (one per beat, merged while the harmony holds)
 // and plan the audio chunks for note detection.
 import { pc } from '../music/theory.js';
+import { bassPc } from '../music/chords.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const MERGE_JACCARD = 0.8;
+const MERGE_JACCARD_SAME_BASS = 0.65; // the bass holds: merge more readily
 const FALLBACK_WINDOW = 0.5; // seconds, used when there are no beats
 const SLIVER = 0.04; // a piece of a longer note shorter than this is ignored
 const MIN_EDGE = 0.1; // a first or last interval shorter than this (or half a beat) joins its neighbour
@@ -21,13 +23,13 @@ function jaccard(a, b) {
  * overlap duration. Slivers (under 40 ms of a note that carries on outside
  * the interval) are left out.
  */
-function clip(notes, start, end) {
+function clip(notes, start, end, ampOf = (x) => x.amp) {
   const out = [];
   for (const x of notes) {
     const s = Math.max(x.start, start);
     const e = Math.min(x.end, end);
     const piece = x.start < start || x.end > end;
-    if (e > s && !(piece && e - s < SLIVER)) out.push({ ...x, start: s, end: e });
+    if (e > s && !(piece && e - s < SLIVER)) out.push({ ...x, start: s, end: e, amp: ampOf(x) });
   }
   return out;
 }
@@ -40,14 +42,29 @@ function median(xs) {
 
 /**
  * One span per beat; adjacent beats merge while the pitch-class set is
- * unchanged (Jaccard >= 0.8 against the span so far). With no beats, fixed
- * 0.5 s windows over the note range are used instead. A first or last
- * interval shorter than half a beat (or 0.1 s) joins its neighbour.
+ * unchanged (Jaccard >= 0.8 against the span so far, >= 0.65 while the bass
+ * note stays). With no beats, fixed 0.5 s windows over the note range are
+ * used instead. A first or last interval shorter than half a beat (or 0.1 s)
+ * joins its neighbour.
+ *
+ * With `opts.top` (the notes of the top melody line), the harmony is judged
+ * without them: a melody moving over a held chord does not split the span,
+ * and each span also gets `naming` notes with the top line's amp times
+ * `opts.topWeight` (default 0.3) for chord naming.
  * @param {Note[]} notes
  * @param {number[]} beats
- * @returns {{start:number,end:number,notes:Note[]}[]}
+ * @param {{top?:Set<Note>, topWeight?:number}} [opts]
+ * @returns {{start:number,end:number,notes:Note[],naming?:Note[]}[]}
  */
-export function makeSpans(notes, beats) {
+export function makeSpans(notes, beats, opts = {}) {
+  const topWeight = opts.topWeight ?? 0.3;
+  let top = opts.top ?? null;
+  let under = top ? notes.filter((x) => !top.has(x)) : notes;
+  // A line on its own (nothing under it) is judged as it is.
+  if (!under.length) {
+    top = null;
+    under = notes;
+  }
   if (!notes.length) return [];
   const first = Math.min(...notes.map((x) => x.start));
   const last = Math.max(...notes.map((x) => x.end));
@@ -72,16 +89,25 @@ export function makeSpans(notes, beats) {
   for (let i = 0; i + 1 < bounds.length; i++) {
     const start = bounds[i];
     const end = bounds[i + 1];
-    const pcs = new Set(clip(notes, start, end).map((x) => pc(x.midi)));
-    if (cur && jaccard(cur.pcs, pcs) >= MERGE_JACCARD) {
+    const here = clip(under, start, end);
+    const pcs = new Set(here.map((x) => pc(x.midi)));
+    const bass = bassPc(here);
+    const need = cur && bass !== null && bass === cur.bass ? MERGE_JACCARD_SAME_BASS : MERGE_JACCARD;
+    // Only the top line sounds here (with a top line given): the harmony holds.
+    const melodyOnly = top && cur && !pcs.size;
+    if (cur && (melodyOnly || jaccard(cur.pcs, pcs) >= need)) {
       cur.end = end;
       for (const p of pcs) cur.pcs.add(p);
     } else {
-      cur = { start, end, pcs };
+      cur = { start, end, pcs, bass };
       spans.push(cur);
     }
   }
-  return spans.map(({ start, end }) => ({ start, end, notes: clip(notes, start, end) }));
+  return spans.map(({ start, end }) => {
+    const span = { start, end, notes: clip(notes, start, end) };
+    if (top) span.naming = clip(notes, start, end, (x) => (top.has(x) ? x.amp * topWeight : x.amp));
+    return span;
+  });
 }
 
 /**

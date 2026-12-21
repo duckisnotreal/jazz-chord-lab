@@ -20,8 +20,12 @@ const MELODY_HIGH = 96;
 const PASSING_MAX_DUR = 0.25;
 const ONSET_MERGE = 0.03; // notes starting this close together share an onset
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
+const ALTERED = [1, 3, 6, 8]; // b9, #9 (the blue note), #11, b13: melody tones over a dominant
 const MAX_VOICING = 4;
 const FILL_AMP = 0.5;
+// The top line weighs this much (amp factor) when chords are named, so a
+// melody moving over a held chord does not rename it.
+export const TOP_LINE_WEIGHT = 0.3;
 
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
 const NATURAL_MINOR = [0, 2, 3, 5, 7, 8, 10];
@@ -67,8 +71,11 @@ const isStep = (a, b) => {
  * Melody: one line in key, a chord tone or tension, or a passing tone.
  * Range: from the split (default 60) up to MIDI 96.
  */
+const melodyPool = (notes, split) =>
+  notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
+
 function buildMelody(notes, spans, key, split) {
-  const pool = notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
+  const pool = melodyPool(notes, split);
   const removed = new Set();
   let line = [];
   for (;;) {
@@ -77,7 +84,9 @@ function buildMelody(notes, spans, key, split) {
       if (inKey(x.midi, key)) return false;
       const { chord } = spanAt(spans, x.start);
       if (chord.symbol !== '') {
-        const fits = [...chord.tones, ...TENSIONS.map((t) => pc(chord.root + t))];
+        const dominant = chord.tones.includes(pc(chord.root + 4)) && chord.tones.includes(pc(chord.root + 10));
+        const tensions = dominant ? [...TENSIONS, ...ALTERED] : TENSIONS;
+        const fits = [...chord.tones, ...tensions.map((t) => pc(chord.root + t))];
         if (fits.includes(pc(x.midi))) return false;
       }
       const prev = line[i - 1];
@@ -170,7 +179,9 @@ export function arrange(notes, opts = {}) {
     ({ bpm, beats } = estimateTempo(notes));
   }
   const key = estimateKey(notes);
-  const chords = smoothChords(makeSpans(notes, beats), key);
+  // The top line before chords are known (the skyline of the melody range).
+  const top = new Set(skyline(melodyPool(notes, split)));
+  const chords = smoothChords(makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT }), key);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);

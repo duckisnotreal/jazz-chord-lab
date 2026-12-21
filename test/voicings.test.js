@@ -140,7 +140,7 @@ test('rootless and quartal voicings are present for the common qualities in ever
 });
 
 test('every right-hand pitch class belongs to the chord or an allowed extension', () => {
-  const DOMINANT = ['7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt'];
+  const DOMINANT = ['7', '9', '13', '13sus4', '7sus4', '7b9', '7#9', '7#11', '7b13', '7alt', '9sus4', '7#5', '9#11', '13#11', '13b9'];
   for (let r = 0; r < 12; r++) {
     for (const t of CHORD_TYPES) {
       const sym = NAMES[r] + t.quality;
@@ -148,7 +148,7 @@ test('every right-hand pitch class belongs to the chord or an allowed extension'
       if (DOMINANT.includes(t.quality)) ok.add((r + 9) % 12); // 13
       if (t.quality === 'm7b5' || t.quality === 'm11') ok.add((r + 5) % 12); // 11
       ok.add((r + 2) % 12); // natural 9 is an allowed extension
-      if (t.quality === '7b13' || t.quality === '7alt') ok.delete((r + 9) % 12);
+      if (t.quality === '7b13' || t.quality === '7alt' || t.quality === '7#5') ok.delete((r + 9) % 12);
       for (const v of suggestVoicings(sym)) {
         const allowed = v.name === 'Quartal' ? new Set([...ok, (r + 5) % 12]) : ok; // quartal stacks reach the 11
         for (const m of v.rh) assert.ok(allowed.has(m % 12), `${sym} ${v.name} has stray pc ${m % 12}`);

@@ -109,3 +109,25 @@ test('smoothChords: a short tail span does not turn Cmaj7 into Am9/C', () => {
   ];
   assert.equal(smoothChords(spans, key)[0].chord.symbol, 'Cmaj7');
 });
+
+test('smoothChords: progression bonuses cannot overturn a lead over 0.3 (Ebmaj9 in G stays Eb)', () => {
+  const G = { tonic: 7, mode: 'major', score: 1 };
+  const spans = [
+    span(0, [43, 54, 59, 62, 69]), // Gmaj9
+    span(1, [39, 55, 58, 62, 65]), // Ebmaj9 (bVI)
+    span(2, [45, 55, 60, 64]), // Am7
+  ];
+  const out = smoothChords(spans, G);
+  assert.equal(out[1].chord.root, 3);
+  assert.match(out[1].chord.quality, /^maj(7|9)$/);
+});
+
+test('smoothChords: same chord over the same bass is held across spans', () => {
+  // C triad, then the same with a faint D (Cadd9 alone, by under 0.3): one chord on C for both
+  const second = [...chord([36, 52, 55, 60], 1, 1), n(74, 1, 1, 0.32)];
+  assert.equal(nameChord(second, C_MAJOR).best.symbol, 'Cadd9');
+  const spans = [span(0, [36, 52, 55, 60]), { start: 1, end: 2, notes: second }];
+  const out = smoothChords(spans, C_MAJOR);
+  assert.equal(out[0].chord.root, 0);
+  assert.equal(out[0].chord.symbol, out[1].chord.symbol);
+});

@@ -8,7 +8,7 @@ import { quantize } from '../src/export/quantize.js';
 import { toMusicXML, fileName } from '../src/export/musicxml.js';
 import { toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
-import { chordTones, parseSymbol } from '../src/music/chords.js';
+import { CHORD_TYPES, chordTones, parseSymbol } from '../src/music/chords.js';
 import { iiVI, n } from './helpers.js';
 
 // ---- small XML checks (test code only) ----
@@ -189,12 +189,12 @@ test('slash chord gets <bass>, altered dominants get <degree>s, harmony offset i
   assertValidScore(xml);
 });
 
-test('every one of the 29 qualities maps to a valid kind', () => {
-  const qualities = ['', 'm', 'dim', 'aug', 'sus2', 'sus4', '6', 'm6', '69', 'maj7', 'm7', '7', 'm7b5', 'dim7',
-    'mMaj7', '7sus4', 'maj9', 'm9', '9', 'm11', 'maj7#11', '13', '13sus4', '7b9', '7#9', '7#11', '7b13', '7alt', 'm9b5'];
+test('every quality in the dictionary maps to a valid kind', () => {
+  const qualities = CHORD_TYPES.map((t) => t.quality);
+  assert.ok(qualities.length >= 38);
   const chords = qualities.map((q, i) => span(i * 0.5, (i + 1) * 0.5, `C${q}`));
   const xml = toMusicXML(arrOf({ chords, melody: [n(72, 0, qualities.length * 0.5)] }));
-  assert.equal(xml.match(/<harmony/g).length, 29);
+  assert.equal(xml.match(/<harmony/g).length, qualities.length);
   const kinds = [...xml.matchAll(/<kind text="([^"]*)">([^<]+)<\/kind>/g)];
   assert.deepEqual(kinds.map((k) => k[1]), qualities.map((q) => (q === 'mMaj7' ? 'm(maj7)' : q)));
   assert.ok(!kinds.some((k) => k[2] === 'other' || k[2] === 'none'));

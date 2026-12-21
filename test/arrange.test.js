@@ -205,3 +205,54 @@ test('arrange: voicing notes end at their span end', () => {
     assert.ok(v.end <= s.end, `${v.midi} ends ${v.end} after span end ${s.end}`);
   }
 });
+
+// ---- common textures (final review C2) ----
+
+/** One 4/4 bar at 120 bpm: a chord held for the bar and four quarter-note melody notes. */
+function bar(t0, chordMidis, mel) {
+  const out = chordMidis.map((m) => n(m, t0, 1.98, 0.45));
+  mel.forEach((m, i) => out.push(n(m, t0 + i * 0.5, 0.48, 0.7)));
+  return out;
+}
+const barChords = (a) => a.chords.map((c) => `${c.start}:${c.chord.symbol}`).join(' ');
+
+test('arrange: a triad with a stepwise melody holds one chord per bar (C | F | G | C)', () => {
+  const notes = [
+    ...bar(0, [36, 52, 55, 60], [74, 76, 77, 79]),
+    ...bar(2, [41, 53, 57, 60], [81, 79, 77, 76]),
+    ...bar(4, [43, 55, 59, 62], [74, 72, 71, 74]),
+    ...bar(6, [36, 52, 55, 60], [72, 74, 72, 72]),
+  ];
+  const a = arrange(notes, { bpm: 120 });
+  assert.equal(barChords(a), '0:C 2:F 4:G 6:C');
+  assert.deepEqual(a.melody.map((x) => x.midi), [74, 76, 77, 79, 81, 79, 77, 76, 74, 72, 71, 74, 72, 74, 72, 72]);
+});
+
+test('arrange: Cmaj7 under a melody E D C A stays Cmaj7 (not Am9/C), ii-V-I named per bar', () => {
+  const notes = [
+    ...bar(0, [36, 52, 55, 59], [76, 74, 72, 69]),
+    ...bar(2, [38, 53, 57, 60], [77, 76, 74, 72]),
+    ...bar(4, [43, 53, 59, 64], [71, 72, 74, 76]),
+    ...bar(6, [36, 52, 55, 59], [79, 77, 76, 74]),
+  ];
+  assert.equal(barChords(arrange(notes, { bpm: 120 })), '0:Cmaj7 2:Dm7 4:G13 6:Cmaj7');
+});
+
+test('arrange: a blue note (#9) in the melody over a dominant is kept', () => {
+  // F7 (F2 Eb3 A3 D4 = F13) with melody C5 Eb5 F5 Ab5
+  const a = arrange(bar(0, [41, 51, 57, 62], [72, 75, 77, 80]), { bpm: 120 });
+  assert.equal(a.chords[0].chord.root, 5);
+  assert.deepEqual(a.melody.map((x) => x.midi), [72, 75, 77, 80]);
+});
+
+test('makeSpans with a top line: a melody moving over a held chord does not split it', () => {
+  const beats = [0, 0.5, 1, 1.5];
+  const held = chord([48, 52, 55], 0, 2);
+  const mel = [74, 76, 77, 79].map((m, i) => n(m, i * 0.5, 0.5));
+  assert.ok(makeSpans([...held, ...mel], beats).length > 1); // without a top line the melody splits it
+  const spans = makeSpans([...held, ...mel], beats, { top: new Set(mel) });
+  assert.deepEqual(spans.map((s) => [s.start, s.end]), [[0, 2]]);
+  // naming notes weight the top line down (x0.3); the span's notes keep their amps
+  assert.ok(spans[0].naming.filter((x) => x.midi >= 74).every((x) => Math.abs(x.amp - 0.3) < 1e-9));
+  assert.ok(spans[0].notes.every((x) => x.amp === 1));
+});

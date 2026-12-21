@@ -36,6 +36,15 @@ const DICTIONARY = [
   ['7b13', [0, 4, 7, 10, 8]],
   ['7alt', [0, 4, 10, 1, 3, 8]],
   ['m9b5', [0, 3, 6, 10, 2]],
+  ['add9', [0, 4, 7, 2]],
+  ['maj13', [0, 4, 7, 11, 2, 9]],
+  ['m13', [0, 3, 7, 10, 2, 9]],
+  ['9sus4', [0, 5, 7, 10, 2]],
+  ['7#5', [0, 4, 8, 10]],
+  ['maj7#5', [0, 4, 8, 11]],
+  ['9#11', [0, 4, 7, 10, 2, 6]],
+  ['13#11', [0, 4, 7, 10, 2, 6, 9]],
+  ['13b9', [0, 4, 7, 10, 1, 9]],
 ];
 
 /**
@@ -65,13 +74,19 @@ const FOREIGN = 1.0;
 const MISSING_REQUIRED = 0.6;
 const MISSING_THRESHOLD = 0.15;
 const SIMPLICITY = 0.04;
+// An added tone (not the root, 5th, 3rd or 7th) that is not heard: a 13 chord
+// still needs no 9th, but 'C13b9' or 'Cadd9' need their b9 or 9.
+const UNHEARD_TENSION = 0.1;
 const ROOT_IN_BASS = 0.35;
-// With a sustained bass, a candidate whose root is not heard at all (weight
-// below ABSENT_ROOT_WEIGHT) is penalised, so 'Am9/C' stays well behind 'Cmaj7'
-// over a C bass even after progression bonuses. Not applied without a bass,
-// so rootless voicings are still named.
+// A pitch class weaker than HEARD (share of the strongest) is not part of the
+// harmony: a passing melody note or a faint stray neither adds a tension nor
+// counts as a foreign tone.
+const HEARD = 0.15;
+// With a sustained bass, a candidate whose root is not heard (weight below
+// HEARD) is penalised, so 'Am9/C' stays well behind 'Cmaj7' over a C bass and
+// 'D13sus4/C' behind 'C' when the D is only a passing melody note. Not applied
+// without a bass, so rootless voicings are still named.
 const ABSENT_ROOT = 0.3;
-const ABSENT_ROOT_WEIGHT = 0.05;
 const DIATONIC_ROOT = 0.1;
 const FOREIGN_BASS_SLASH = 0.2;
 const FOREIGN_BASS_MIN = 0.3;
@@ -97,7 +112,7 @@ export function pcWeights(notes) {
 }
 
 /** Pitch class of the lowest sustained note, or null. */
-function bassPc(notes) {
+export function bassPc(notes) {
   const maxW = Math.max(0, ...notes.map(noteWeight));
   if (maxW <= 0) return null;
   let low = null;
@@ -121,8 +136,9 @@ const EMPTY = Object.freeze({ symbol: '', root: 0, quality: '', bass: null, tone
  * @returns {{best: ChordGuess, candidates: ChordGuess[]}}
  */
 export function nameChord(notes, key) {
-  const w = pcWeights(notes);
-  if (!w.some((x) => x > 0)) return { best: { ...EMPTY, tones: [] }, candidates: [] };
+  const raw = pcWeights(notes);
+  if (!raw.some((x) => x > 0)) return { best: { ...EMPTY, tones: [] }, candidates: [] };
+  const w = raw.map((x) => (x < HEARD ? 0 : x));
   const bass = bassPc(notes);
   const all = [];
   for (let root = 0; root < 12; root++) {
@@ -133,8 +149,9 @@ export function nameChord(notes, key) {
       for (let p = 0; p < 12; p++) score += inTemplate.has(p) ? w[p] : -FOREIGN * w[p];
       score -= MISSING_REQUIRED * type.required.filter((i) => w[pc(root + i)] < MISSING_THRESHOLD).length;
       score -= SIMPLICITY * (tones.length - 3);
+      score -= UNHEARD_TENSION * type.intervals.filter((i) => i !== 0 && i !== 7 && !type.required.includes(i) && w[pc(root + i)] === 0).length;
       if (bass === root) score += ROOT_IN_BASS;
-      else if (bass !== null && w[root] < ABSENT_ROOT_WEIGHT) score -= ABSENT_ROOT;
+      else if (bass !== null && w[root] < HEARD) score -= ABSENT_ROOT;
       if (key && isDiatonic(root, key)) score += DIATONIC_ROOT;
       let slash = null;
       if (bass !== null && bass !== root) {
