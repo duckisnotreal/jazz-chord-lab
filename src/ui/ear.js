@@ -41,12 +41,14 @@ export function initEar(root) {
   const isOpen = (id) => progress.unlocked(state).includes(id);
 
   function sound(play) {
+    piano.stop(); // never layer a new chord over the old one
     const p = play.length > 1 ? piano.playSequence(play, BEAT) : piano.playChord(play[0]);
     p.catch(() => {}); // no audio never blocks the drill
   }
   const stopTimers = () => {
     timers.forEach(clearTimeout);
     timers = [];
+    piano.stop();
   };
 
   // ---- levels and stats ----
@@ -81,7 +83,7 @@ export function initEar(root) {
     ui.streak.textContent = String(state.streak);
     ui.best.textContent = String(state.best);
     const acc = recentAccuracy(state, state.current);
-    ui.accuracy.textContent = acc === null ? '\u2014' : `${Math.round(acc * 100)}% (last ${Math.min(HISTORY, l.history.length)})`;
+    ui.accuracy.textContent = acc === null ? '\u2014' : `${Math.round(acc * 100)}% (last ${Math.min(HISTORY, l?.history.length ?? 0)})`;
     ui.levelName.textContent = `Level ${LEVELS.indexOf(level()) + 1}: ${level().name}`;
   }
 

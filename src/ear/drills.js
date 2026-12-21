@@ -17,8 +17,8 @@ export const LEVELS = [
   { id: 'L5', name: 'Find every note: triads', kind: 'notes', qualities: ['', 'm', 'dim', 'aug', 'sus4'] },
   { id: 'L6', name: 'Find every note: sevenths', kind: 'notes', qualities: SEVENTHS },
   { id: 'L7', name: 'Jazz extensions', kind: 'extension', qualities: ['maj9', 'm9', '9', '13', '7b9', '7#9', 'm11'] },
-  { id: 'L8', name: 'ii\u2013V\u2013I', kind: 'progression', qualities: ['m7', '7', 'maj7'] },
-  { id: 'L9', name: 'ii\u2013V\u2013I altered', kind: 'progression', qualities: ['m7', '7b9', '7#9', '7alt', 'maj7'] },
+  { id: 'L8', name: 'ii\u2013V\u2013I', kind: 'progression', qualities: ['m9', 'm11', '13', '13sus4', 'maj9', '69'] },
+  { id: 'L9', name: 'ii\u2013V\u2013I altered', kind: 'progression', qualities: ['m9', 'm11', '7b9', '7#9', '7alt', 'maj9', '69'] },
 ];
 
 const LABELS = {
@@ -65,20 +65,52 @@ function closeTriad(root, quality) {
   return intervalsOf(quality).map((i) => base + i).sort((a, b) => a - b);
 }
 
-/** A comfortable voicing: close triad, else Drop 2 (or Shell) with the bass note. */
+/**
+ * Place a right-hand voicing around C4-C5: lowest note 55-64 and nothing above
+ * 79. The voicing as given is used when it fits; otherwise the lowest note is
+ * moved up an octave (the next inversion) until it does.
+ */
+function placeRightHand(rh) {
+  let notes = [...rh].sort((a, b) => a - b);
+  if (notes[notes.length - 1] - notes[0] > 16) {
+    // Too wide (some extension voicings): the same tones in close position.
+    const close = [notes[0]];
+    for (const m of notes.slice(1)) close.push(close[close.length - 1] + 1 + pc(m - close[close.length - 1] - 1));
+    notes = close;
+  }
+  for (let k = 0; k < notes.length; k++) {
+    const low = 55 + pc(notes[0] - 55);
+    const shifted = notes.map((m) => m - notes[0] + low);
+    if (low <= 64 && Math.max(...shifted) <= 79) return shifted;
+    notes = [...notes.slice(1), notes[0] + 12];
+  }
+  const low = 55 + pc(rh[0] - 55);
+  return rh.map((m) => m - rh[0] + low);
+}
+
+/**
+ * A comfortable voicing: close triad, else Drop 2 (or Shell) with the bass
+ * note low (36-47) and the right hand centred around C4-C5.
+ */
 function voice(root, quality) {
   if (intervalsOf(quality).length === 3) return closeTriad(root, quality);
   const symbol = spellPc(root) + quality;
   const all = suggestVoicings(symbol);
   const v = all.find((x) => x.name === 'Drop 2') ?? all.find((x) => x.name === 'Shell') ?? all[0];
-  return [...v.lh, ...v.rh].sort((a, b) => a - b);
+  return [...v.lh, ...placeRightHand(v.rh)].sort((a, b) => a - b);
 }
 
-/** Close-position chord with chord tone number `k` (0 = root) in the bass. */
+/** Close-position chord with chord tone number `k` (0 = root) in the bass (48-59), stacked upward. */
 function inverted(root, quality, k) {
-  const base = 53 + pc(root - 53);
-  const notes = intervalsOf(quality).map((i, j) => base + i + (j < k ? 12 : 0));
-  return notes.sort((a, b) => a - b);
+  const tones = intervalsOf(quality).map((i) => pc(root + i));
+  const order = [...tones.slice(k), ...tones.slice(0, k)];
+  const notes = [];
+  let prev = 48 + pc(order[0] - 48) - 1;
+  for (const p of order) {
+    prev += 1 + pc(p - (prev + 1));
+    notes.push(prev);
+  }
+  return notes;
 }
 
 function qualityChoices(level, answer, rng) {
@@ -86,10 +118,49 @@ function qualityChoices(level, answer, rng) {
   return shuffle([answer, ...others], rng);
 }
 
+// What each slot may be. Rootless voicings carry the 9th (or 13th), so the
+// chord is labelled by the notes actually played: a rootless m7 is a m9.
 const PROGRESSIONS = {
-  L8: { ii: ['m7', 'm9'], V: ['7', '9', '13'], I: ['maj7', 'maj9', '6'] },
-  L9: { ii: ['m7', 'm9'], V: ['7b9', '7#9', '7alt'], I: ['maj7', 'maj9'] },
+  L8: { ii: ['m7', 'm11'], V: ['7', '13sus4'], I: ['maj7', '6'], altered: false },
+  L9: { ii: ['m7', 'm11'], V: ['7b9', '7#9', '7alt'], I: ['maj7', '6'], altered: true },
 };
+const ALTERED_V = { '7b9': [4, 7, 10, 1], '7#9': [4, 7, 10, 3], '7alt': [4, 8, 10, 1, 3] };
+const STYLES = { ii: 'Rootless A', V: 'Rootless B', I: 'Rootless A' };
+
+/** Smallest dictionary chord on `root` that contains every sounding pitch class, or null. */
+function labelOf(root, midis) {
+  const have = new Set(midis.map(pc));
+  let best = null;
+  for (const t of CHORD_TYPES) {
+    const tones = new Set(t.intervals.map((i) => pc(root + i)));
+    if (![...have].every((p) => tones.has(p))) continue;
+    if (!best || tones.size < best.size) best = { quality: t.quality, size: tones.size };
+  }
+  return best?.quality ?? null;
+}
+
+/** One chord of a progression: its notes (bass first) and the symbol they spell, or null. */
+function slotChord(slot, root, quality, key, altered) {
+  const name = spellPc(root, key);
+  const all = suggestVoicings(name + quality);
+  if (!all.length) return null;
+  if (altered && slot === 'V') {
+    const rh = [];
+    let prev = 59;
+    for (const i of ALTERED_V[quality]) {
+      prev += 1 + pc(root + i - (prev + 1));
+      rh.push(prev);
+    }
+    return { symbol: name + quality, midis: [all[0].lh[0], ...rh] };
+  }
+  const v = all.find((x) => x.name === STYLES[slot]) ?? all[0];
+  const midis = [...v.lh, ...v.rh];
+  const label = labelOf(root, midis);
+  return label === null ? null : { symbol: name + label, midis };
+}
+
+/** What a chord sounds like: sorted pitch classes (octave and order ignored). */
+const soundOf = (midis) => midis.map(pc).sort((a, b) => a - b).join(',');
 
 function progressionQuestion(level, rng) {
   const options = PROGRESSIONS[level.id];
@@ -97,29 +168,32 @@ function progressionQuestion(level, rng) {
   const tonic = Math.floor(rng() * 12);
   const key = { tonic, mode: 'major' };
   const roots = { ii: pc(tonic + 2), V: pc(tonic + 7), I: tonic };
-  const make = (qs) => slots.map((s, i) => spellPc(roots[s], key) + qs[i]);
 
-  const answerQs = slots.map((s) => pick(rng, options[s]));
-  // Every other combination, closest to the answer first (ties shuffled).
-  let combos = [[]];
-  for (const s of slots) combos = combos.flatMap((c) => options[s].map((q) => [...c, q]));
-  const dist = (c) => c.filter((q, i) => q !== answerQs[i]).length;
-  const near = shuffle(combos.filter((c) => dist(c) > 0), rng).sort((a, b) => dist(a) - dist(b)).slice(0, 3);
-  const answer = make(answerQs).join(' ');
-  const choices = shuffle([answer, ...near.map((c) => make(c).join(' '))], rng);
-
-  const symbols = make(answerQs);
-  const styles = ['Rootless A', 'Rootless B', 'Rootless A'];
-  const play = symbols.map((sym, i) => {
-    const all = suggestVoicings(sym);
-    const v = all.find((x) => x.name === styles[i]) ?? all[0];
-    return [...v.lh, ...v.rh].sort((a, b) => a - b);
-  });
+  // Every progression the slots allow; ones whose notes cannot be named are dropped.
+  let pool = [[]];
+  for (const s of slots) {
+    const chords = options[s]
+      .map((q) => slotChord(s, roots[s], q, key, options.altered))
+      .filter(Boolean);
+    pool = pool.flatMap((c) => chords.map((x) => [...c, x]));
+  }
+  const sounds = (c) => c.map((x) => soundOf(x.midis));
+  const answerChords = pick(rng, pool);
+  const same = sounds(answerChords);
+  const differing = (c) => sounds(c).filter((snd, i) => snd !== same[i]).length;
+  // Distractors must sound different from the answer, closest first (ties shuffled).
+  const near = shuffle(pool.filter((c) => differing(c) > 0), rng)
+    .sort((a, b) => differing(a) - differing(b))
+    .slice(0, 3);
+  const symbols = (c) => c.map((x) => x.symbol).join(' ');
+  const answer = symbols(answerChords);
+  const options4 = shuffle([answerChords, ...near], rng);
   return {
     prompt: level.id === 'L9' ? 'Name the ii\u2013V\u2013I (the V is altered).' : 'Name the ii\u2013V\u2013I.',
-    play,
+    play: answerChords.map((x) => [...x.midis].sort((a, b) => a - b)),
     answer,
-    choices,
+    choices: options4.map(symbols),
+    choicePlays: options4.map((c) => c.map((x) => [...x.midis].sort((a, b) => a - b))),
     explain: answer,
   };
 }

@@ -74,15 +74,29 @@ async function ready() {
 
 const noteName = (Tone, midi) => Tone.Frequency(midi, 'midi').toNote();
 
+// Bumped by stop(): playback that started earlier checks it and gives up.
+let playId = 0;
+let timers = [];
+
+/** Silence anything playing and cancel chords still waiting to start. */
+function stop() {
+  playId++;
+  timers.forEach(clearTimeout);
+  timers = [];
+  instrument?.then((inst) => inst.releaseAll?.()).catch(() => {});
+}
+
 /**
  * Play notes together.
  * @param {number[]} midis
  * @param {number} [dur] seconds
  */
 async function playChord(midis, dur = 1.5) {
+  const id = playId;
   await ready();
   const Tone = globalThis.Tone;
   const inst = await instrument;
+  if (id !== playId) return; // stop() was called while loading
   if (midis.length) inst.triggerAttackRelease(midis.map((m) => noteName(Tone, m)), dur, Tone.now());
 }
 
@@ -92,13 +106,18 @@ async function playChord(midis, dur = 1.5) {
  * @param {number} [beatSec]
  */
 async function playSequence(chords, beatSec = 0.9) {
+  const id = playId;
   await ready();
   const Tone = globalThis.Tone;
   const inst = await instrument;
-  const t0 = Tone.now() + 0.05;
+  if (id !== playId) return;
   chords.forEach((midis, i) => {
-    if (midis.length) inst.triggerAttackRelease(midis.map((m) => noteName(Tone, m)), beatSec * 0.95, t0 + i * beatSec);
+    const go = () => {
+      if (id === playId && midis.length) inst.triggerAttackRelease(midis.map((m) => noteName(Tone, m)), beatSec * 0.95, Tone.now());
+    };
+    if (i === 0) go();
+    else timers.push(setTimeout(go, i * beatSec * 1000));
   });
 }
 
-export const piano = { ready, playChord, playSequence };
+export const piano = { ready, playChord, playSequence, stop };

@@ -71,6 +71,9 @@ test('inversions put the named chord tone in the bass', () => {
     const symbol = /this (\S+) chord/.exec(q.prompt)[1];
     const tones = chordTones(symbol); // root, 3rd, 5th, (7th) in order
     assert.equal(notes[0] % 12, tones[k], `${symbol} ${q.answer}`);
+    assert.ok(notes[0] >= 48 && notes[0] <= 59, `bass ${notes[0]} in 48-59`);
+    assert.ok(Math.max(...notes) <= 76, `top ${Math.max(...notes)}`);
+    assert.ok(Math.max(...notes) - notes[0] < 12, 'close position');
   }
   assert.equal(seen.size, 4);
 });
@@ -111,12 +114,35 @@ test('L5 and L6 notes questions answer with the sounding pitch classes', () => {
   }
 });
 
+// Bass 36-52 on its own, right hand centred around C4-C5 (lowest 55-64, within 55-79).
+function assertComfortable(notes) {
+  const [bass, ...rh] = [...notes].sort((a, b) => a - b);
+  assert.ok(bass >= 36 && bass <= 52, `bass ${bass}`);
+  assert.ok(Math.min(...rh) >= 55 && Math.min(...rh) <= 64, `lowest rh ${Math.min(...rh)}`);
+  assert.ok(Math.max(...rh) <= 79, `top ${Math.max(...rh)}`);
+}
+
+test('L3, L6 and L7 voicings sit in a comfortable register', () => {
+  for (const id of ['L3', 'L6', 'L7']) {
+    const rng = seededRng(13);
+    for (let i = 0; i < 200; i++) assertComfortable(makeQuestion(id, rng).play[0]);
+  }
+});
+
 test('L7 extension chords: answers come from the level and are voiced fully', () => {
   const q = makeQuestion('L7', seededRng(4));
   assert.ok(['maj9', 'm9', '9', '13', '7b9', '7#9', 'm11'].includes(q.answer));
   assert.ok(q.play[0].length >= 4);
-  assert.ok(q.play[0].every((m) => m >= 36 && m <= 84));
+  assertComfortable(q.play[0]);
 });
+
+const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const sharp = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const rootOf = (sym) => sym.match(/^[A-G][#b]?/)[0];
+const pcOfName = (sym) => Math.max(flat.indexOf(rootOf(sym)), sharp.indexOf(rootOf(sym)));
+const qualityOf = (sym) => sym.replace(/^[A-G][#b]?/, '');
+// what each chord sounds like: sorted pitch classes (octaves ignored)
+const sounds = (play) => play.map((c) => c.map((m) => m % 12).sort((a, b) => a - b).join(','));
 
 for (const id of ['L8', 'L9']) {
   test(`${id} progression: three chords, four choices, answer among them`, () => {
@@ -128,16 +154,37 @@ for (const id of ['L8', 'L9']) {
       assert.equal(new Set(q.choices).size, 4);
       assert.ok(q.choices.includes(q.answer));
       const [ii, v, one] = q.answer.split(' ');
-      const root = (s) => s.match(/^[A-G][#b]?/)[0];
-      const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-      const sharp = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-      const pcOf = (s) => Math.max(flat.indexOf(root(s)), sharp.indexOf(root(s)));
-      assert.equal((pcOf(ii) - pcOf(one) + 12) % 12, 2);
-      assert.equal((pcOf(v) - pcOf(one) + 12) % 12, 7);
-      if (id === 'L9') assert.match(v, /7(b9|#9|alt)$/);
-      else assert.match(v.replace(/^[A-G][#b]?/, ''), /^(7|9|13)$/);
+      assert.equal((pcOfName(ii) - pcOfName(one) + 12) % 12, 2);
+      assert.equal((pcOfName(v) - pcOfName(one) + 12) % 12, 7);
+      if (id === 'L9') assert.match(qualityOf(v), /^7(b9|#9|alt)$/);
+      else assert.match(qualityOf(v), /^(7|9|13|13sus4)$/);
       assert.deepEqual(checkAnswer(q, q.answer), { correct: true });
       assert.ok(q.play.every((c) => c.length >= 4 && c[0] < 48), 'bass plus rootless voicing');
+    }
+  });
+
+  test(`${id}: the answer names what is played and no distractor sounds the same`, () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const q = makeQuestion(id, seededRng(seed));
+      const at = q.choices.indexOf(q.answer);
+      assert.deepEqual(q.choicePlays[at], q.play);
+      // each chord's pitch classes are all tones of the chord it is named as
+      q.answer.split(' ').forEach((sym, i) => {
+        const tones = chordTones(sym);
+        for (const m of q.play[i]) assert.ok(tones.includes(m % 12), `${q.answer}: ${m} not in ${sym}`);
+      });
+      const want = sounds(q.play);
+      q.choices.forEach((c, i) => {
+        if (i === at) return;
+        const got = sounds(q.choicePlays[i]);
+        assert.notDeepEqual(got, want, `seed ${seed}: "${c}" sounds like "${q.answer}"`);
+        // and the distractor's own name matches its notes
+        c.split(' ').forEach((sym, j) => {
+          const tones = chordTones(sym);
+          for (const m of q.choicePlays[i][j]) assert.ok(tones.includes(m % 12), `${c}: ${m} not in ${sym}`);
+        });
+      });
+      assert.equal(new Set(q.choices.map((_, i) => sounds(q.choicePlays[i]).join('|'))).size, 4);
     }
   });
 }
@@ -145,7 +192,7 @@ for (const id of ['L8', 'L9']) {
 test('L9 uses all three altered dominants over many questions', () => {
   const rng = seededRng(1);
   const seen = new Set();
-  for (let i = 0; i < 80; i++) seen.add(makeQuestion('L9', rng).answer.split(' ')[1].replace(/^[A-G][#b]?/, ''));
+  for (let i = 0; i < 80; i++) seen.add(qualityOf(makeQuestion('L9', rng).answer.split(' ')[1]));
   assert.deepEqual([...seen].sort(), ['7#9', '7alt', '7b9']);
 });
 
