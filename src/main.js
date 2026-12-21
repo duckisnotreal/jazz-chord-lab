@@ -1,6 +1,7 @@
 // Tab routing: show #transcribe or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the Transcribe tab.
+// In the browser it also starts the Transcribe and Ear training tabs.
 import { initTranscribe } from './ui/transcribe.js';
+import { initEar } from './ui/ear.js';
 
 const TABS = ['transcribe', 'ear'];
 
@@ -30,4 +31,6 @@ if (typeof window !== 'undefined') {
   route();
   const transcribe = document.getElementById('transcribe');
   if (transcribe) initTranscribe(transcribe);
+  const ear = document.getElementById('ear');
+  if (ear) initEar(ear);
 }

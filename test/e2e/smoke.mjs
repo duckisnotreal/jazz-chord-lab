@@ -1,4 +1,4 @@
-// Playwright smoke test of the Transcribe tab: upload the ii-V-I fixture,
+// Playwright smoke test of the Transcribe and Ear training tabs: upload the ii-V-I fixture,
 // wait for the chord chart and score, check the chords, the score SVG and the
 // downloads; then upload a silent WAV and check "No notes heard yet".
 // Run: npm run e2e (writes the fixtures first). Serves the repo itself.
@@ -114,6 +114,53 @@ try {
   check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
   check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
   check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+
+  // 4. Ear training, at phone width: play, answer, feedback, shortcuts, locked levels, notes level.
+  const ear = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
+  const earErrors = [];
+  ear.on('pageerror', (e) => earErrors.push(String(e)));
+  ear.on('console', (m) => m.type() === 'error' && earErrors.push(m.text()));
+  await ear.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, body: '' }));
+  await ear.goto(`${base}/#ear`);
+  await ear.waitForSelector('#ear[data-ready="true"]:not([hidden]) .ear-level');
+  check((await ear.textContent('#ear')).includes('80% of your last 20 unlocks the next level'), 'ear: unlock rule shown');
+  check(await ear.isDisabled('.ear-level[data-level="L2"]'), 'ear: L2 is locked at first');
+  check(!(await ear.isDisabled('.ear-level[data-level="L1"]')), 'ear: L1 is open');
+  await ear.click('#ear-play');
+  await ear.waitForSelector('#ear-choices .ear-choice');
+  check((await ear.$$('#ear-choices .ear-choice')).length === 2, 'ear: L1 shows two answer buttons');
+  await ear.click('#ear-choices .ear-choice >> nth=0');
+  await ear.waitForSelector('#ear-feedback:not([hidden])');
+  const result = await ear.textContent('#ear-result');
+  check(/Correct|Not quite/.test(result), `ear: feedback appears (${result})`);
+  check((await ear.$$('#ear-keyboard .key.on')).length >= 3, 'ear: correct chord shown on the keyboard');
+  check((await ear.textContent('#ear-score')).endsWith('/ 1'), 'ear: score counts the answer');
+  // Next, then keyboard shortcuts: Space replays, 1 answers.
+  await ear.click('#ear-next');
+  await ear.waitForSelector('#ear-choices .ear-choice:not([disabled])');
+  await ear.keyboard.press('Space');
+  await ear.keyboard.press('1');
+  await ear.waitForSelector('#ear-feedback:not([hidden])');
+  check((await ear.textContent('#ear-score')).endsWith('/ 2'), 'ear: key 1 answered the question');
+  check(await ear.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'ear: no horizontal page scroll at 360 px');
+  // Unlock through L4 with saved progress, then try a "find every note" level.
+  await ear.evaluate(() => {
+    const h = () => ({ history: Array(20).fill(true), correct: 20, total: 20 });
+    localStorage.setItem('jcl-ear-v1', JSON.stringify({ levels: { L1: h(), L2: h(), L3: h(), L4: h() }, streak: 0, best: 0, current: 'L5' }));
+  });
+  await ear.reload();
+  await ear.waitForSelector('#ear[data-ready="true"] .ear-level');
+  check(!(await ear.isDisabled('.ear-level[data-level="L5"]')), 'ear: saved progress unlocks L5');
+  await ear.click('#ear-play');
+  await ear.waitForSelector('#ear-keyboard .key');
+  await ear.click('#ear-keyboard .key[data-midi="60"]');
+  await ear.click('#ear-check');
+  await ear.waitForSelector('#ear-feedback:not([hidden])');
+  const detail = await ear.textContent('#ear-detail');
+  check(/Missing:/.test(detail) || /Correct/.test(await ear.textContent('#ear-result')), `ear: notes feedback names missing notes (${detail})`);
+  check((await ear.$$('#ear-keyboard .key.on.missing')).length > 0, 'ear: missing notes are marked on the keyboard');
+  await ear.screenshot({ path: SCREENSHOT.replace('transcribe', 'ear'), fullPage: true });
+  check(earErrors.length === 0, `ear: no console errors${earErrors.length ? `: ${earErrors.join(' | ')}` : ''}`);
 
   check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
 } catch (err) {

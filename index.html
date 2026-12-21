@@ -102,9 +102,44 @@
       </section>
     </section>
 
-    <section id="ear" hidden>
-      <h2>Ear training</h2>
-      <p>Chord quality, inversions, extensions and ii&ndash;V&ndash;I drills. Coming together step by step.</p>
+    <section id="ear" hidden aria-labelledby="ear-heading">
+      <h2 id="ear-heading" class="visually-hidden">Ear training</h2>
+      <div class="ear-layout">
+        <nav class="ear-levels card" aria-label="Levels">
+          <h3>Levels</h3>
+          <p class="muted small">80% of your last 20 unlocks the next level.</p>
+          <ol id="ear-level-list" class="ear-level-list"></ol>
+        </nav>
+
+        <div class="ear-main card">
+          <p id="ear-level-name" class="eyebrow"></p>
+          <p id="ear-prompt" class="ear-prompt">Press Play to hear a chord.</p>
+          <div class="ear-controls">
+            <button id="ear-play" class="btn primary big" type="button">Play</button>
+            <button id="ear-replay" class="btn" type="button" disabled>Replay</button>
+          </div>
+          <div id="ear-choices" class="ear-choices" role="group" aria-label="Answers"></div>
+          <div id="ear-notes-bar" class="ear-notes-bar" hidden>
+            <button id="ear-check" class="btn primary" type="button" disabled>Check</button>
+            <button id="ear-clear" class="btn" type="button" disabled>Clear</button>
+            <span id="ear-picked" class="muted" aria-live="polite"></span>
+          </div>
+          <div id="ear-keyboard" class="kb-wrap ear-kb" hidden></div>
+          <div id="ear-feedback" class="ear-feedback" role="status" aria-live="polite" hidden>
+            <p id="ear-result" class="ear-result"></p>
+            <p id="ear-detail" class="ear-detail"></p>
+            <button id="ear-next" class="btn primary" type="button">Next</button>
+          </div>
+          <p class="muted small ear-keys">Keyboard: Space replays, 1&ndash;4 pick an answer.</p>
+        </div>
+
+        <dl class="ear-stats card" aria-label="Your score">
+          <div><dt>Score</dt><dd id="ear-score">0 / 0</dd></div>
+          <div><dt>Streak</dt><dd id="ear-streak">0</dd></div>
+          <div><dt>Best streak</dt><dd id="ear-best">0</dd></div>
+          <div><dt>Accuracy</dt><dd id="ear-accuracy">&mdash;</dd></div>
+        </dl>
+      </div>
     </section>
   </main>
 

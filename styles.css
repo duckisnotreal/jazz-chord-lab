@@ -375,3 +375,80 @@ input[type="url"], input[type="number"], select {
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; }
 }
+
+/* ---- Ear training ---- */
+.ear-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-areas: "levels main" "levels stats"; gap: 1rem; align-items: start; }
+.ear-levels { grid-area: levels; }
+.ear-main { grid-area: main; display: grid; gap: 1rem; min-width: 0; }
+.ear-stats { grid-area: stats; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; margin: 0; }
+.ear-stats div { display: grid; gap: 0.1rem; }
+.ear-stats dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.ear-stats dd { margin: 0; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ear-levels h3 { margin-bottom: 0.25rem; }
+.ear-levels p { margin: 0 0 0.75rem; }
+.ear-level-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.ear-level {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ear-level:hover:not(:disabled) { border-color: var(--accent); }
+.ear-level[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ear-level.locked { opacity: 0.5; cursor: not-allowed; }
+.ear-level-num { font-weight: 700; color: var(--accent-text); }
+.ear-level-meta { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.ear-prompt { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.ear-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.btn.big { min-height: 56px; padding: 0.5rem 2.5rem; font-size: 1.25rem; }
+.ear-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.5rem; }
+.ear-choices:empty { display: none; }
+.ear-choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-content: center;
+  column-gap: 0.6rem;
+  min-height: 56px;
+  white-space: normal;
+  text-align: left;
+}
+.ear-choice-key { grid-row: span 2; align-self: center; width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border-radius: 6px; background: var(--bg); color: var(--accent-text); font-size: 0.85rem; }
+.ear-choice-label { font-size: 1.05rem; }
+.ear-choice-sym, .ear-mark { grid-column: 2; font-size: 0.8rem; }
+.ear-choice.right { border: 2px solid var(--accent); background: rgba(201, 164, 76, 0.2); }
+.ear-choice.wrong { border: 2px dashed var(--danger); }
+.ear-choice:disabled { opacity: 1; cursor: default; }
+.ear-choice:disabled:not(.right):not(.wrong) { opacity: 0.55; }
+.ear-notes-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ear-kb .kb { min-width: calc(var(--whites) * 22px); max-height: 10rem; }
+.key.on.ok::after { background: var(--accent); }
+.key.on.missing::after { background: var(--lh); border: 3px dashed var(--key-black); border-radius: inherit; }
+.key.on.extra::after { background: var(--danger); border: 3px solid var(--key-black); border-radius: inherit; }
+.ear-feedback { display: grid; gap: 0.5rem; justify-items: start; padding: 0.75rem; border-radius: var(--radius); background: var(--bg); }
+.ear-feedback p { margin: 0; }
+.ear-result { font-size: 1.4rem; font-weight: 700; }
+.ear-result.right { color: var(--accent-text); }
+.ear-result.wrong { color: var(--danger); }
+.ear-result.right::before { content: "\2713  "; }
+.ear-result.wrong::before { content: "\2717  "; }
+.ear-keys { margin: 0; }
+
+@media (max-width: 760px) {
+  .ear-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "stats" "levels"; }
+  .ear-level-list { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+}
+@media (max-width: 400px) {
+  .ear-choices { grid-template-columns: 1fr 1fr; }
+  .btn.big { flex: 1 1 auto; padding-inline: 1rem; }
+}
