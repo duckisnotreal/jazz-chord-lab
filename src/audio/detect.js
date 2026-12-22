@@ -66,11 +66,12 @@ export function mergeChunkNotes(chunks, overlap = CHUNK_OVERLAP) {
         continue;
       }
       // Starts in the earlier chunk's half of the overlap: the same sound still ringing.
+      // Only the latest note of that pitch it touches can be the one ringing.
+      let ringing = null;
       for (const e of prev) {
-        if (e.midi === note.midi && note.start <= e.end + DEDUPE_SEC && note.end > e.end) {
-          e.end = note.end;
-        }
+        if (e.midi === note.midi && e.start < note.end && note.start <= e.end + DEDUPE_SEC && (!ringing || e.start > ringing.start)) ringing = e;
       }
+      if (ringing && note.end > ringing.end) ringing.end = note.end;
     }
     kept.push(own);
   });

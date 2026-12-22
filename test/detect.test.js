@@ -124,3 +124,12 @@ test('detectNotes: without shouldStop every chunk runs (old two-argument call st
   assert.equal(calls.length, 3);
   assert.equal(progress.at(-1), 1);
 });
+
+test('mergeChunkNotes: a note ringing into the next chunk extends only the latest earlier note of its pitch', () => {
+  // Two C4s in chunk 1 (28-30, 30.02-30.4); chunk 2 (from 30 s) hears the second one ring to 31.5.
+  const out = mergeChunkNotes([
+    { offset: 0, notes: [n(60, 28, 2, 0.7), n(60, 30.02, 0.38, 0.6)] },
+    { offset: 30, notes: [n(60, 0.02, 1.48, 0.6)] },
+  ]);
+  assert.deepEqual(out.map((x) => [x.start, x.end]), [[28, 30], [30.02, 31.5]]);
+});
