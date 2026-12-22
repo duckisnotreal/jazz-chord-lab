@@ -7,6 +7,8 @@ import { toMidi } from '../export/midi.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
+const RESIZE_MS = 250; // redraw once the width has settled this long
+
 let osmdLib; // Promise<opensheetmusicdisplay namespace>
 
 function loadOsmd() {
@@ -29,6 +31,21 @@ export function createScore(el, links) {
   let token = 0; // bumped by every render and clear: older renders stop drawing
   let inflight = Promise.resolve(); // one OSMD load/render at a time
 
+  // A long score takes about a second to draw, so it is redrawn once after a
+  // resize, and only when the width really changed (OSMD's autoResize redraws
+  // on every pause, height changes included).
+  let drawnWidth = 0; // 0 while there is no finished drawing
+  let resizeTimer = 0;
+  new ResizeObserver(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const width = el.clientWidth;
+      if (!drawnWidth || !width || width === drawnWidth) return; // width 0: the tab is hidden
+      drawnWidth = width;
+      osmd.render();
+    }, RESIZE_MS);
+  }).observe(el);
+
   const setLink = (a, blob, name) => {
     const url = URL.createObjectURL(blob);
     urls.push(url);
@@ -49,6 +66,7 @@ export function createScore(el, links) {
     osmd?.clear();
     el.replaceChildren();
     osmd = null;
+    drawnWidth = 0;
   };
 
   /**
@@ -81,15 +99,17 @@ export function createScore(el, links) {
         el.replaceChildren();
         osmd = new lib.OpenSheetMusicDisplay(el, {
           backend: 'svg',
-          autoResize: true,
+          autoResize: false,
           drawTitle: false,
           drawPartNames: false,
           drawingParameters: 'compacttight',
         });
       }
+      drawnWidth = 0; // no resize redraw while the new score loads
       await osmd.load(xml);
       if (stale()) return false;
       osmd.render();
+      drawnWidth = el.clientWidth;
       links.xml.dataset.split = String(arr.split);
       return true;
     } finally {

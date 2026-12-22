@@ -95,6 +95,24 @@ try {
   });
   check(true, 'split change re-renders the score');
 
+  // A narrower window redraws the score to fit, once.
+  const svgWidth = () => document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
+  const wide = await page.evaluate(svgWidth);
+  await page.evaluate(() => {
+    window.__draws = 0;
+    new MutationObserver((list) => {
+      if (list.some((m) => [...m.addedNodes].some((x) => x.nodeName.toLowerCase() === 'svg'))) window.__draws++;
+    }).observe(document.querySelector('#tx-score'), { childList: true, subtree: true });
+  });
+  for (const width of [1100, 1000, 900]) await page.setViewportSize({ width, height: 900 });
+  await page.waitForFunction((w) => {
+    const now = document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
+    return now > 0 && now < w - 100;
+  }, wide, { timeout: 10_000 });
+  await page.waitForTimeout(600);
+  check((await page.evaluate(() => window.__draws)) === 1, 'resizing redraws the score once, at the new width');
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   await page.screenshot({ path: SCREENSHOT, fullPage: true });
   console.log(`screenshot: ${SCREENSHOT}`);
 
