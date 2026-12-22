@@ -22,6 +22,7 @@ const ONSET_MERGE = 0.03; // notes starting this close together share an onset
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
 const ALTERED = [1, 3, 6, 8]; // b9, #9 (the blue note), #11, b13: melody tones over a dominant
 const MAX_VOICING = 4;
+const BAR_SLACK = 0.1; // seconds a bar without bass may fall short
 const MIN_SLICE = 0.1; // seconds between two strikes of a chord
 const FILL_AMP = 0.5;
 // The top line weighs this much (amp factor) when chords are named, so a
@@ -244,6 +245,7 @@ export function arrange(notes, opts = {}) {
   const usedBass = new Set();
   const usedVoicing = new Map(); // source note -> its voicing note
 
+  const bar = (4 * 60) / bpm;
   for (const c of chords) {
     const { chord } = c;
     if (chord.symbol === '') continue;
@@ -264,8 +266,17 @@ export function arrange(notes, opts = {}) {
       }
       return { ...s, pick };
     });
-    // The chord's own bass is written only when none is heard in the whole span.
-    if (slices.every((s) => !s.pick)) bass.push(...slices.map((s) => fallbackBass(s, chord)));
+    // The chord's own bass is written when none is heard in the whole span, or
+    // for a bar or more of it (not per strike: a short bass leaves a rest).
+    for (let i = 0; i < slices.length; i++) {
+      if (slices[i].pick) continue;
+      let j = i;
+      while (j + 1 < slices.length && !slices[j + 1].pick) j++;
+      const run = slices.slice(i, j + 1);
+      const silent = run.at(-1).end - Math.max(run[0].start, slices[i - 1]?.pick.end ?? c.start);
+      if (run.length === slices.length || silent >= bar - BAR_SLACK) bass.push(...run.map((s) => fallbackBass(s, chord)));
+      i = j;
+    }
     let bassMidi = fallbackBass(c, chord).midi;
     for (const s of slices) {
       if (s.pick) bassMidi = s.pick.midi;

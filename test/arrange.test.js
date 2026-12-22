@@ -351,3 +351,13 @@ test('two-note comping over a held bass, or strikes off the beat grid, add no un
     assert.deepEqual(unplayed, []);
   }
 });
+
+test('a bass heard only in the first bar of a long chord goes on; a short bass on beat 1 leaves a rest', () => {
+  const comp = [0, 2, 4, 6].flatMap((t) => chord([60, 64, 67], t, 1.97, 0.5));
+  const top = Array.from({ length: 16 }, (_, i) => n([72, 74, 76, 79][i % 4], i / 2, 0.47, 0.7));
+  const once = arrange([n(36, 0, 1.97, 0.5), ...comp, ...top], { bpm: 120 });
+  assert.deepEqual(once.bass.map((x) => [x.start, x.midi]), [[0, 36], [2, 36], [4, 36], [6, 36]]);
+  const short = [0, 0.5, 1, 1.5].flatMap((t) => chord([60, 64, 67], t, 0.45, 0.5));
+  const rest = arrange([n(36, 0, 0.45, 0.5), ...short, ...top.slice(0, 4)], { bpm: 120 });
+  assert.deepEqual(rest.bass.map((x) => [x.start, x.midi]), [[0, 36]]);
+});
