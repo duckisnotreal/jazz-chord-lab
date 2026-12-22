@@ -4,7 +4,7 @@ import { makeSpans, planChunks } from '../src/analysis/spans.js';
 import { estimateTempo, tapTempo } from '../src/analysis/tempo.js';
 import { arrange } from '../src/arrange/arrange.js';
 import { pc } from '../src/music/theory.js';
-import { chord, iiVI, n } from './helpers.js';
+import { chord, iiVI, n, seededRng } from './helpers.js';
 
 /** The chord span a note starts in. */
 const spanAt = (chords, t) => chords.find((s) => t >= s.start && t < s.end);
@@ -255,4 +255,33 @@ test('makeSpans with a top line: a melody moving over a held chord does not spli
   // naming notes weight the top line down (x0.3); the span's notes keep their amps
   assert.ok(spans[0].naming.filter((x) => x.midi >= 74).every((x) => Math.abs(x.amp - 0.3) < 1e-9));
   assert.ok(spans[0].notes.every((x) => x.amp === 1));
+});
+
+test('estimateTempo: swing eighths at 160 with comping on 1 and 3 give 160 +/- 4, not 80', () => {
+  const rng = seededRng(3);
+  const b = 60 / 160;
+  const notes = [];
+  for (let bar = 0; bar < 16; bar++) {
+    const t0 = 0.5 + bar * 4 * b;
+    for (const beat of [0, 2]) for (const m of [38, 53, 57, 60]) notes.push(n(m + (bar % 2 ? 5 : 0), t0 + beat * b + (rng() - 0.5) * 0.02, 1.8 * b, 0.5));
+    for (let e = 0; e < 8; e++) {
+      const s = t0 + (Math.floor(e / 2) + (e % 2 ? 2 / 3 : 0)) * b + (rng() - 0.5) * 0.02;
+      notes.push(n(72 + ((e * 2) % 7), s, 0.3 * b, 0.6));
+    }
+  }
+  const { bpm } = estimateTempo(notes);
+  assert.ok(Math.abs(bpm - 160) <= 4, `bpm ${bpm}`);
+});
+
+test('estimateTempo: quarter-note melody at 132 with a chord every 2 beats gives 132 +/- 4, not 66', () => {
+  const rng = seededRng(7);
+  const b = 60 / 132;
+  const notes = [];
+  for (let k = 0; k < 16; k++) {
+    const t0 = 0.3 + k * 2 * b;
+    for (const m of [38, 53, 60, 64, 69]) notes.push(n(m, t0 + (rng() - 0.5) * 0.03, 1.9 * b, 0.4 + rng() * 0.3));
+    for (const beat of [0, 1]) notes.push(n(76 + (k % 3), t0 + beat * b + (rng() - 0.5) * 0.03, 0.9 * b, 0.6 + rng() * 0.3));
+  }
+  const { bpm } = estimateTempo(notes);
+  assert.ok(Math.abs(bpm - 132) <= 4, `bpm ${bpm}`);
 });
