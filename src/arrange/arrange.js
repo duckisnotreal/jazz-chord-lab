@@ -67,13 +67,16 @@ const isStep = (a, b) => {
   return d === 1 || d === 2;
 };
 
+const melodyPool = (notes, split) =>
+  notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
+
+/** The top line before chords are known: the skyline of the melody range. */
+export const topLine = (notes, split = DEFAULT_SPLIT) => new Set(skyline(melodyPool(notes, split)));
+
 /**
  * Melody: one line in key, a chord tone or tension, or a passing tone.
  * Range: from the split (default 60) up to MIDI 96.
  */
-const melodyPool = (notes, split) =>
-  notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
-
 function buildMelody(notes, spans, key, split) {
   const pool = melodyPool(notes, split);
   const removed = new Set();
@@ -179,8 +182,7 @@ export function arrange(notes, opts = {}) {
     ({ bpm, beats } = estimateTempo(notes));
   }
   const key = estimateKey(notes);
-  // The top line before chords are known (the skyline of the melody range).
-  const top = new Set(skyline(melodyPool(notes, split)));
+  const top = topLine(notes, split);
   const chords = smoothChords(makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT }), key);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 

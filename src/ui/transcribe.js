@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
-import { nameChord } from '../music/chords.js';
+import { currentChord } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
@@ -21,7 +21,7 @@ import { arrangeAndCheck } from './arrange-client.js';
 
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
-const LIVE_NOW = 2; // s at the end of the window named as the current chord
+const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
 const DEFAULT_SPLIT = 60;
@@ -406,21 +406,19 @@ export function initTranscribe(root) {
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
       state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
-      const now = notes
-        .filter((x) => overlaps(x, end - LIVE_NOW, end))
-        .map((x) => ({ ...x, start: Math.max(x.start, end - LIVE_NOW), end: Math.min(x.end, end) }));
-      const { best, candidates } = nameChord(now, key());
-      const span = { start: end - LIVE_NOW, end, notes: now, chord: best, candidates, unsure: false };
-      showEmpty(!best.symbol && !state.liveChart.length);
-      setHero(best.symbol ? span : null);
-      if (!best.symbol) ui.nowNotes.textContent = 'Listening\u2026';
-      if (best.symbol) {
+      // The newest chord of the window, unless it stopped sounding a while ago.
+      const cur = currentChord(notes, key(), state.split);
+      const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
+      showEmpty(!span && !state.liveChart.length);
+      setHero(span);
+      if (!span) ui.nowNotes.textContent = 'Listening\u2026';
+      if (span) {
         const last = state.liveChart.at(-1);
-        if (last && last.chord.symbol === best.symbol) {
-          last.end = end;
-          last.notes.push(...now);
+        if (last && last.chord.symbol === span.chord.symbol) {
+          last.notes.push(...span.notes.filter((x) => x.start >= last.end));
+          last.end = Math.max(last.end, span.end);
         } else {
-          state.liveChart.push(span);
+          state.liveChart.push({ ...span, start: Math.max(span.start, last?.end ?? 0), notes: [...span.notes] });
         }
         renderChart(state.liveChart);
       }
