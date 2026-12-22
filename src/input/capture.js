@@ -35,6 +35,17 @@ export function describeCaptureFailure(err, stream) {
   return MSG_GENERIC;
 }
 
+/**
+ * The link a retry should open: '' (just ask to share again) while the tab we
+ * opened is still there, else the link.
+ * @param {any} err the error openAndCapture threw
+ * @param {string} url
+ */
+export function retryUrl(err, url) {
+  if (err?.name === 'NoAudioTrackError') return '';
+  return err?.openedTab && !err.openedTab.closed ? '' : url;
+}
+
 // AudioWorklet: mixes inputs to mono and posts Float32Array chunks.
 const WORKLET_SRC = `
 class PcmTap extends AudioWorkletProcessor {
@@ -66,21 +77,54 @@ registerProcessor('pcm-tap', PcmTap);
 `;
 
 const CHUNK_SEC = 0.5;
+const RESUME_MS = 1500; // resume() never settles while the browser wants a click
+
+/** Asks the browser to leave our tab in front after the share (Chrome 109+); undefined elsewhere. */
+function focusController(Controller) {
+  if (typeof Controller !== 'function') return undefined;
+  try {
+    const controller = new Controller();
+    controller.setFocusBehavior('no-focus-change');
+    return controller;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Start a suspended context; throws when it stays suspended (it would hear nothing). */
+async function ensureRunning(ctx, ms) {
+  if (ctx.state !== 'suspended') return;
+  let timer;
+  await Promise.race([ctx.resume(), new Promise((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
+  if (ctx.state === 'suspended') throw new Error('The browser kept audio suspended');
+}
 
 /**
  * Open `url` in a new tab and capture that tab's audio. window.open runs
  * synchronously inside the click, before getDisplayMedia is awaited, so popup
  * blockers allow it. If the user cancels, the tab we opened is closed.
- * Throws a NoAudioTrackError when the share has no audio.
+ * Throws a NoAudioTrackError when the share has no audio. Errors carry the tab
+ * we opened as `openedTab` (see retryUrl).
  * @param {string} url
  * @param {(chunk:Float32Array, sr:number)=>void} onPcm
- * @param {{win?:any, nav?:any, AudioContext?:any}} [env] browser objects (for tests)
+ * @param {{win?:any, nav?:any, AudioContext?:any, AudioWorkletNode?:any, CaptureController?:any, resumeMs?:number}} [env] browser objects (for tests)
  * @returns {Promise<{stop:()=>void, ended:Promise<void>}>} ended resolves when the share stops
  */
 export async function openAndCapture(url, onPcm, env = {}) {
   const win = env.win ?? globalThis.window;
-  const nav = env.nav ?? globalThis.navigator;
   const tab = url ? win.open(url, '_blank') : null;
+  try {
+    return await capture(tab, onPcm, env);
+  } catch (err) {
+    if (err && typeof err === 'object') err.openedTab = tab;
+    throw err;
+  }
+}
+
+async function capture(tab, onPcm, env) {
+  const nav = env.nav ?? globalThis.navigator;
+  const controller = focusController(env.CaptureController ?? globalThis.CaptureController);
 
   let stream;
   try {
@@ -89,6 +133,7 @@ export async function openAndCapture(url, onPcm, env = {}) {
       audio: { suppressLocalAudioPlayback: false },
       preferCurrentTab: false,
       selfBrowserSurface: 'exclude',
+      ...(controller && { controller }),
     });
   } catch (err) {
     // Never shared: close the tab only if we opened it.
@@ -106,13 +151,14 @@ export async function openAndCapture(url, onPcm, env = {}) {
   }
 
   const AC = env.AudioContext ?? globalThis.AudioContext;
+  const Worklet = env.AudioWorkletNode ?? globalThis.AudioWorkletNode;
   const ctx = new AC();
   const workletUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
   let source, tap, mute;
   try {
     await ctx.audioWorklet.addModule(workletUrl);
     source = ctx.createMediaStreamSource(stream);
-    tap = new AudioWorkletNode(ctx, 'pcm-tap', {
+    tap = new Worklet(ctx, 'pcm-tap', {
       numberOfOutputs: 1,
       processorOptions: { chunk: Math.round(ctx.sampleRate * CHUNK_SEC) },
     });
@@ -122,6 +168,7 @@ export async function openAndCapture(url, onPcm, env = {}) {
     mute.gain.value = 0;
     tap.port.onmessage = (e) => onPcm(e.data, ctx.sampleRate);
     source.connect(tap).connect(mute).connect(ctx.destination);
+    await ensureRunning(ctx, env.resumeMs ?? RESUME_MS);
   } catch (err) {
     stream.getTracks().forEach((t) => t.stop());
     ctx.close();

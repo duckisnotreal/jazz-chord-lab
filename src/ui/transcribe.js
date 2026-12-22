@@ -1,7 +1,7 @@
 // Transcribe tab (browser): listen to a shared tab or an uploaded file, show
 // the current jazz chord and its notes live, then write a checked two-hand
 // piano score with downloads and print.
-import { canCaptureTabAudio, describeCaptureFailure, openAndCapture } from '../input/capture.js';
+import { canCaptureTabAudio, describeCaptureFailure, openAndCapture, retryUrl } from '../input/capture.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
 import { piano } from '../audio/piano.js';
@@ -477,10 +477,14 @@ export function initTranscribe(root) {
     state.chunks = [];
     state.captured = 0;
     state.liveDone = 0;
+    const run = state.runId;
+    ui.listen.disabled = true; // one share box at a time
     const pending = openAndCapture(url, onPcm);
     setStatus("Pick the video's tab in Chrome's box and switch on **Also share tab audio**.");
     pending.then(
       (cap) => {
+        ui.listen.disabled = false;
+        if (run !== state.runId) return cap.stop(); // a file was picked meanwhile
         state.capture = cap;
         setListening(true);
         setHero(null);
@@ -491,9 +495,9 @@ export function initTranscribe(root) {
         });
       },
       (err) => {
-        // With no audio the shared tab stays open: a retry asks again without a new tab.
-        const again = err?.name === 'NoAudioTrackError' ? '' : url;
-        setStatus(describeCaptureFailure(err), { error: true, retry: () => startListening(again) });
+        ui.listen.disabled = false;
+        if (run !== state.runId) return;
+        setStatus(describeCaptureFailure(err), { error: true, retry: () => startListening(retryUrl(err, url)) });
       },
     );
   };

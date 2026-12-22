@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canCaptureTabAudio, describeCaptureFailure, openAndCapture } from '../src/input/capture.js';
+import { canCaptureTabAudio, describeCaptureFailure, openAndCapture, retryUrl } from '../src/input/capture.js';
 
 const CHROME_MAC =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -120,4 +120,76 @@ test('openAndCapture: shared without audio throws NoAudioTrackError, keeps the t
   });
   assert.equal(env.tab.closed, false);
   assert.equal(env.video.stopped, true);
+});
+
+// ---- after the share: audio graph ----
+
+/** A share with one audio track, and a fake AudioContext whose resume() may or may not work. */
+function audioEnv({ state = 'running', resume = 'works', addModule = async () => {} } = {}) {
+  const env = fakeEnv({ share: () => Promise.resolve(env.stream) });
+  const audio = { ...env.track('audio'), addEventListener() {} };
+  env.stream = { getAudioTracks: () => [audio], getVideoTracks: () => [], getTracks: () => [audio] };
+  env.audio = audio;
+  const node = () => ({ port: {}, gain: {}, connect: (x) => x, disconnect() {} });
+  env.AudioContext = class {
+    constructor() { this.state = state; this.sampleRate = 48000; this.audioWorklet = { addModule }; env.ctx = this; }
+    createMediaStreamSource() { return node(); }
+    createGain() { return node(); }
+    resume() {
+      env.log.push('resume');
+      if (resume === 'works') this.state = 'running';
+      return resume === 'hangs' ? new Promise(() => {}) : Promise.resolve();
+    }
+    close() { this.state = 'closed'; }
+  };
+  env.AudioWorkletNode = function () { return node(); };
+  env.resumeMs = 5;
+  return env;
+}
+
+test('openAndCapture: keeps our tab in front where CaptureController exists', async () => {
+  const env = audioEnv();
+  env.CaptureController = class { setFocusBehavior(b) { env.log.push(`focus ${b}`); } };
+  await openAndCapture('', () => {}, env);
+  assert.ok(env.opts.controller instanceof env.CaptureController);
+  assert.deepEqual(env.log, ['focus no-focus-change', 'gdm']);
+});
+
+test('openAndCapture: a CaptureController that refuses does not stop the capture', async () => {
+  const env = audioEnv();
+  env.CaptureController = class { setFocusBehavior() { throw new Error('InvalidStateError'); } };
+  await openAndCapture('', () => {}, env);
+  assert.ok(env.opts);
+});
+
+test('openAndCapture: resumes a suspended AudioContext', async () => {
+  const env = audioEnv({ state: 'suspended' });
+  await openAndCapture('', () => {}, env);
+  assert.ok(env.log.includes('resume'));
+  assert.equal(env.ctx.state, 'running');
+  const running = audioEnv();
+  await openAndCapture('', () => {}, running);
+  assert.ok(!running.log.includes('resume'));
+});
+
+test('openAndCapture: a context that will not resume fails instead of listening to nothing', async () => {
+  const env = audioEnv({ state: 'suspended', resume: 'hangs' });
+  await assert.rejects(openAndCapture('https://example.com/v', () => {}, env));
+  assert.equal(env.audio.stopped, true);
+  assert.equal(env.ctx.state, 'closed');
+});
+
+test('retryUrl: no second tab while the one we opened is there', async () => {
+  const url = 'https://example.com/v';
+  // Failed after the share: our tab is still open
+  const env = audioEnv({ addModule: () => Promise.reject(new Error('boom')) });
+  const err = await openAndCapture(url, () => {}, env).catch((e) => e);
+  assert.equal(retryUrl(err, url), '');
+  env.tab.closed = true; // the user closed it since
+  assert.equal(retryUrl(err, url), url);
+  // Cancelled: we closed the tab, so a retry opens it again
+  const no = fakeEnv({ share: () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })) });
+  assert.equal(retryUrl(await openAndCapture(url, () => {}, no).catch((e) => e), url), url);
+  // No audio: ask again without a new tab
+  assert.equal(retryUrl({ name: 'NoAudioTrackError' }, url), '');
 });
