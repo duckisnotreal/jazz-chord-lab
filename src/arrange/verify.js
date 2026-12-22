@@ -5,7 +5,7 @@ import { pc } from '../music/theory.js';
 import { nameChord } from '../music/chords.js';
 import { chromagram } from '../analysis/chroma.js';
 import { renderNotes } from '../audio/render.js';
-import { voiceSpan, fallbackBass, strikeSlices, topLine, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
+import { voiceChord, fallbackBass, strikeSlices, topLine, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -123,30 +123,27 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
     s.chord = best;
     s.candidates = candidates;
 
-    // Bass and voicing: rebuilt for each strike of the chord, as in arrange().
-    const free = new Set(heard);
-    const rebuilt = [];
-    for (const slice of strikeSlices(s, sourceNotes, top)) {
-      // Bass: a filled-in bass follows the new chord; a heard bass stays.
+    // Bass: a filled-in bass follows the new chord; a heard bass stays.
+    const strikes = strikeSlices(s, sourceNotes, top);
+    for (const slice of strikes) {
       const oldFill = fallbackBass(slice, old);
-      const bassHere = out.bass.filter((x) => overlaps(x, slice));
-      const fillIdx = out.bass.findIndex(
+      const i = out.bass.findIndex(
         (x) => x.start === slice.start && x.end === slice.end && x.midi === oldFill.midi && x.amp === oldFill.amp,
       );
-      let bassMidi;
-      if (!bassHere.length || fillIdx >= 0) {
-        const fill = fallbackBass(slice, best);
-        if (fillIdx >= 0) out.bass[fillIdx] = fill;
-        else out.bass.push(fill);
-        bassMidi = fill.midi;
-      } else {
-        bassMidi = Math.min(...bassHere.map((x) => x.midi));
-      }
-      const { voicing, used } = voiceSpan(slice, best, bassMidi, out.melody, [...free]);
-      for (const x of used) free.delete(x);
-      rebuilt.push(...voicing);
+      if (i >= 0) out.bass[i] = fallbackBass(slice, best);
     }
-    out.voicing = [...out.voicing.filter((v) => v.start < s.start || v.start >= s.end), ...rebuilt];
+    if (!out.bass.some((x) => overlaps(x, s))) out.bass.push(...strikes.map((slice) => fallbackBass(slice, best)));
+    let bassMidi = fallbackBass(s, best).midi;
+    const slices = strikes.map((slice) => {
+      const here = out.bass.filter((x) => overlaps(x, slice));
+      if (here.length) bassMidi = Math.min(...here.map((x) => x.midi));
+      return { ...slice, bassMidi };
+    });
+
+    // Voicing: rebuilt from the heard notes that are not the bass.
+    const isBass = (x) => out.bass.some((m) => m.midi === x.midi && Math.abs(m.start - x.start) < 1e-6);
+    const { voicing } = voiceChord(s, best, slices, out.melody, heard.filter((x, i) => !isBass(heardSrc[i])));
+    out.voicing = [...out.voicing.filter((v) => v.start < s.start || v.start >= s.end), ...voicing];
     renamed.push({ span: s, want });
   }
   if (!renamed.length) return out;

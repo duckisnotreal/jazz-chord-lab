@@ -323,3 +323,31 @@ test('chord changes over the same bass are kept', () => {
     assert.equal(got, want);
   }
 });
+
+/** One bar at 120 bpm with a quarter-note melody on top. */
+const barWith = (...parts) => [...parts.flat(), ...[72, 74, 76, 79].map((m, i) => n(m, i / 2, 0.47, 0.7))];
+
+test('a bass held under a restruck chord stays the only bass', () => {
+  const a = arrange(barWith(n(36, 0, 1.97, 0.5), chord([52, 55, 59], 0, 0.97, 0.5), chord([52, 55, 59], 1, 0.97, 0.5)), { bpm: 120 });
+  assert.deepEqual(a.bass.map((x) => [x.start, x.midi]), [[0, 36]]);
+  assert.deepEqual(a.voicing.map((x) => [x.start, x.midi]), [[0, 52], [0, 55], [0, 59], [1, 52], [1, 55], [1, 59]]);
+});
+
+test('an inner note held through a restrike keeps its length, and nothing unplayed is added', () => {
+  const a = arrange(barWith(chord([36, 52], 0, 1.97, 0.5), chord([55, 59], 0, 0.97, 0.5), chord([55, 59], 1, 0.97, 0.5)), { bpm: 120 });
+  assert.deepEqual(a.voicing.map((x) => [x.start, x.end, x.midi]), [[0, 1.97, 52], [0, 0.97, 55], [0, 0.97, 59], [1, 1.97, 55], [1, 1.97, 59]]);
+});
+
+test('two-note comping over a held bass, or strikes off the beat grid, add no unplayed notes', () => {
+  const thin = barWith(n(36, 0, 1.97, 0.5), ...[0, 0.5, 1, 1.5].map((t) => chord([52, 59], t, 0.45, 0.5)));
+  const offGrid = [n(76, 0, 0.2, 0.5)];
+  for (let i = 0; i < 8; i++) {
+    offGrid.push(...chord([[38, 53, 57, 60], [43, 53, 59, 62], [36, 52, 55, 59], [45, 55, 60, 64]][i % 4], i * 2 + 0.2, 1.96, 0.5));
+    offGrid.push(...[76, 74, 72, 71].map((m, q) => n(m, i * 2 + 0.2 + q / 2, 0.47, 0.7)));
+  }
+  for (const notes of [thin, offGrid]) {
+    const a = arrange(notes, { bpm: 120 });
+    const unplayed = [...a.bass, ...a.voicing].filter((x) => !notes.some((y) => y.midi === x.midi && Math.min(x.end, y.end) > Math.max(x.start, y.start)));
+    assert.deepEqual(unplayed, []);
+  }
+});

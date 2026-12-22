@@ -177,3 +177,14 @@ test('a renamed chord struck several times keeps bass and voicing at every strik
   assert.deepEqual(out.bass.map((x) => [x.start, x.midi]), [[0, 36], [1, 36], [2, 36], [3, 36]]);
   for (let t = 0; t < 4; t++) assert.ok(out.voicing.filter((x) => x.start === t).length >= 2, `voicing at ${t} s`);
 });
+
+test('a renamed chord keeps a held bass once, and never writes a note as both bass and voicing', () => {
+  const source = [n(36, 0, 3.97, 0.6), ...[0, 1, 2, 3].flatMap((t) => chord([52, 55, 58], t, 0.97, 0.6))];
+  const arr = arrange(source, { bpm: 120 });
+  arr.chords[0].chord = nameChord(chord([47, 59, 63, 66]), arr.key).best;
+  arr.voicing = [0, 1, 2, 3].flatMap((t) => chord([59, 63, 66], t, 0.97, 1));
+  const out = verifyArrangement(arr, renderNotes(source, SR, 4), SR, source);
+  assert.equal(out.chords[0].chord.symbol, 'C7');
+  assert.deepEqual(out.bass.map((x) => x.midi), [36]);
+  assert.deepEqual(out.voicing.map((x) => x.midi), [0, 1, 2, 3].flatMap(() => [52, 55, 58]));
+});
