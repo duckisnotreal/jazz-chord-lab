@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pc, spellPc, noteName, prettySymbol, usesFlats } from '../src/music/theory.js';
+import { pc, spellNote, spellPc, spellRoot, noteName, prettySymbol, usesFlats } from '../src/music/theory.js';
+import { chordTones, parseSymbol } from '../src/music/chords.js';
 import { n, chord } from './helpers.js';
 
 test('pc wraps midi to pitch class', () => {
@@ -78,4 +79,51 @@ test('helpers build notes', () => {
   assert.deepEqual(n(60), { start: 0, end: 1, midi: 60, amp: 1 });
   assert.equal(chord([60, 64, 67]).length, 3);
   assert.deepEqual(chord([60, 64], 2, 1).map((x) => x.start), [2, 2]);
+});
+
+const K = (tonic, mode = 'major') => ({ tonic, mode });
+
+test('spellRoot: chromatic roots are flat, except the raised 4th', () => {
+  assert.equal(spellRoot(3, K(7)), 'Eb'); // bVI in G
+  assert.equal(spellRoot(10, K(2)), 'Bb'); // in D
+  assert.equal(spellRoot(8, K(7)), 'Ab'); // tritone sub of D7 in G
+  assert.equal(spellRoot(1, K(0)), 'Db');
+  assert.equal(spellRoot(6, K(0)), 'F#');
+  assert.equal(spellRoot(1, K(7)), 'C#');
+  assert.equal(spellRoot(8, K(2)), 'G#');
+  // notes of the key stay as the key has them
+  assert.equal(spellRoot(8, K(4)), 'G#');
+  assert.equal(spellRoot(6, K(1)), 'Gb');
+  assert.equal(spellRoot(8, K(9, 'minor'), 'dim7'), 'G#');
+  assert.equal(spellRoot(8, K(9, 'minor'), '7'), 'Ab');
+});
+
+test('spellNote: chord tones are intervals of the spelled root', () => {
+  const names = (symbol, key) => {
+    const c = { ...parseSymbol(symbol), symbol, tones: chordTones(symbol) };
+    return c.tones.map((p) => spellNote(p, key, c)).join(' ');
+  };
+  assert.equal(names('A7', K(0)), 'A C# E G');
+  assert.equal(names('E7', K(9, 'minor')), 'E G# B D');
+  assert.equal(names('F#m', K(0)), 'F# A C#');
+  assert.equal(names('Ebmaj7', K(7)), 'Eb G Bb D');
+  assert.equal(names('Db7', K(0)), 'Db F Ab Cb');
+  assert.equal(names('C7alt', K(5)), 'C E Bb Db D# Ab');
+  assert.equal(names('C7#11', K(5)), 'C E G Bb F#');
+  assert.equal(names('Cm7b5', K(10)), 'C Eb Gb Bb');
+  assert.equal(names('Caug', K(0)), 'C E G#');
+  assert.equal(names('Cdim7', K(0)), 'C Eb Gb A'); // no double flats
+});
+
+test('spellNote: other notes follow the key, chromatic ones the chord', () => {
+  const g = { ...parseSymbol('G7'), symbol: 'G7', tones: chordTones('G7') };
+  assert.equal(spellNote(9, K(0), g), 'A');
+  assert.equal(spellNote(8, K(0), g), 'Ab'); // b9
+  assert.equal(spellNote(1, K(0), g), 'C#'); // #11
+  assert.equal(spellNote(10, K(7), null), 'A#'); // no chord: the key alone
+});
+
+test('noteName: Cb and B# keep the octave of their letter', () => {
+  const c = { ...parseSymbol('Db7'), symbol: 'Db7', tones: chordTones('Db7') };
+  assert.equal(noteName(71, K(0), c), 'Cb5');
 });

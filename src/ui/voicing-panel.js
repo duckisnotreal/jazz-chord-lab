@@ -18,7 +18,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-function card(title, notes, key, onPlay, cls = '') {
+function card(title, notes, key, chord, onPlay, cls = '') {
   const box = el('article', `voicing-card ${cls}`.trim());
   const head = el('div', 'voicing-head');
   head.append(el('h4', '', title));
@@ -37,7 +37,7 @@ function card(title, notes, key, onPlay, cls = '') {
   const kb = createKeyboard(kbEl, { low, high, labels: false });
   box.append(kbEl);
   kb.highlight(notes);
-  box.append(el('p', 'voicing-notes', midis.map((m) => noteName(m, key)).join(' ') || 'No notes'));
+  box.append(el('p', 'voicing-notes', midis.map((m) => noteName(m, key, chord)).join(' ') || 'No notes'));
   return box;
 }
 
@@ -65,11 +65,11 @@ export function createVoicingPanel(root, { onPlay }) {
     const asPlayed = span.notes
       .filter((x) => Math.min(x.end, span.end) - Math.max(x.start, span.start) > 0)
       .map((x) => ({ midi: x.midi, amp: x.amp }));
-    grid.append(card('As played', asPlayed, key, onPlay, 'as-played'));
+    grid.append(card('As played', asPlayed, key, span.chord, onPlay, 'as-played'));
     if (symbol) {
       for (const v of suggestVoicings(symbol)) {
         const notes = [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1 }))];
-        grid.append(card(v.name, notes, key, onPlay));
+        grid.append(card(v.name, notes, key, span.chord, onPlay));
       }
     }
     root.append(grid);

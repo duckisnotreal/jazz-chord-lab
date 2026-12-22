@@ -2,7 +2,7 @@
 // source is injectable (rng returns [0,1)) so tests can be seeded.
 import { CHORD_TYPES } from '../music/chords.js';
 import { suggestVoicings } from '../music/voicings.js';
-import { pc, spellPc } from '../music/theory.js';
+import { pc, spellPc, spellRoot } from '../music/theory.js';
 
 /** @typedef {{prompt:string, play:number[][], answer:string|number[], choices?:string[], kind:string, levelId:string, explain:string}} Question */
 
@@ -141,7 +141,7 @@ function labelOf(root, midis) {
 
 /** One chord of a progression: its notes (bass first) and the symbol they spell, or null. */
 function slotChord(slot, root, quality, key, altered) {
-  const name = spellPc(root, key);
+  const name = spellRoot(root, key);
   const all = suggestVoicings(name + quality);
   if (!all.length) return null;
   if (altered && slot === 'V') {

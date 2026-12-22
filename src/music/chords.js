@@ -1,5 +1,5 @@
 // Jazz chord dictionary and chord naming from a set of notes.
-import { pc, spellPc } from './theory.js';
+import { pc, spellNote, spellRoot } from './theory.js';
 
 /** @typedef {import('./theory.js').Note} Note */
 /** @typedef {import('./theory.js').Key} Key */
@@ -161,9 +161,11 @@ export function nameChord(notes, key) {
           score -= FOREIGN_BASS_SLASH;
         }
       }
-      const name = spellPc(root, key) + type.quality;
+      const name = spellRoot(root, key, type.quality) + type.quality;
+      const inChord = slash !== null && inTemplate.has(slash);
+      const slashName = () => (inChord ? spellNote(slash, key, { symbol: name, root, quality: type.quality, tones }) : spellRoot(slash, key));
       all.push({
-        symbol: slash === null ? name : `${name}/${spellPc(slash, key)}`,
+        symbol: slash === null ? name : `${name}/${slashName()}`,
         root,
         quality: type.quality,
         bass: slash,

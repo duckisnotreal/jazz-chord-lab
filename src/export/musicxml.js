@@ -1,7 +1,7 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
 // Staff 1 (treble): voice 1 = melody, voice 2 = right-hand voicing.
 // Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand voicing.
-import { pc, spellPc } from '../music/theory.js';
+import { octaveOf, pc, spellNote, spellRoot } from '../music/theory.js';
 import { DIVISIONS, MEASURE, arrangementGrid } from './quantize.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -89,17 +89,12 @@ const SPLITS = (() => {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** <step> and <alter> of a spelled pitch class, e.g. 'Bb' -> ['B', -1]. */
-function stepAlter(p, key) {
-  const name = spellPc(p, key);
-  return [name[0], name[1] === 'b' ? -1 : name[1] === '#' ? 1 : 0];
-}
+/** <step> and <alter> of a note name, e.g. 'Bb' -> ['B', -1]. */
+const stepAlter = (name) => [name[0], name[1] === 'b' ? -1 : name[1] === '#' ? 1 : 0];
 
-function pitchXml(midi, key) {
-  const [step, alter] = stepAlter(midi, key);
-  // spellPc never gives Cb or B#, so the octave is the MIDI octave.
-  const octave = Math.floor(midi / 12) - 1;
-  return `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octave}</octave></pitch>`;
+function pitchXml(midi, name) {
+  const [step, alter] = stepAlter(name);
+  return `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octaveOf(midi, name)}</octave></pitch>`;
 }
 
 function valueXml(v) {
@@ -109,14 +104,16 @@ function valueXml(v) {
   );
 }
 
-/** Key and harmony root spelling as <step>/<alter> pairs for a tag prefix. */
-function spelled(prefix, p, key) {
-  const [step, alter] = stepAlter(p, key);
+/** A note name as <step>/<alter> for a tag prefix ('root' or 'bass'). */
+function spelled(prefix, name) {
+  const [step, alter] = stepAlter(name);
   return `<${prefix}-step>${step}</${prefix}-step>${alter ? `<${prefix}-alter>${alter}</${prefix}-alter>` : ''}`;
 }
 
 function harmonyXml(span, key, offset) {
   const { root, quality, bass } = span.chord;
+  // Spelled as in the symbol, so the score and the chord chart agree.
+  const [, rootName, bassName] = /^([A-G][#b]?)[^/]*(?:\/([A-G][#b]?))?$/.exec(span.chord.symbol) ?? [];
   const k = KINDS[quality] ?? { kind: 'other' };
   const text = k.text ?? quality;
   const degrees = (k.degrees ?? [])
@@ -124,9 +121,9 @@ function harmonyXml(span, key, offset) {
     .join('');
   return (
     '<harmony>' +
-    `<root>${spelled('root', root, key)}</root>` +
+    `<root>${spelled('root', rootName ?? spellRoot(root, key, quality))}</root>` +
     `<kind text="${esc(text)}">${k.kind}</kind>` +
-    (bass !== null && bass !== undefined && pc(bass) !== pc(root) ? `<bass>${spelled('bass', bass, key)}</bass>` : '') +
+    (bass !== null && bass !== undefined && pc(bass) !== pc(root) ? `<bass>${spelled('bass', bassName ?? spellRoot(bass, key))}</bass>` : '') +
     degrees +
     (offset ? `<offset>${offset}</offset>` : '') +
     '<staff>1</staff></harmony>'
@@ -184,8 +181,9 @@ function segments(input, total) {
 /**
  * The XML of one voice in one measure, plus the measure-level marks
  * (harmony, unsure) placed before the first note at each position.
+ * spell(note) gives a note's name.
  */
-function voiceXml(segs, voice, staff, key, marks) {
+function voiceXml(segs, voice, staff, spell, marks) {
   const stem = voice === 1 || voice === 5 ? 'up' : 'down';
   let out = '';
   for (const seg of segs) {
@@ -203,7 +201,7 @@ function voiceXml(segs, voice, staff, key, marks) {
           const ties = (tieStop ? '<tie type="stop"/>' : '') + (tieStart ? '<tie type="start"/>' : '');
           const tied = (tieStop ? '<tied type="stop"/>' : '') + (tieStart ? '<tied type="start"/>' : '');
           out +=
-            `<note>${i ? '<chord/>' : ''}${pitchXml(x.midi, key)}<duration>${v.dur}</duration>${ties}` +
+            `<note>${i ? '<chord/>' : ''}${pitchXml(x.midi, spell(x))}<duration>${v.dur}</duration>${ties}` +
             `<voice>${voice}</voice>${valueXml(v)}${v.type === 'whole' ? '' : `<stem>${stem}</stem>`}<staff>${staff}</staff>` +
             (tied ? `<notations>${tied}</notations>` : '') +
             '</note>';
@@ -243,6 +241,10 @@ export function toMusicXML(arr, meta = {}) {
     marks.push({ div, xml: (off) => harmonyXml(span, key, off) });
   }
 
+  // A note is spelled in the chord it starts in, and keeps that name while it is held.
+  const inOrder = [...chords].sort((a, b) => a.div - b.div);
+  const spell = (x) => spellNote(x.midi, key, inOrder.findLast((c) => c.div <= x.startDiv)?.span.chord);
+
   const segs = Object.fromEntries(Object.entries(voices).map(([v, notes]) => [v, segments(notes, total)]));
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
@@ -259,10 +261,10 @@ export function toMusicXML(arr, meta = {}) {
         '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
         `<per-minute>${bpm}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${bpm}"/></direction>`;
     }
-    const parts = [voiceXml(inBar(1), 1, 1, key, marks.filter((k) => k.div >= lo && k.div < hi))];
-    if (has(2)) parts.push(voiceXml(inBar(2), 2, 1, key, []));
-    parts.push(voiceXml(inBar(5), 5, 2, key, []));
-    if (has(6)) parts.push(voiceXml(inBar(6), 6, 2, key, []));
+    const parts = [voiceXml(inBar(1), 1, 1, spell, marks.filter((k) => k.div >= lo && k.div < hi))];
+    if (has(2)) parts.push(voiceXml(inBar(2), 2, 1, spell, []));
+    parts.push(voiceXml(inBar(5), 5, 2, spell, []));
+    if (has(6)) parts.push(voiceXml(inBar(6), 6, 2, spell, []));
     xml += parts.join(`<backup><duration>${MEASURE}</duration></backup>`);
     body += `${xml}</measure>`;
   }

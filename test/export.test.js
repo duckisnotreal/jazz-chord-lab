@@ -346,3 +346,21 @@ test('toMidi on an empty arrangement is a valid file with empty note tracks', ()
   assert.equal(tracks.length, 3);
   assert.equal(bytes.length, 14 + tracks.reduce((s, t) => s + 8 + t.data.length, 0));
 });
+
+test('score notes are spelled in their chord: C# in A7 (key of C), Cb with the right octave in Db7', () => {
+  const chords = [span(0, 2, 'A7'), span(2, 4, 'Db7')];
+  const xml = toMusicXML(arrOf({ chords, melody: [n(73, 0, 2), n(71, 2, 2)] }));
+  assert.match(xml, /<step>C<\/step><alter>1<\/alter><octave>5<\/octave>/);
+  assert.match(xml, /<step>C<\/step><alter>-1<\/alter><octave>5<\/octave>/);
+  assertValidScore(xml);
+});
+
+test('Ebmaj7 in G major: symbol, harmony and notes all say Eb', () => {
+  const bar = (t, midis) => midis.map((m) => n(m, t, 1.98, 0.5));
+  const notes = [...bar(0, [43, 54, 59, 62]), ...bar(2, [39, 55, 58, 62]), ...bar(4, [45, 55, 60, 64]), ...bar(6, [38, 54, 60, 64])];
+  const arr = arrange(notes, { bpm: 120 });
+  assert.equal(arr.chords[1].chord.symbol, 'Ebmaj7');
+  const xml = toMusicXML({ ...arr, key: { tonic: 7, mode: 'major', score: 1 } });
+  assert.ok(xml.includes('<root><root-step>E</root-step><root-alter>-1</root-alter></root>'));
+  assert.ok(!xml.includes('<step>D</step><alter>1</alter>'));
+});

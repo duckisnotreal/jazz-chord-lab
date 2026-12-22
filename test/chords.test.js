@@ -167,3 +167,9 @@ test('a faint pitch class (under 15% of the strongest) neither adds a tension no
   const notes = [...chord([36, 52, 55, 60], 0, 2, 0.5), n(74, 0.5, 0.1, 0.5)];
   assert.equal(nameChord(notes).best.symbol, 'C');
 });
+
+test('chord symbols: chromatic roots are flat in sharp keys, slash basses follow the chord', () => {
+  assert.match(sym([39, 55, 58, 62], { tonic: 7, mode: 'major', score: 1 }), /^Ebmaj7$/);
+  assert.equal(sym([46, 62, 68], { tonic: 2, mode: 'major', score: 1 }), 'Bb7');
+  assert.equal(sym([49, 57, 64, 67], { tonic: 0, mode: 'major', score: 1 }), 'A7/C#');
+});

@@ -2,10 +2,11 @@
 // keyboard for "find every note", feedback on the keyboard, score and streak.
 import { LEVELS, makeQuestion, checkAnswer, qualityLabel } from '../ear/drills.js';
 import { progress, recentAccuracy, HISTORY } from '../ear/progress.js';
+import { chordTones, parseSymbol } from '../music/chords.js';
 import { createKeyboard } from './keyboard.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
-import { pc, spellPc, prettySymbol } from '../music/theory.js';
+import { pc, spellNote, spellPc, prettySymbol } from '../music/theory.js';
 
 const BEAT = 0.9; // seconds per chord when a progression plays
 const el = (tag, cls, text) => {
@@ -220,8 +221,9 @@ export function initEar(root) {
       ...played.map((midi) => ({ midi, amp: 1, cls: missing.has(pc(midi)) ? 'missing' : 'ok' })),
       ...given.filter((m) => extra.has(pc(m))).map((midi) => ({ midi, amp: 1, cls: 'extra' })),
     ]);
-    const names = (set) => prettySymbol([...set].map((p) => spellPc(p)).join(' '));
-    const parts = [`The chord was ${prettySymbol(question.explain)}: ${prettySymbol([...new Set(played.map(pc))].map((p) => spellPc(p)).join(' '))}.`];
+    const chord = { ...parseSymbol(question.explain), symbol: question.explain, tones: chordTones(question.explain) };
+    const names = (set) => prettySymbol([...set].map((p) => spellNote(p, undefined, chord)).join(' '));
+    const parts = [`The chord was ${prettySymbol(question.explain)}: ${names(new Set(played.map(pc)))}.`];
     if (missing.size) parts.push(`Missing: ${names(missing)}.`);
     if (extra.size) parts.push(`Extra: ${names(extra)}.`);
     finish(result, parts.join(' '));
