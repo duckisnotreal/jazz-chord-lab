@@ -10,6 +10,8 @@ Nothing to install and no account needed.
 
 **Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
 
+Tempo is fixed per song; for rubato playing, tap the tempo or treat bar lines as approximate.
+
 ## How to use it: paste a link
 
 1. Open the site in Chrome or Edge on a computer. Go to the **Transcribe** tab.
@@ -25,7 +27,7 @@ Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any mod
 
 ## What you get
 
-- Live chord names and voicings: shell (1-3-7 / 1-7-3), rootless A and B, drop-2, and quartal where it fits.
+- Live chord names and voicings: shell (1-3-7 / 1-7-3), rootless A and B, drop-2 (close position for triads and dim7), and quartal where it fits.
 - A piano arrangement. The hands split at middle C by default, and you can move the split point.
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
 - Export as MusicXML or MIDI, or print the score.
@@ -79,4 +81,4 @@ Folder map:
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
 
-Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only.
+Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".
