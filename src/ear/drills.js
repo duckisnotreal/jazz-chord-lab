@@ -89,14 +89,14 @@ function placeRightHand(rh) {
 }
 
 /**
- * A comfortable voicing: close triad, else Drop 2 (or Shell) with the bass
+ * A comfortable voicing: close triad, else Drop 2 (Close for dim7) with the bass
  * note low (36-47) and the right hand centred around C4-C5.
  */
 function voice(root, quality) {
   if (intervalsOf(quality).length === 3) return closeTriad(root, quality);
   const symbol = spellPc(root) + quality;
   const all = suggestVoicings(symbol);
-  const v = all.find((x) => x.name === 'Drop 2') ?? all.find((x) => x.name === 'Shell') ?? all[0];
+  const v = all.find((x) => x.name === 'Drop 2') ?? all.find((x) => x.name === 'Close') ?? all[0];
   return [...v.lh, ...placeRightHand(v.rh)].sort((a, b) => a - b);
 }
 

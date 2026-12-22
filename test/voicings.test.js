@@ -49,36 +49,37 @@ test('Shell of Cmaj7: root in the left hand, 3rd and 7th on top', () => {
 test('Quartal is absent for G7b9 and present for m7 style chords', () => {
   assert.equal(byName(suggestVoicings('G7b9'), 'Quartal'), undefined);
   const q = byName(suggestVoicings('Dm7'), 'Quartal');
-  assert.deepEqual(q.rh.map((m) => m % 12), [4, 9, 2, 7]); // E A D G
-  assert.deepEqual(q.rh.slice(1).map((m, i) => m - q.rh[i]), [5, 5, 5]);
-  assert.deepEqual(byName(suggestVoicings('C6'), 'Quartal').rh.map((m) => m % 12), [4, 9, 2, 7]);
+  assert.deepEqual(q.rh.map((m) => m % 12), [7, 0, 5]); // G C F: 11 b7 b3
+  assert.deepEqual(q.rh.slice(1).map((m, i) => m - q.rh[i]), [5, 5]);
+  assert.deepEqual(byName(suggestVoicings('C6'), 'Quartal').rh.map((m) => m % 12), [4, 9, 2]); // 3 6 9
+  assert.deepEqual(byName(suggestVoicings('G7sus4'), 'Quartal').rh.map((m) => m % 12), [7, 0, 5]); // 1 4 b7
 });
 
 test('Drop 2 drops the second-from-top note an octave', () => {
   const d = byName(suggestVoicings('Cmaj7'), 'Drop 2');
-  assert.deepEqual(d.rh.map((m) => m % 12), [7, 0, 4, 11]); // G C E B
+  assert.deepEqual(d.rh.map((m) => m % 12), [11, 4, 7, 0]); // B E G C: close E G B C, B dropped
   assert.equal(d.rh.length, 4);
   assert.ok(d.rh[0] >= 60);
   assert.deepEqual(d.rh, [...d.rh].sort((a, b) => a - b));
 });
 
-test('triads get only Shell and Drop 2', () => {
+test('triads get only Shell and Close (a triad has no four-note drop 2)', () => {
   for (const sym of ['C', 'Am', 'Bdim', 'Eaug', 'Dsus2', 'Gsus4']) {
-    assert.deepEqual(suggestVoicings(sym).map((v) => v.name), ['Shell', 'Drop 2'], sym);
+    assert.deepEqual(suggestVoicings(sym).map((v) => v.name), ['Shell', 'Close'], sym);
   }
   assert.deepEqual(byName(suggestVoicings('C'), 'Shell').rh.map((m) => m % 12), [4, 7]);
   assert.deepEqual(byName(suggestVoicings('Gsus4'), 'Shell').rh.map((m) => m % 12), [0, 2]);
 });
 
-test('dim7 gets only Shell and Drop 2', () => {
-  assert.deepEqual(suggestVoicings('Bdim7').map((v) => v.name), ['Shell', 'Drop 2']);
+test('dim7 gets only Shell and Close (every dim7 drop 2 spans a 10th)', () => {
+  assert.deepEqual(suggestVoicings('Bdim7').map((v) => v.name), ['Shell', 'Close']);
 });
 
 test('slash chord voices the chord over the slash bass', () => {
   const v = suggestVoicings('F/A');
   assert.ok(v.length > 0);
   for (const x of v) assert.deepEqual(x.lh.map((m) => m % 12), [9]);
-  assert.deepEqual(pcs(byName(v, 'Drop 2').rh), [0, 5, 9]);
+  assert.deepEqual(pcs(byName(v, 'Close').rh), [0, 5, 9]);
 });
 
 test('empty or unparseable symbols give no voicings', () => {
@@ -98,13 +99,15 @@ test('every voicing for every root and quality is playable', () => {
       const sym = NAMES[r] + t.quality;
       const list = suggestVoicings(sym, opts);
       const names = list.map((v) => v.name);
-      assert.ok(names.includes('Shell') && names.includes('Drop 2'), `${sym} has Shell and Drop 2`);
+      const noDrop2 = t.intervals.length === 3 || t.quality === 'dim7';
+      assert.ok(names.includes('Shell') && names.includes(noDrop2 ? 'Close' : 'Drop 2'), `${sym} has Shell and Drop 2 (or Close)`);
       for (const v of list) {
         assert.equal(v.lh.length, 1, sym);
         assert.ok(v.lh[0] >= 36 && v.lh[0] <= 47, `${sym} ${v.name} lh`);
-        const floor = ['Rootless A', 'Rootless B', 'Quartal'].includes(v.name) ? 52 : 60;
+        const floor = ['Rootless A', 'Rootless B', 'Drop 2', 'Quartal'].includes(v.name) ? 52 : 60;
         assert.ok(v.rh[0] >= floor, `${sym} ${v.name} rh low`);
         for (const m of [...v.lh, ...v.rh]) assert.ok(m >= 36 && m <= 84, `${sym} ${v.name} range`);
+        assert.ok(v.rh.at(-1) - v.rh[0] <= 14, `${sym} ${v.name} spans ${v.rh.at(-1) - v.rh[0]}`);
         assert.deepEqual(v.rh, [...v.rh].sort((a, b) => a - b));
         assert.equal(new Set(v.rh).size, v.rh.length);
       }
@@ -155,4 +158,27 @@ test('every right-hand pitch class belongs to the chord or an allowed extension'
       }
     }
   }
+});
+
+test('Drop 2 is a dropped close position with the 3rd and 7th (or 6th), for every root and quality', () => {
+  for (const [r, name] of NAMES.entries()) {
+    for (const t of CHORD_TYPES) {
+      const d = byName(suggestVoicings(name + t.quality), 'Drop 2');
+      if (!d) continue;
+      assert.equal(d.rh.length, 4, name + t.quality);
+      const close = [d.rh[0] + 12, ...d.rh.slice(1)].sort((a, b) => a - b);
+      assert.equal(close[2], d.rh[0] + 12, `${name}${t.quality}: second from the top was dropped`);
+      assert.ok(close[3] - close[0] < 12, `${name}${t.quality}: close position`);
+      for (const i of t.required) assert.ok(pcs(d.rh).includes((r + i) % 12), `${name}${t.quality} has ${i}`);
+    }
+  }
+});
+
+test('Drop 2 of extended chords keeps the tones that name them', () => {
+  const rh = (sym) => pcs(byName(suggestVoicings(sym), 'Drop 2').rh);
+  assert.deepEqual(rh('D13'), [0, 4, 6, 11]); // F# C + E B
+  assert.deepEqual(rh('Cmaj9'), [2, 4, 7, 11]);
+  assert.deepEqual(rh('Cm11'), [2, 3, 5, 10]);
+  assert.deepEqual(rh('G7alt'), [3, 5, 8, 11]); // B F + b13 b9
+  assert.ok(rh('C7b9').includes(1) && rh('C7#11').includes(6) && rh('C13b9').includes(1));
 });
