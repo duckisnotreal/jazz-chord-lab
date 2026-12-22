@@ -116,6 +116,18 @@ try {
   await page.screenshot({ path: SCREENSHOT, fullPage: true });
   console.log(`screenshot: ${SCREENSHOT}`);
 
+  // A score that finishes while the Ear tab is open is there on return.
+  await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
+  await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
+  await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+  await page.evaluate(() => (location.hash = '#ear'));
+  await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.hasAttribute('href'), null, { timeout: TIMEOUT });
+  await page.waitForTimeout(1500);
+  check((await page.evaluate(() => document.querySelector('#tx-score').clientWidth)) === 0, 'score area is hidden on the Ear tab');
+  await page.evaluate(() => (location.hash = '#transcribe'));
+  const back = await page.waitForSelector('#tx-score svg', { timeout: 10_000 }).then(() => true, () => false);
+  check(back, 'a score finished on the Ear tab shows on return');
+
   // 2. Silence.
   await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
   await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });

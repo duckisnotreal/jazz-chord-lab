@@ -34,15 +34,20 @@ export function createScore(el, links) {
   // A long score takes about a second to draw, so it is redrawn once after a
   // resize, and only when the width really changed (OSMD's autoResize redraws
   // on every pause, height changes included).
-  let drawnWidth = 0; // 0 while there is no finished drawing
+  let loaded = false; // a score is loaded and may be drawn
+  let drawnWidth = 0; // 0 while the loaded score is not drawn yet
   let resizeTimer = 0;
+  /** Draw the loaded score at the current width. Width 0 means the tab is hidden: showing it draws. */
+  const draw = () => {
+    const width = el.clientWidth;
+    if (!loaded || !width || width === drawnWidth) return;
+    drawnWidth = width;
+    osmd.render();
+  };
   new ResizeObserver(() => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      const width = el.clientWidth;
-      if (!drawnWidth || !width || width === drawnWidth) return; // width 0: the tab is hidden
-      drawnWidth = width;
-      osmd.render();
+      draw();
     }, RESIZE_MS);
   }).observe(el);
 
@@ -66,6 +71,7 @@ export function createScore(el, links) {
     osmd?.clear();
     el.replaceChildren();
     osmd = null;
+    loaded = false;
     drawnWidth = 0;
   };
 
@@ -76,7 +82,7 @@ export function createScore(el, links) {
    * @param {Arrangement} arr
    * @param {string} [title]
    * @param {()=>boolean} [isCurrent]
-   * @returns {Promise<boolean>} true when this render drew the score
+   * @returns {Promise<boolean>} true when this render was not overtaken
    */
   const render = async (arr, title, isCurrent = () => true) => {
     const my = ++token;
@@ -105,11 +111,12 @@ export function createScore(el, links) {
           drawingParameters: 'compacttight',
         });
       }
-      drawnWidth = 0; // no resize redraw while the new score loads
+      loaded = false; // no resize redraw while the new score loads
       await osmd.load(xml);
       if (stale()) return false;
-      osmd.render();
-      drawnWidth = el.clientWidth;
+      loaded = true;
+      drawnWidth = 0;
+      draw();
       links.xml.dataset.split = String(arr.split);
       return true;
     } finally {

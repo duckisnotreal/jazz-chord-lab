@@ -164,3 +164,16 @@ test('verify: a span of quiet noise (1% amplitude) next to a loud chord is not m
   assert.equal(v.chords[1].unsure, false);
   assert.deepEqual(v.chords[1], a.chords[1]);
 });
+
+test('a renamed chord struck several times keeps bass and voicing at every strike', () => {
+  const source = [0, 1, 2, 3].flatMap((t) => chord([36, 52, 55, 58], t, 0.97, 0.6));
+  const arr = arrange(source, { bpm: 120 });
+  const wrong = nameChord(chord([47, 59, 63, 66]), arr.key).best; // B: shares no note with C7
+  arr.chords = [{ ...arr.chords[0], start: 0, end: 3.97, chord: wrong }];
+  arr.bass = [0, 1, 2, 3].map((t) => ({ start: t, end: t === 3 ? 3.97 : t + 1, midi: 36 + (wrong.bass ?? wrong.root), amp: 0.5 }));
+  arr.voicing = [0, 1, 2, 3].flatMap((t) => chord([59, 63, 66], t, 0.97, 0.5));
+  const out = verifyArrangement(arr, renderNotes(source, SR, 4), SR, source);
+  assert.equal(out.chords[0].chord.symbol, 'C7');
+  assert.deepEqual(out.bass.map((x) => [x.start, x.midi]), [[0, 36], [1, 36], [2, 36], [3, 36]]);
+  for (let t = 0; t < 4; t++) assert.ok(out.voicing.filter((x) => x.start === t).length >= 2, `voicing at ${t} s`);
+});

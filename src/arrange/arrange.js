@@ -22,6 +22,7 @@ const ONSET_MERGE = 0.03; // notes starting this close together share an onset
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
 const ALTERED = [1, 3, 6, 8]; // b9, #9 (the blue note), #11, b13: melody tones over a dominant
 const MAX_VOICING = 4;
+const MIN_SLICE = 0.1; // seconds between two strikes of a chord
 const FILL_AMP = 0.5;
 // The top line weighs this much (amp factor) when chords are named, so a
 // melody moving over a held chord does not rename it.
@@ -110,6 +111,28 @@ function buildMelody(notes, spans, key, split) {
 }
 
 /**
+ * A chord span cut wherever the chord is struck again (two or more notes under
+ * the top line starting together), so each strike gets its own bass and voicing.
+ * @param {{start:number,end:number}} span
+ * @param {Note[]} notes all source notes
+ * @param {Set<Note>} top their top line
+ * @returns {{start:number,end:number}[]}
+ */
+export function strikeSlices(span, notes, top) {
+  const under = notes
+    .filter((x) => !top.has(x) && x.start > span.start && x.start < span.end - MIN_SLICE)
+    .sort((a, b) => a.start - b.start);
+  const cuts = [span.start];
+  for (let i = 0; i < under.length; ) {
+    let j = i;
+    while (j < under.length && under[j].start - under[i].start < ONSET_MERGE) j++;
+    if (j - i >= 2 && under[i].start - cuts.at(-1) > MIN_SLICE) cuts.push(under[i].start);
+    i = j;
+  }
+  return cuts.map((start, i) => ({ start, end: cuts[i + 1] ?? span.end }));
+}
+
+/**
  * The bass written when none is heard: the chord's bass (or root) in octave 2,
  * held for the whole span.
  * @returns {Note}
@@ -192,9 +215,11 @@ export function arrange(notes, opts = {}) {
   const usedBass = new Set();
   const usedVoicing = new Set();
 
-  for (const s of chords) {
+  const slices = chords
+    .filter((c) => c.chord.symbol !== '')
+    .flatMap((c) => strikeSlices(c, notes, top).map((s) => ({ ...s, chord: c.chord })));
+  for (const s of slices) {
     const { chord } = s;
-    if (chord.symbol === '') continue;
     const here = notes.filter((x) => overlaps(x, s) && !melodySources.has(x));
 
     // Bass: the lowest strong note below the split, preferring notes that start here.

@@ -5,7 +5,7 @@ import { pc } from '../music/theory.js';
 import { nameChord } from '../music/chords.js';
 import { chromagram } from '../analysis/chroma.js';
 import { renderNotes } from '../audio/render.js';
-import { voiceSpan, fallbackBass, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
+import { voiceSpan, fallbackBass, strikeSlices, topLine, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -97,6 +97,7 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
   const src = chromagram(sourcePcm, sr, HOP);
   const ren = renderedChroma(out, sourcePcm.length, sr);
   const loud = loudRms(sourcePcm);
+  const top = topLine(sourceNotes, out.split);
 
   const renamed = [];
   for (const s of out.chords) {
@@ -122,25 +123,30 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
     s.chord = best;
     s.candidates = candidates;
 
-    // Bass: a filled-in bass follows the new chord; a heard bass stays.
-    const oldFill = fallbackBass(s, old);
-    const bassHere = out.bass.filter((b) => overlaps(b, s));
-    const fillIdx = out.bass.findIndex(
-      (b) => b.start === s.start && b.end === s.end && b.midi === oldFill.midi && b.amp === oldFill.amp,
-    );
-    let bassMidi;
-    if (!bassHere.length || fillIdx >= 0) {
-      const fill = fallbackBass(s, best);
-      if (fillIdx >= 0) out.bass[fillIdx] = fill;
-      else out.bass.push(fill);
-      bassMidi = fill.midi;
-    } else {
-      bassMidi = Math.min(...bassHere.map((b) => b.midi));
+    // Bass and voicing: rebuilt for each strike of the chord, as in arrange().
+    const free = new Set(heard);
+    const rebuilt = [];
+    for (const slice of strikeSlices(s, sourceNotes, top)) {
+      // Bass: a filled-in bass follows the new chord; a heard bass stays.
+      const oldFill = fallbackBass(slice, old);
+      const bassHere = out.bass.filter((x) => overlaps(x, slice));
+      const fillIdx = out.bass.findIndex(
+        (x) => x.start === slice.start && x.end === slice.end && x.midi === oldFill.midi && x.amp === oldFill.amp,
+      );
+      let bassMidi;
+      if (!bassHere.length || fillIdx >= 0) {
+        const fill = fallbackBass(slice, best);
+        if (fillIdx >= 0) out.bass[fillIdx] = fill;
+        else out.bass.push(fill);
+        bassMidi = fill.midi;
+      } else {
+        bassMidi = Math.min(...bassHere.map((x) => x.midi));
+      }
+      const { voicing, used } = voiceSpan(slice, best, bassMidi, out.melody, [...free]);
+      for (const x of used) free.delete(x);
+      rebuilt.push(...voicing);
     }
-
-    // Voicing: rebuilt for this span from the heard notes.
-    const { voicing } = voiceSpan(s, best, bassMidi, out.melody, heard);
-    out.voicing = [...out.voicing.filter((v) => v.start < s.start || v.start >= s.end), ...voicing];
+    out.voicing = [...out.voicing.filter((v) => v.start < s.start || v.start >= s.end), ...rebuilt];
     renamed.push({ span: s, want });
   }
   if (!renamed.length) return out;

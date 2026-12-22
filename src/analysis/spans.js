@@ -92,7 +92,10 @@ export function makeSpans(notes, beats, opts = {}) {
     const here = clip(under, start, end);
     const pcs = new Set(here.map((x) => pc(x.midi)));
     const bass = bassPc(here);
-    const need = cur && bass !== null && bass === cur.bass ? MERGE_JACCARD_SAME_BASS : MERGE_JACCARD;
+    // The easier merge is for a thinner restrike of the same chord. A new note
+    // over the same bass can be a chord change (Cmaj9 to C9), so it is not eased.
+    const thinner = cur && bass !== null && bass === cur.bass && [...pcs].every((p) => cur.pcs.has(p));
+    const need = thinner ? MERGE_JACCARD_SAME_BASS : MERGE_JACCARD;
     // Only the top line sounds here (with a top line given): the harmony holds.
     const melodyOnly = top && cur && !pcs.size;
     if (cur && (melodyOnly || jaccard(cur.pcs, pcs) >= need)) {

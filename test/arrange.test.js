@@ -285,3 +285,41 @@ test('estimateTempo: quarter-note melody at 132 with a chord every 2 beats gives
   const { bpm } = estimateTempo(notes);
   assert.ok(Math.abs(bpm - 132) <= 4, `bpm ${bpm}`);
 });
+
+test('a chord repeated over many bars has bass and voicing at every strike', () => {
+  const notes = [];
+  for (let i = 0; i < 16; i++) notes.push(...chord([36, 51, 55, 58], i, 0.97, 0.5));
+  [72, 74, 75, 77, 79, 77, 75, 74].forEach((m, i) => {
+    for (let r = 0; r < 4; r++) notes.push(n(m, r * 4 + i / 2, 0.47, 0.7));
+  });
+  const a = arrange(notes, { bpm: 120 });
+  assert.equal(a.chords.length, 1, a.chords.map((c) => c.chord.symbol).join(' '));
+  for (let i = 0; i < 16; i++) {
+    const at = (l) => l.filter((x) => Math.abs(x.start - i) < 0.01).length;
+    assert.equal(at(a.bass), 1, `bass at ${i} s`);
+    assert.ok(at(a.voicing) >= 2, `voicing at ${i} s`);
+  }
+});
+
+test('a moving bass under a held chord name is kept', () => {
+  const notes = [
+    ...chord([36, 52, 55, 60], 0, 0.97, 0.5), ...chord([40, 55, 60], 1, 0.97, 0.5),
+    ...chord([41, 53, 57, 60], 2, 0.97, 0.5), ...chord([45, 53, 57, 60], 3, 0.97, 0.5),
+    ...[72, 74, 76, 77, 79, 77, 76, 74].map((m, i) => n(m, i / 2, 0.47, 0.7)),
+  ];
+  assert.deepEqual(arrange(notes, { bpm: 120 }).bass.map((x) => x.midi), [36, 40, 41, 45]);
+});
+
+test('chord changes over the same bass are kept', () => {
+  const pairs = [
+    [[36, 52, 55, 59, 62], [36, 52, 55, 58, 62], 'Cmaj9 C9'],
+    [[36, 53, 55, 58, 62], [36, 52, 55, 58, 62], 'C9sus4 C9'],
+    [[36, 51, 55, 58, 62], [36, 52, 55, 58, 62], 'Cm9 C9'],
+  ];
+  for (const [a, b, want] of pairs) {
+    const notes = [...chord(a, 0, 0.98, 0.5), ...chord(b, 1, 0.98, 0.5), ...chord([41, 57, 60, 64], 2, 1.9, 0.5)];
+    [72, 74, 72, 67, 72, 74, 72, 72].forEach((m, i) => notes.push(n(m, i / 4, 0.23, 0.7)));
+    const got = arrange(notes, { bpm: 120 }).chords.filter((c) => c.start < 1.9).map((c) => c.chord.symbol).join(' ');
+    assert.equal(got, want);
+  }
+});
