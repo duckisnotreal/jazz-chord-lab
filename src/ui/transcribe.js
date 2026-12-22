@@ -4,6 +4,7 @@
 import { canCaptureTabAudio, describeCaptureFailure, openAndCapture, retryUrl } from '../input/capture.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
+import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -86,29 +87,6 @@ export function chartEntries(spans) {
   return out;
 }
 
-/** Concatenate Float32Array chunks. */
-function concat(chunks) {
-  const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
-  let i = 0;
-  for (const c of chunks) {
-    out.set(c, i);
-    i += c.length;
-  }
-  return out;
-}
-
-/** The last `samples` samples of the chunks. */
-function tail(chunks, samples) {
-  const parts = [];
-  let need = samples;
-  for (let k = chunks.length - 1; k >= 0 && need > 0; k--) {
-    const c = chunks[k];
-    parts.unshift(c.length <= need ? c : c.subarray(c.length - need));
-    need -= c.length;
-  }
-  return concat(parts);
-}
-
 /** @param {HTMLElement} root the #transcribe section */
 export function initTranscribe(root) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
@@ -137,7 +115,8 @@ export function initTranscribe(root) {
 
   const state = {
     /** @type {{stop:()=>void}|null} */ capture: null,
-    chunks: [], sr: 44100, captured: 0, liveBusy: false, liveDone: 0, liveNotes: [], liveChart: [],
+    /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
+    captured: 0, liveBusy: false, liveDone: 0, liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
@@ -401,7 +380,7 @@ export function initTranscribe(root) {
     const end = state.captured;
     const start = Math.max(0, end - LIVE_WINDOW);
     try {
-      const win = await toBasicPitchRate(tail(state.chunks, Math.round((end - start) * state.sr)), state.sr);
+      const win = state.pcm.tail(Math.round((end - start) * BP_SR)).slice(); // a copy: the buffer keeps growing
       const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
@@ -437,9 +416,9 @@ export function initTranscribe(root) {
 
   const onPcm = (chunk, sr) => {
     if (!state.capture) return;
-    state.sr = sr;
-    state.chunks.push(chunk);
-    state.captured += chunk.length / sr;
+    state.resampler ??= createResampler(sr, BP_SR);
+    state.pcm.append(state.resampler.push(chunk));
+    state.captured = state.pcm.length / BP_SR;
     liveStats();
     if (!state.liveBusy && state.captured - state.liveDone >= LIVE_HOP) runLive();
   };
@@ -457,24 +436,23 @@ export function initTranscribe(root) {
     state.capture = null;
     cap.stop();
     setListening(false);
-    const pcm = concat(state.chunks);
-    const sr = state.sr;
-    state.chunks = [];
+    if (state.resampler) state.pcm.append(state.resampler.flush());
+    state.resampler = null;
+    const pcm = state.pcm.take();
     if (discard) return;
     state.arr = null;
     if (!pcm.length) {
-      state.cache = { notes: [], src: { pcm, sr }, title: '' };
+      state.cache = { notes: [], src: { pcm, sr: BP_SR }, title: '' };
       rearrange();
       return;
     }
-    runPipeline(pcm, sr, '');
+    runPipeline(pcm, BP_SR, '');
   }
 
   // Must run inside the click: openAndCapture opens the tab before awaiting.
   const startListening = (url) => {
     stopAudio();
     resetResults();
-    state.chunks = [];
     state.captured = 0;
     state.liveDone = 0;
     const run = state.runId;
