@@ -81,11 +81,30 @@ const twoChords = (bpm, tune) => {
 
 test('chooseTempo: a jazz ballad with two chords a bar is not written twice as fast', () => {
   for (const tune of [[0, 1], [0, 1, 1.5], [0, 0.5, 1, 1.5]]) {
-    for (const bpm of [60, 66, 72, 80, 88]) {
+    // Even eighths at 60 are the same notes as quarters over one chord a bar at 120.
+    for (const bpm of tune.length === 4 ? [66, 72, 80, 88] : [60, 66, 72, 80, 88]) {
       const notes = twoChords(bpm, tune);
       const arr = arrange(notes, { split: 60, heard: notes, net });
       assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}, tune on ${tune}: the sheet says ${arr.bpm}`);
     }
+  }
+});
+
+test('chooseTempo: a fast jazz waltz with full chords held for the bar keeps its tempo', () => {
+  const held = [[38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [36, 52, 55, 59, 62], [45, 55, 58, 61, 64]];
+  for (const bpm of [140, 180, 210]) {
+    const b = 60 / bpm;
+    const notes = Array.from({ length: 24 }, (_, i) => [...chord(held[i % 4], 3 * i * b, 2.95 * b), n(76 - ((i * 3) % 7), 3 * i * b, 1.95 * b), n(76 - ((i * 3 + 2) % 7), (3 * i + 2) * b, 0.95 * b)]).flat();
+    const arr = arrange(notes, { split: 60, heard: notes, net });
+    assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}: the sheet says ${arr.bpm}`);
+  }
+});
+
+test('chooseTempo: swing with two chords a bar is not written as a waltz', () => {
+  for (const bpm of [88, 112, 140, 176]) {
+    const notes = twoChords(bpm, [0, 0.67, 1, 1.67]);
+    const arr = arrange(notes, { split: 60, heard: notes, net });
+    assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}: the sheet says ${arr.bpm}`);
   }
 });
 
