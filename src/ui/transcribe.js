@@ -8,7 +8,7 @@ import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
-import { currentChord } from '../analysis/live.js';
+import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
@@ -22,7 +22,9 @@ import { arrangeAndCheck } from './arrange-client.js';
 
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
+const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
+const LIVE_KEEP = 200; // notes looked back at
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
 const DEFAULT_SPLIT = 60;
@@ -391,9 +393,10 @@ export function initTranscribe(root) {
       const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
+      const before = state.liveNotes.slice(-LIVE_KEEP);
       state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
       // The newest chord of the window, unless it stopped sounding a while ago.
-      const cur = currentChord(notes, key(), state.split);
+      const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
       const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
       showEmpty(!span && !state.liveChart.length);
       setHero(span);

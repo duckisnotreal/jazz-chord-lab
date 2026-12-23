@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { currentChord } from '../src/analysis/live.js';
+import { currentChord, withMemory } from '../src/analysis/live.js';
 import { chord, n } from './helpers.js';
 
 const C = { tonic: 0, mode: 'major', score: 1 };
@@ -25,4 +25,18 @@ test('currentChord: a melody over a held chord does not rename it', () => {
 
 test('currentChord: no notes, no chord', () => {
   assert.equal(currentChord([], C), null);
+});
+
+test('currentChord: a chord starts at its bass, not at the chord after it (waltz)', () => {
+  const bar = (t, b, v) => [n(b, t, 0.5, 0.7), ...chord(v, t + 0.6, 0.5, 0.6), ...chord(v, t + 1.2, 0.5, 0.6)];
+  const c = currentChord([...bar(0, 36, [55, 60, 63]), ...bar(1.8, 41, [56, 60, 65])], { tonic: 0, mode: 'minor', score: 1 });
+  assert.equal(c.chord.symbol, 'Fm');
+  assert.ok(Math.abs(c.start - 1.8) < 0.01, `starts at ${c.start}`);
+});
+
+test('withMemory: earlier notes help, a note across the seam stays one note', () => {
+  const remembered = [n(36, 0.5, 1), n(43, 2.5, 1.6), n(60, 3.5, 1)];
+  const out = withMemory(remembered, [n(43, 4, 0.8), n(59, 4.5, 0.5)], 4, 2);
+  assert.deepEqual(out.map((x) => [x.midi, x.start, x.end]), [[43, 2.5, 4.8], [60, 3.5, 4.5], [59, 4.5, 5]]);
+  assert.equal(remembered[1].end, 4.1);
 });
