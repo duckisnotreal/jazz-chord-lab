@@ -235,34 +235,70 @@ function stepTo(to, m, scale) {
   return to - dir;
 }
 
-/** The inner melody of the chords: thirds and sevenths, joined by steps. */
+// What the saxophone does with a chord, by its length in eighths: [start, length, note].
+// t = the note the line aims for, c = another note of the chord, 1 and 2 = the two steps into the next chord.
+const PHRASES = {
+  8: [
+    [[0, 6, 't'], [6, 1, '1'], [7, 1, '2']],
+    [[0, 3, 't'], [3, 3, 'c'], [6, 2, '2']],
+    [[2, 2, 't'], [4, 2, 'c'], [6, 1, '1'], [7, 1, '2']],
+    [[1, 3, 't'], [4, 1, 'c'], [5, 3, 't']],
+    [[0, 3, 't'], [3, 1, 'c'], [4, 4, 't']],
+  ],
+  6: [
+    [[0, 4, 't'], [4, 1, '1'], [5, 1, '2']],
+    [[0, 3, 't'], [3, 3, 'c']],
+    [[2, 2, 't'], [4, 1, '1'], [5, 1, '2']],
+    [[0, 2, 't'], [2, 2, 'c'], [4, 2, '2']],
+  ],
+  4: [
+    [[0, 2, 't'], [2, 1, '1'], [3, 1, '2']],
+    [[0, 3, 't'], [3, 1, '2']],
+    [[1, 3, 't']],
+    [[0, 4, 't']],
+  ],
+};
+
+/** The inner melody of the chords, thirds and sevenths, in phrases of four chords: an idea, an answer, the idea again and a long note. */
 function saxPart({ chords, per, key }, style, r) {
   const targets = [];
   let prev = 62;
+  const places = (c) => {
+    const { third, seventh, colour, fifth } = inside(c.symbol);
+    return { aims: [third, seventh, r() < 0.3 ? colour : undefined], others: [third, seventh, colour, fifth] };
+  };
+  const seats = (list, near) => list.filter((p) => p !== undefined).map((p) => nearest(p, near, range.sax));
   chords.forEach((c, i) => {
-    const { third, seventh, colour } = inside(c.symbol);
-    const options = [third, seventh, r() < 0.3 ? colour : undefined].filter((p) => p !== undefined).map((p) => nearest(p, prev, range.sax));
     const cost = (m) => Math.abs(m - prev) + (m === prev ? 1.5 : 0) + Math.abs(m - 62) * 0.15 + r();
-    prev = options.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    prev = seats(places(c).aims, prev).reduce((a, b) => (cost(b) < cost(a) ? b : a));
     targets[i] = prev;
   });
+  const fits = (m) => Math.min(range.sax.high, Math.max(range.sax.low, m));
   const out = [];
+  let ideas = [0, 1];
   chords.forEach((c, i) => {
+    const turn = i % 4;
+    if (turn === 0) ideas = [Math.floor(r() * 97), Math.floor(r() * 97)];
     const next = targets[i + 1];
+    const eighths = c.len / E;
+    const size = [8, 6, 4].find((n) => n <= eighths && (per === 3 ? n === 6 : n !== 6));
+    const lead = eighths - (size ?? 0); // what a long chord holds before its phrase
     const scale = scaleFor(c.symbol, key);
-    const beats = c.len / Q;
-    if (next === undefined || beats < 2 || (style !== 'ballad' && r() < 0.25)) {
-      out.push(event(c.start, next === undefined ? c.len : Math.max(Q, c.len - Q * (beats > 2 ? 1 : 0)), [targets[i]], 0.5));
+    const long = next === undefined || size === undefined || turn === 3 || (style === 'ballad' && turn === 2);
+    if (long) {
+      // A long note, and a breath before the next phrase.
+      out.push(event(c.start, next === undefined || c.len <= Q ? c.len : c.len - Q, [targets[i]], 0.5));
       return;
     }
-    // Hold, then two eighths that lead on.
-    const late = style === 'ballad' || beats >= per ? 0 : E;
-    const hold = c.len - Q - late;
-    if (hold > 0) out.push(event(c.start + late, hold, [targets[i]], 0.52));
-    const second = stepTo(next, targets[i], scale);
-    const before = stepTo(second, targets[i], scale);
-    const fits = (m) => Math.min(range.sax.high, Math.max(range.sax.low, m));
-    out.push(event(c.start + c.len - Q, E, [fits(before)], 0.48), event(c.start + c.len - E, E, [fits(second)], 0.5));
+    if (lead) out.push(event(c.start, lead * E, [targets[i]], 0.5));
+    const second = fits(stepTo(next, targets[i], scale));
+    const first = fits(stepTo(second, targets[i], scale));
+    const other = seats(places(c).others, targets[i]).filter((m) => m !== targets[i]);
+    const notes = { t: targets[i], c: other.length ? from(r, other) : targets[i], 1: first, 2: second };
+    const phrases = PHRASES[size];
+    for (const [at, len, what] of phrases[ideas[turn === 1 ? 1 : 0] % phrases.length]) {
+      out.push(event(c.start + (lead + at) * E, len * E, [notes[what]], at % 2 ? 0.52 : 0.48));
+    }
   });
   return out;
 }
