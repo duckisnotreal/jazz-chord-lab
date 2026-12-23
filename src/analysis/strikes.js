@@ -14,6 +14,10 @@ const LATE_RISE = 1.5;
 const LATE_MIN_DUR = 0.5; // s
 const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
 const JOIN_GAP = 0.05; // s
+// A melody note played again while it still rings gets hardly louder, but a held one fades.
+const MELODY_LOW = 60;
+const AGAIN_RISE = -0.05;
+const AGAIN_SHARE = 0.75; // of the note before
 
 /** Loudness of one frequency in a Hann window from t0, by an oscillator recurrence. */
 function loudness(pcm, sr, freq, t0, len) {
@@ -82,8 +86,11 @@ export function onlyStruck(notes, pcm, sr) {
   const out = [];
   for (const note of notes) {
     const prev = last.get(note.midi);
-    if (strikeRise(note, pcm, sr) < MIN_RISE) {
-      if (prev && note.start - prev.end < JOIN_GAP) {
+    const rise = strikeRise(note, pcm, sr);
+    const joins = prev && note.start - prev.end < JOIN_GAP;
+    const again = joins && note.midi >= MELODY_LOW && rise >= AGAIN_RISE && note.amp >= AGAIN_SHARE * prev.amp;
+    if (rise < MIN_RISE && !again) {
+      if (joins) {
         if (!isOvertone(note, notes)) prev.end = Math.max(prev.end, note.end);
         continue;
       }

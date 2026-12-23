@@ -82,3 +82,44 @@ test('a sus2 chord follows the key', () => {
   assert.equal(make('Csus2 F G C'), 'Cmaj9 Fmaj9 G13 Cmaj9');
   assert.equal(make('F Gsus2 C7 F'), 'Fmaj9 Gm9 C13 Fmaj9');
 });
+
+test('a chord written once per bar keeps one job', () => {
+  assert.equal(make('C C A A Dm Dm G G C C'), 'Cmaj9 Cmaj9 A7b9 A7b9 Dm9 Dm9 G13 G13 Cmaj9 Cmaj9');
+});
+
+test("'A- D-' is minor; a dash between chords still separates", () => {
+  const read = (t) => readChords(t).chords.map((c) => c.symbol).join(' ');
+  assert.equal(read('A- D- G7 C'), 'Am Dm G7 C');
+  assert.equal(read('C -Am -F'), 'C Am F');
+  assert.equal(read('CMA7 CMI7 C^7 C\u22067 C7(#5) Cmaj7(#11) C-7(b5) C-maj7'), 'Cmaj7 Cm7 Cmaj7 Cmaj7 C7#5 Cmaj7#11 Cm7b5 CmMaj7');
+  assert.equal(read('C7(#9, b13) (G7) A minor D min 7 E major'), 'C7alt G7 Am Dm7 E');
+});
+
+test('the key of songs that begin or end at home, also a blues', () => {
+  const key = (t) => keyName(keyOfChords(readChords(t).chords));
+  assert.equal(key('C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 C7'), 'C major');
+  assert.equal(key('C Fm7 Bb7 C'), 'C major');
+  assert.equal(key('C E7 Am C7 F G C'), 'C major');
+  assert.equal(key('Dm7 G7 Cmaj7 Am7'), 'C major');
+  assert.equal(key('Ebmaj7 Bbm7 Eb7 Abmaj7 Abm7 Db7 Ebmaj7 Cm7 Fm7 Bb7 Gm7 C7 Fm7 Bb7'), 'Eb major');
+  assert.equal(key('Ebm Bbm7 Ebm Bbm7'), 'Eb minor');
+});
+
+test('altered notes only where the chord resolves', () => {
+  const spicy = (t) => make(t, { level: 3 });
+  assert.equal(spicy('Dm7 G7 Cmaj7'), 'Dm11 G13b9 Cmaj13');
+  assert.equal(spicy('Dm7 Db7 Cmaj7'), 'Dm11 Db13#11 Cmaj13');
+  assert.equal(spicy('Am G F E'), 'Am11 G13 Fmaj7#11 E7alt');
+  assert.equal(make('G+ Cm'), 'G7#5 Cm9');
+});
+
+test('a sharp 11 is heard, and a tritone sub is spelled the usual way', () => {
+  for (const root of ['C', 'F#', 'Bb']) {
+    for (const q of ['7#11', '9#11', '13#11', 'maj7#11']) {
+      const [{ rh }] = voiceChords([root + q]);
+      assert.ok(rh.some((m) => pc(m) === pc(parseSymbol(root).root + 6)), root + q);
+      assert.ok(Math.max(...rh) - Math.min(...rh) <= 14, root + q);
+    }
+  }
+  assert.ok(jazzier(readChords('Bb7 Eb').chords)[0].options.includes('E9'));
+});

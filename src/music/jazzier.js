@@ -25,8 +25,18 @@ const ALIASES = new Map(Object.entries({
   '\u00F8': 'm7b5', '\u00F87': 'm7b5', 'min7b5': 'm7b5', '-7b5': 'm7b5', 'm7(b5)': 'm7b5', '\u00B0': 'dim', o: 'dim', '\u00B07': 'dim7', o7: 'dim7',
   '+': 'aug', '+7': '7#5', '7+': '7#5', aug7: '7#5', sus: 'sus4', '7sus': '7sus4', '9sus': '9sus4', '13sus': '13sus4', sus9: '9sus4',
   '6/9': '69', '6add9': '69', add2: 'add9', 2: 'add9', '7(b9)': '7b9', '7(#9)': '7#9', '7(#11)': '7#11', '7(b13)': '7b13', alt: '7alt', 'm(maj7)': 'mMaj7', mM7: 'mMaj7', mmaj7: 'mMaj7',
-  11: '9sus4', '7b5': '7#11', 5: '',
+  11: '9sus4', '7b5': '7#11', 5: '', mb5: 'dim', MAJ: '', MIN: 'm', madd9: 'm', 'm6/9': 'm6', m69: 'm6', 'min6/9': 'm6', '-6/9': 'm6',
+  'maj7#5': 'maj7#5', 'M7#5': 'maj7#5', 'M7#11': 'maj7#11', '9#5': '7#5', '7#5#9': '7alt', '7#9#5': '7alt', '7b9b13': '7alt', '7#9b13': '7alt', '7b9#5': '7alt', '7b13b9': '7alt', '7b5b9': '7alt', '7b5#9': '7alt',
 }));
+
+/** Other spellings of the same thing: CMA7, C^7, C-maj7, Cm6/9. */
+const plainer = (rest) =>
+  rest
+    .replace(/^(MIN|MI)(?![a-z])/, 'm')
+    .replace(/^(MAJ|MA)(?![a-z])/, 'maj')
+    .replace(/^[\u2206\u0394\u25B3^]7?/, (x) => (/7$/.test(x) || rest.length === x.length ? 'maj7' : 'maj'))
+    .replace(/^(-|min|mi)(?=maj|M|\u0394|\u2206)/, 'm')
+    .replace(/^m(M|ma|\u0394|\u2206)7$/, 'mMaj7');
 
 /** One typed chord, or null. */
 function readChord(token) {
@@ -40,7 +50,8 @@ function readChord(token) {
     slash = `/${s[1].toUpperCase()}${s[2]}`;
     rest = rest.slice(0, s.index);
   }
-  const quality = INTERVALS.has(rest) ? rest : ALIASES.get(rest);
+  const known = (q) => (INTERVALS.has(q) ? q : ALIASES.get(q));
+  const quality = known(rest) ?? known(plainer(rest));
   if (quality === undefined) return null;
   const name = m[1].toUpperCase() + m[2];
   const symbol = name + quality + slash;
@@ -56,8 +67,12 @@ function readChord(token) {
 export function readChords(text) {
   const chords = [];
   const unknown = [];
-  // A dash before a new chord letter separates (C-Am); 'C-7' is C minor 7.
-  const tokens = text.replace(/[-\u2013\u2014](?=\s*[A-G])/g, ' ').split(/[\s,|;:>\u2192%]+/);
+  const tokens = text
+    .replace(/\(([^()]*)\)/g, (_, x) => (/^\s*[A-G]/.test(x) ? ` ${x} ` : x.replace(/[\s,]/g, ''))) // (G7), C7(#9, b13)
+    .replace(/\b([A-G][#b\u266D\u266F]?)\s+(major|minor|maj|min)\b\s*(?=(\d*))/g, (_, a, b, d) => a + (/^min/.test(b) ? 'm' : d ? 'maj' : '') + (d ? '' : ' ')) // A minor
+    // 'A- D-' is A minor, D minor; a dash with a space on both sides or on none (C-Am) separates.
+    .replace(/(^|\s)-(?=\s*[A-G])|-(?=[A-G])|[\u2013\u2014](?=\s*[A-G])/g, ' ')
+    .split(/[\s,|;:>\u2192%]+/);
   for (const t of tokens) {
     if (!t || /^[-\u2013\u2014.*]+$/.test(t)) continue;
     const chord = readChord(t);
@@ -81,6 +96,14 @@ const family = (quality) => {
 const DIATONIC = new Map([[0, 'maj'], [2, 'min'], [4, 'min'], [5, 'maj'], [7, 'maj'], [9, 'min'], [11, 'dim']]);
 const relativeMajor = (key) => pc(key.tonic + (key.mode === 'minor' ? 3 : 0));
 const fallsTo = (a, b) => pc(a.root - b.root) === 7;
+const PULLS = ['maj', 'dom', 'sus']; // families that can be a V
+
+// How much says 'this is home', next to 1 for a chord that is in the key. Set by
+// comparing with the known keys of 93 songs and chord loops.
+const HOME_FIRST = 1.5;
+const HOME_AS_II = 0.4; // a minor chord first, but going on to a V: Dm7 G7
+const HOME_LAST = 1.5;
+const HOME_AFTER_V = 1.1;
 
 /**
  * The key a chord list sounds in.
@@ -101,10 +124,16 @@ export function keyOfChords(chords) {
         if (DIATONIC.get(degree) === plain) score += f === 'dom' && !isV ? 0.6 : 1;
         else if (mode === 'minor' && isV && plain === 'maj') score += 1;
         else if (DIATONIC.has(degree)) score += 0.2;
-        const home = c.root === tonic && plain === (mode === 'minor' ? 'min' : 'maj');
-        if (home && i === 0) score += 0.5;
-        if (home && i === chords.length - 1) score += 0.7;
-        if (home && i && fallsTo(chords[i - 1], c) && ['maj', 'dom', 'sus'].includes(family(chords[i - 1].quality))) score += 0.5;
+        // Home may also be a dominant, as in a blues.
+        if (c.root !== tonic || plain !== (mode === 'minor' ? 'min' : 'maj')) return;
+        if (i === 0) {
+          const after = chords.find((x) => x.root !== c.root);
+          const two = mode === 'minor' && after && fallsTo(c, after) && PULLS.includes(family(after.quality));
+          score += two ? HOME_AS_II : HOME_FIRST;
+        }
+        if (i === chords.length - 1) score += HOME_LAST;
+        const before = chords[i - 1];
+        if (before && f !== 'dom' && fallsTo(before, c) && PULLS.includes(family(before.quality))) score += HOME_AFTER_V;
       });
       if (score > best.score + 1e-9) best = { tonic, mode, score };
     }
@@ -121,9 +150,11 @@ function role(c, next, key) {
   const outside = DIATONIC.get(degree) !== 'maj';
   // A plain major chord is a dominant on V, or when it is not in the key and falls a fifth (E to Am).
   const plainDom = f === 'maj' && ['', 'add9'].includes(c.quality) && (degree === 7 || minorV || (outside && leads));
-  if (f === 'dom' || plainDom || (f === 'aug' && leads)) {
+  if (f === 'aug' && leads) return { kind: 'augDom', leads };
+  if (f === 'dom' || plainDom) {
     const toMinor = leads ? ['min', 'halfdim', 'dim'].includes(family(leads.quality)) : minorV;
-    return { kind: toMinor ? 'domMinor' : 'dom', leads };
+    // Flat 9s and altered notes want to resolve: only for a chord that does, or the V of a minor key.
+    return { kind: toMinor ? 'domMinor' : leads ? 'dom' : degree === 7 ? 'domHeld' : 'domFree', leads };
   }
   if (f === 'maj') return { kind: degree === 5 ? 'four' : 'maj', leads: null };
   if (f === 'min') return { kind: degree === 4 ? 'three' : 'min', leads: null };
@@ -143,6 +174,9 @@ const IDEAS = {
   min: [['m7', 'm6', 'mMaj7'], ['m9', 'm7'], ['m11', 'm13', 'm9']],
   three: [['m7'], ['m7'], ['m7', 'm11']], // its 9th is outside the key
   dom: [['7', '9'], ['13', '9', '9#11'], ['13b9', '13#11', '7alt', '13']],
+  domHeld: [['7', '9'], ['13', '9', '9#11'], ['13', '9', '9#11']], // V that does not go home
+  domFree: [['7', '9'], ['13', '9', '9#11'], ['13#11', '9#11', '13']], // blues I and IV, bVII, bII
+  augDom: [['7#5'], ['7#5', '7alt'], ['7alt', '7#5']],
   domMinor: [['7'], ['7b9', '7#9', '7b13'], ['7alt', '13b9', '7b9']],
   sus: [['7sus4'], ['9sus4', '13sus4'], ['13sus4']],
   sus2: [['add9'], ['maj9'], ['69', 'maj9']],
@@ -169,7 +203,8 @@ function tritoneSub(c, leads) {
   const letter = letters[(letters.indexOf(next[0]) + 1) % 7];
   const base = [0, 2, 4, 5, 7, 9, 11][letters.indexOf(letter)];
   const alter = pc(root - base + 6) - 6;
-  const name = Math.abs(alter) <= 1 ? letter + (alter === 1 ? '#' : alter === -1 ? 'b' : '') : spellRoot(root);
+  const plain = !(alter === -1 && 'CF'.includes(letter)) && !(alter === 1 && 'EB'.includes(letter)); // E9, not Fb9
+  const name = plain && Math.abs(alter) <= 1 ? letter + (alter === 1 ? '#' : alter === -1 ? 'b' : '') : spellRoot(root);
   return `${name}9`;
 }
 
@@ -183,8 +218,13 @@ function tritoneSub(c, leads) {
 export function jazzier(chords, opts = {}) {
   const { level = 2, key = keyOfChords(chords), passing = false } = opts;
   const out = [];
+  // Where a chord goes: the next one with another root (a chord may be written once per bar), after the last the first.
+  const goesTo = (i) => {
+    const after = chords.slice(i + 1).find((c) => c.root !== chords[i].root) ?? chords[0];
+    return after.root !== chords[i].root ? after : null;
+  };
   chords.forEach((c, i) => {
-    const next = chords[i + 1] ?? (chords.length > 1 ? chords[0] : null);
+    const next = goesTo(i);
     const { kind, leads } = role(c, next, key);
     const ideas = IDEAS[kind];
     const fits = (q) => keeps(c.quality, q);
@@ -205,7 +245,7 @@ export function jazzier(chords, opts = {}) {
     const after = chords[i + 1];
     if (!passing || !after || after.root === c.root || leads) return;
     const target = family(after.quality);
-    if (role(after, chords[i + 2] ?? chords[0], key).kind.startsWith('dom') || !['maj', 'min'].includes(target)) return;
+    if (role(after, goesTo(i + 1), key).kind.startsWith('dom') || !['maj', 'min'].includes(target)) return;
     if (pc(c.root - after.root) === 1 && family(c.quality) === 'dom') return; // already a tritone sub
     const root = pc(after.root + 7);
     if (root === c.root) return;
@@ -230,7 +270,7 @@ export function explain(step, to = step.to) {
   const lead = step.target && /^[A-G][#b]?/.exec(step.target)[0] + (/^[A-G][#b]?m(?!aj)/.test(step.target) ? 'm' : '');
   if (step.added) return `New chord. It pulls into ${lead}.`;
   if (to === step.from) return 'Same as you wrote it.';
-  if (a.root !== b.root) return `Replaces ${step.from}. The bass slides down a half step to ${lead}.`;
+  if (a.root !== b.root) return `Replaces ${step.from}. ${step.target.includes('/') ? 'It leads' : 'The bass slides down a half step'} to ${lead}.`;
   const chord = { symbol: to, root: b.root, quality: b.quality, tones: chordTones(to) };
   const before = INTERVALS.get(a.quality);
   const extra = INTERVALS.get(b.quality).filter((i) => !before.includes(i));
@@ -296,6 +336,7 @@ export function voiceChords(symbols) {
 /** 'C major', 'F# minor'. */
 export function keyName(key) {
   const major = { tonic: relativeMajor(key), mode: 'major' };
+  if (key.mode === 'minor' && pc(key.tonic) === 3) return 'Eb minor'; // not D#
   const name = key.mode === 'minor' && !usesFlats(major) && major.tonic !== 0 ? spellNote(key.tonic, major) : spellRoot(key.tonic, key);
   return `${name} ${key.mode}`;
 }

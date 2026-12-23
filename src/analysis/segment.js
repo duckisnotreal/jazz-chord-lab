@@ -79,16 +79,25 @@ export function segmentChords(notes, bounds, tune = {}) {
   const unit = T.unit ?? steps[n >> 1]; // s, one beat
   const longest = Math.max(0, ...notes.map((x) => x.end - x.start));
 
+  // A chord starts where something is struck; a silent stretch stays its own piece.
+  const struckAt = new Array(n).fill(false);
+  let b = 0;
+  for (const x of sorted) {
+    while (b + 1 < n && bounds[b + 1] - TOGETHER <= x.start) b++;
+    if (x.amp >= 0.15) struckAt[b] = true;
+  }
   /** All pieces starting at beat i, one more beat at a time. */
   const piecesFrom = (i) => {
     const from = bounds[i];
+    let reach = Math.min(n, i + T.maxBeats);
+    if (i && !struckAt[i]) for (let k = i + 1; k < reach; k++) if (struckAt[k]) { reach = k; break; }
     const near = [];
     for (const x of sorted) {
       if (x.start >= bounds[Math.min(n, i + T.maxBeats)]) break;
       if (x.end > from && x.start > from - longest - 1) near.push(x);
     }
     const out = [];
-    for (let j = i + 1; j <= Math.min(n, i + T.maxBeats); j++) {
+    for (let j = i + 1; j <= reach; j++) {
       const to = bounds[j];
       const w = new Array(12).fill(0);
       const low = new Array(12).fill(0);

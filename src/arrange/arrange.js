@@ -27,6 +27,8 @@ const ONSET_MERGE = 0.03; // notes starting this close together share an onset
 const LEGATO = 0.15; // s, how long a melody note may ring into the next
 const LEGATO_SHARE = 0.9; // and the next is about as loud
 const AROUND = 4; // melody notes looked at on each side
+const BLOCK_AROUND = 6; // top notes looked at on each side
+const BLOCK_SHARE = 0.8; // this many struck in a chord: no melody of its own
 const FAR_BELOW = 9; // semitones
 const CHORD_REACH = 9; // semitones
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
@@ -114,6 +116,26 @@ const melodyPool = (notes, split) =>
 
 /** The top line before chords are known: the skyline of the melody range. */
 export const topLine = (notes, split = DEFAULT_SPLIT) => new Set(skyline(melodyPool(notes, split), notes));
+
+/** Whether a note is the top of a chord struck with it: two or more others close under it. */
+const isChordTop = (x, notes) =>
+  notes.filter((y) => Math.abs(y.start - x.start) < ONSET_MERGE && y.midi < x.midi && x.midi - y.midi <= 12).length >= 2;
+
+/**
+ * The part of the top line that is a melody of its own. Where nearly every
+ * top note is struck as part of a chord (block chords), it belongs to the harmony.
+ * @param {Set<Note>} top
+ * @param {Note[]} notes
+ * @returns {Set<Note>}
+ */
+export function ownMelody(top, notes) {
+  const line = [...top];
+  const inChord = line.map((x) => isChordTop(x, notes));
+  return new Set(line.filter((_, i) => {
+    const near = inChord.slice(Math.max(0, i - BLOCK_AROUND), i + BLOCK_AROUND + 1);
+    return near.filter(Boolean).length < BLOCK_SHARE * near.length;
+  }));
+}
 
 /**
  * Melody: one line in key, a chord tone or tension, or a passing tone.
@@ -270,7 +292,7 @@ function joinFifths(chords, notes, beat) {
       const pcs = new Set(heardIn(s).filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
       const known = new Set([...tones, ...heardIn(prev).map((x) => pc(x.midi)), pc(root + 7)]);
       const struck = notes.filter((x) => x.start >= s.start - EARLY && x.start < s.end - EARLY);
-      const short = struck.every((x) => x.start - s.start < beat - EARLY && x.midi >= LEFT_HAND);
+      const short = struck.every((x) => x.start - s.start < beat - EARLY && x.midi >= COMP_FLOOR);
       if (short && pcs.size && [...pcs].every((p) => known.has(p))) {
         prev.end = s.end;
         prev.notes = [...prev.notes, ...s.notes];
@@ -345,9 +367,10 @@ export function arrange(notes, opts = {}) {
   // The chords are named from all that was heard, also what is not written.
   // Nothing after the last written note, though: that is only ringing.
   const last = Math.max(0, ...notes.map((x) => x.end));
-  const inside = (opts.heard ?? []).filter((x) => x.start < last).map((x) => ({ ...x, end: Math.min(x.end, last) }));
+  const firstNote = Math.min(...notes.map((x) => x.start));
+  const inside = (opts.heard ?? []).filter((x) => x.start < last && x.start > firstNote - EARLY).map((x) => ({ ...x, end: Math.min(x.end, last) }));
   const heardAll = inside.length ? holdBass(inside, beats) : notes;
-  const heardTop = inside.length ? topLine(heardAll, split) : top;
+  const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
   const spans = makeSpans(heardAll, beats, { top: heardTop, topWeight: TOP_LINE_WEIGHT, hold: true });
   // The chords tell more about the key than the notes alone: name, then name again in that key.
   let key = estimateKey(heardAll);
