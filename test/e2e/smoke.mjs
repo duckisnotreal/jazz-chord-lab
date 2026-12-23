@@ -451,14 +451,12 @@ const PARTS = {
     check(pitches >= 7, `the melody is on the sheet (${pitches} notes)`);
   },
 
-  /** Ear training, at phone width: play, answer, feedback, shortcuts, locked levels, notes level. */
+  /** Ear training, at phone width: play, answer, feedback, shortcuts, any level, notes level. */
   async ear({ base, open, check }) {
     const ear = await open({ context: { viewport: { width: 360, height: 800 } } });
     await ear.goto(`${base}/#ear`);
     await ear.waitForSelector('#ear[data-ready="true"]:not([hidden]) .ear-level');
-    check((await ear.textContent('#ear')).includes('80% of your last 20 unlocks the next level'), 'unlock rule shown');
-    check(await ear.isDisabled('.ear-level[data-level="L2"]'), 'L2 is locked at first');
-    check(!(await ear.isDisabled('.ear-level[data-level="L1"]')), 'L1 is open');
+    check((await ear.$$('.ear-level:not([disabled])')).length === 9, 'all nine levels are open from the start');
     await ear.click('#ear-play');
     await ear.waitForSelector('#ear-choices .ear-choice');
     check((await ear.$$('#ear-choices .ear-choice')).length === 2, 'L1 shows two answer buttons');
@@ -476,14 +474,11 @@ const PARTS = {
     await ear.waitForSelector('#ear-feedback:not([hidden])');
     check((await ear.textContent('#ear-score')).endsWith('/ 2'), 'key 1 answered the question');
     check(await ear.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll at 360 px');
-    // Unlock through L4 with saved progress, then try a "find every note" level.
-    await ear.evaluate(() => {
-      const h = () => ({ history: Array(20).fill(true), correct: 20, total: 20 });
-      localStorage.setItem('jcl-ear-v1', JSON.stringify({ levels: { L1: h(), L2: h(), L3: h(), L4: h() }, streak: 0, best: 0, current: 'L5' }));
-    });
+    // A new visitor goes straight to a "find every note" level.
+    await ear.evaluate(() => localStorage.removeItem('jcl-ear-v1'));
     await ear.reload();
     await ear.waitForSelector('#ear[data-ready="true"] .ear-level');
-    check(!(await ear.isDisabled('.ear-level[data-level="L5"]')), 'saved progress unlocks L5');
+    await ear.click('.ear-level[data-level="L5"]');
     await ear.click('#ear-play');
     await ear.waitForSelector('#ear-keyboard .key');
     await ear.click('#ear-keyboard .key[data-midi="60"]');

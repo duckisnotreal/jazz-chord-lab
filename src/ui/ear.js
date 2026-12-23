@@ -37,7 +37,6 @@ export function initEar(root) {
   let timers = [];
 
   const level = () => LEVELS.find((l) => l.id === state.current) ?? LEVELS[0];
-  const isOpen = (id) => progress.unlocked(state).includes(id);
 
   function sound(play) {
     piano.stop(); // never layer a new chord over the old one
@@ -52,22 +51,18 @@ export function initEar(root) {
 
   // ---- levels and stats ----
   function renderLevels() {
-    const open = progress.unlocked(state);
     ui.list.replaceChildren(
       ...LEVELS.map((l, i) => {
         const li = el('li');
         const b = el('button', 'ear-level');
         b.type = 'button';
         b.dataset.level = l.id;
-        const locked = !open.includes(l.id);
-        b.disabled = locked;
-        if (locked) b.classList.add('locked');
         if (l.id === state.current) b.setAttribute('aria-current', 'true');
         const acc = recentAccuracy(state, l.id);
         b.append(
           el('span', 'ear-level-num', String(i + 1)),
           el('span', 'ear-level-name', l.name),
-          el('span', 'ear-level-meta muted', locked ? 'Locked' : acc === null ? 'New' : `${Math.round(acc * 100)}%`),
+          el('span', 'ear-level-meta muted', acc === null ? 'New' : `${Math.round(acc * 100)}%`),
         );
         b.addEventListener('click', () => chooseLevel(l.id));
         li.append(b);
@@ -87,7 +82,6 @@ export function initEar(root) {
   }
 
   function chooseLevel(id) {
-    if (!isOpen(id)) return;
     state = progress.select(id, state);
     resetQuestion();
     renderLevels();

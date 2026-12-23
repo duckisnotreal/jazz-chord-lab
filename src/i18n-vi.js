@@ -199,8 +199,7 @@ export const ENTRIES = [
 
   // Ear training
   ['Levels', 'Cấp độ'],
-  ['80% of your last 20 unlocks the next level.', 'Đúng 80% trong 20 câu gần nhất để mở cấp tiếp theo.'],
-  ['Locked', 'Khóa'],
+  ['Start with any level. The number shows how many of your last 20 answers were right.', 'Bắt đầu từ cấp nào cũng được. Con số cho biết bạn đúng bao nhiêu trong 20 câu gần nhất.'],
   ['New', 'Mới'],
   ['Level {n}: {name}', 'Cấp {n}: {name}'],
   ['Major or minor', 'Trưởng hay thứ'],

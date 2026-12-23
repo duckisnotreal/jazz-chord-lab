@@ -77,7 +77,7 @@ If nothing is heard (a quiet intro, or the wrong tab shared) the site says "No n
 
 ## Ear training
 
-Levels unlock as your accuracy improves (80% of your last 20 answers):
+Nine levels, all open from the start:
 
 1. Major or minor
 2. Triads plus diminished, augmented and sus4

@@ -197,24 +197,6 @@ test('L9 uses all three altered dominants over many questions', () => {
 test('default state', () => {
   const s = progress.load();
   assert.deepEqual(s, { levels: {}, streak: 0, best: 0, current: 'L1' });
-  assert.deepEqual(progress.unlocked(s), ['L1']);
-});
-
-function answerMany(levelId, correctCount, total = 20) {
-  let s;
-  for (let i = 0; i < total; i++) s = progress.record(levelId, i < correctCount);
-  return s;
-}
-
-test('16 of 20 on L1 unlocks L2', () => {
-  const s = answerMany('L1', 16);
-  assert.ok(progress.unlocked(s).includes('L2'));
-  assert.ok(!progress.unlocked(s).includes('L3'));
-});
-
-test('15 of 20 on L1 does not', () => {
-  const s = answerMany('L1', 15);
-  assert.deepEqual(progress.unlocked(s), ['L1']);
 });
 
 test('only the last 20 answers count', () => {
@@ -224,7 +206,6 @@ test('only the last 20 answers count', () => {
   assert.equal(s.levels.L1.history.length, 20);
   assert.equal(s.levels.L1.total, 40);
   assert.equal(s.levels.L1.correct, 20);
-  assert.ok(progress.unlocked(s).includes('L2'));
 });
 
 test('streak, best and persistence', () => {
@@ -241,13 +222,6 @@ test('streak, best and persistence', () => {
   assert.equal(again.levels.L1.total, 5);
 });
 
-test('a level stays unlocked once played', () => {
-  let s = answerMany('L1', 20);
-  s = progress.record('L2', true);
-  for (let i = 0; i < 20; i++) s = progress.record('L1', false);
-  assert.ok(progress.unlocked(s).includes('L2'));
-});
-
 test('storage that throws gives the default state and does not throw', () => {
   globalThis.localStorage = {
     getItem() { throw new Error('denied'); },
@@ -256,7 +230,7 @@ test('storage that throws gives the default state and does not throw', () => {
   assert.deepEqual(progress.load(), { levels: {}, streak: 0, best: 0, current: 'L1' });
   let s = progress.load();
   for (let i = 0; i < 20; i++) s = progress.record('L1', true, s); // works in memory
-  assert.ok(progress.unlocked(s).includes('L2'));
+  assert.equal(s.levels.L1.total, 20);
   delete globalThis.localStorage;
   assert.doesNotThrow(() => progress.load());
 });

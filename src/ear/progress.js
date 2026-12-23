@@ -4,7 +4,6 @@ import { LEVELS } from './drills.js';
 
 const KEY = 'jcl-ear-v1';
 export const HISTORY = 20;
-export const UNLOCK_AT = 0.8;
 
 /** @typedef {{history:boolean[], correct:number, total:number}} LevelStats */
 /** @typedef {{levels:Record<string,LevelStats>, streak:number, best:number, current:string}} State */
@@ -54,23 +53,6 @@ export function recentAccuracy(state, levelId) {
   return h.length ? h.filter(Boolean).length / h.length : null;
 }
 
-const passed = (state, levelId) => {
-  const h = state.levels[levelId]?.history ?? [];
-  return h.length >= HISTORY && h.filter(Boolean).length / h.length >= UNLOCK_AT;
-};
-
-/** Ids of unlocked levels: L1 always; the next once 80% of the last 20 are right. */
-export function unlocked(state) {
-  const ids = [LEVELS[0].id];
-  for (let i = 1; i < LEVELS.length; i++) {
-    const prev = LEVELS[i - 1].id;
-    const used = (state.levels[LEVELS[i].id]?.total ?? 0) > 0; // once open, stays open
-    if (passed(state, prev) || used) ids.push(LEVELS[i].id);
-    else break;
-  }
-  return ids;
-}
-
 /**
  * Record an answer. `prev` is the caller's current state; pass it so progress
  * still accumulates when storage is unavailable (default: load from storage).
@@ -97,4 +79,4 @@ function select(levelId, prev = load()) {
   return s;
 }
 
-export const progress = { load, record, select, unlocked };
+export const progress = { load, record, select };
