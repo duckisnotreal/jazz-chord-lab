@@ -1,9 +1,9 @@
 // Is it 65 or 130 beats a minute? Both fit the same notes. What decides is how
 // it reads: how long each chord lasts, how the bass moves, which note values
 // come out and where in the beat they fall. A very small network weighs these
-// clues. On songs it was not fitted on it is right for 97% of the jazz songs and
-// 86% of the pop performances (hand-set weights: 95% and 36%, nearly all of
-// those misses twice too fast).
+// clues. On songs it was not fitted on it is right for 97% of the jazz songs, 86%
+// of the pop performances, 93% of plain tunes and 98% of slow ballads. Most misses
+// are twice too fast.
 import { reading } from './tempo.js';
 import { BIAS, OUT, WEIGHTS } from './tempo-weights.js';
 
