@@ -9,6 +9,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%2312203a%22/%3E%3Cpath d=%22M3 3h2v10H3zM7 3h2v10H7zM11 3h2v10h-2z%22 fill=%22%23f6f1e4%22/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="theme-color" content="#1c2d50">
   <link rel="stylesheet" href="styles.css">
   <!-- Bare imports used by the vendored Basic Pitch (see scripts/vendor.mjs). -->
   <script type="importmap">
@@ -41,6 +44,7 @@
           <label class="visually-hidden" for="tx-link">Video link</label>
           <input id="tx-link" type="url" inputmode="url" autocomplete="off" spellcheck="false"
                  placeholder="Paste a video link (YouTube or any site)">
+          <button id="tx-paste" class="btn" type="button" hidden>Paste</button>
           <button id="tx-listen" class="btn primary" type="submit">Listen</button>
           <button id="tx-stop" class="btn danger" type="button" hidden>Stop</button>
         </form>
@@ -49,7 +53,13 @@
           <li>Come back here and pick that tab in Chrome's box.</li>
           <li>Switch on <strong>Also share tab audio</strong>.</li>
         </ol>
-        <p id="tx-unsupported" class="tx-unsupported" hidden>Listening to a tab works in Chrome or Edge on a computer. You can still upload an audio or video file.</p>
+        <ol id="tx-mic-steps" class="tx-steps" hidden>
+          <li>Press Listen and allow the microphone.</li>
+          <li>Play the video here with the sound up and no headphones.</li>
+          <li>Press Stop when the song ends.</li>
+        </ol>
+        <div id="tx-player" class="tx-player" hidden></div>
+        <p id="tx-player-help" class="tx-player-help muted" hidden></p>
         <div class="tx-row tx-upload-row">
           <label class="btn" for="tx-file">Upload file</label>
           <input id="tx-file" class="visually-hidden" type="file" accept="audio/*,video/*">

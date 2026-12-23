@@ -196,6 +196,8 @@ input[type="url"], input[type="number"], select {
 }
 .badge.unsure { background: transparent; border: 1.5px dashed var(--accent); color: var(--accent-text); }
 
+@media (pointer: coarse) { .ear-keys { display: none; } }
+
 /* ---- Transcribe ---- */
 .tx-input { display: grid; gap: 0.75rem; }
 .tx-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -213,8 +215,11 @@ input[type="url"], input[type="number"], select {
 }
 .tx-steps li { counter-increment: step; }
 .tx-steps li::before { content: counter(step) ". "; font-weight: 700; color: var(--accent-text); }
-.tx-unsupported { margin: 0; color: var(--accent-text); }
+.tx-player { width: 100%; max-width: 32rem; }
+.tx-player iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius); background: #000; }
+.tx-player-help { margin: 0; font-size: 0.9rem; }
 .tx-upload-row .muted { font-size: 0.9rem; }
+.listening .tx-upload-row { display: none; } /* the live chord moves up */
 .tx-status {
   display: flex;
   flex-wrap: wrap;

@@ -1,10 +1,15 @@
-// Tab-audio capture: open the video link in a new tab, ask the user to share
-// that tab with its audio, and stream mono PCM chunks (~0.5 s) to a callback.
+// Listening to a video. On a computer: open the link in a new tab and ask the
+// user to share that tab with its audio. On a phone (and in Safari and Firefox)
+// no tab can be shared, so the microphone listens while the video plays.
+// Both stream mono PCM chunks (~0.5 s) to a callback.
 // Pure helpers (canCaptureTabAudio, describeCaptureFailure) run anywhere.
 
 const MSG_CANCELLED = "Sharing was cancelled. Click Listen and choose the video's tab.";
 const MSG_NO_AUDIO =
   "No sound came through. In Chrome's box, pick the tab and switch on **Also share tab audio**.";
+const MSG_MIC_BLOCKED = "The microphone is blocked. Allow it for this site in your browser's settings, then press Listen again.";
+const MSG_NO_MIC = 'No microphone was found. You can still upload an audio or video file.';
+const MSG_MIC_GENERIC = "Couldn't start the microphone. Close other apps that use it, then try again.";
 const MSG_GENERIC = "Couldn't start listening to the tab. Please try again, or upload the file instead.";
 
 /**
@@ -17,6 +22,19 @@ export function canCaptureTabAudio(nav = globalThis.navigator, ua = nav?.userAge
   if (typeof nav?.mediaDevices?.getDisplayMedia !== 'function') return false;
   if (/Android|iPhone|iPad|iPod|Mobile|CriOS|EdgiOS|FxiOS/i.test(ua)) return false;
   return /\b(Chrome|Chromium|Edg)\/\d+/.test(ua);
+}
+
+/** Whether this browser can listen through the microphone. */
+export function canUseMicrophone(nav = globalThis.navigator) {
+  return typeof nav?.mediaDevices?.getUserMedia === 'function';
+}
+
+/** Why the microphone did not start, in words for the user. */
+export function describeMicFailure(err) {
+  const name = /** @type {any} */ (err)?.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') return MSG_MIC_BLOCKED;
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return MSG_NO_MIC;
+  return MSG_MIC_GENERIC;
 }
 
 /**
@@ -150,9 +168,36 @@ async function capture(tab, onPcm, env) {
     throw err;
   }
 
-  const AC = env.AudioContext ?? globalThis.AudioContext;
+  return tapStream(stream, new (env.AudioContext ?? globalThis.AudioContext)(), onPcm, env);
+}
+
+/**
+ * Listen through the microphone, with everything off that is made for speech:
+ * echo cancelling would remove the music the phone itself plays. Call it
+ * inside the click.
+ * @param {(chunk:Float32Array, sr:number)=>void} onPcm
+ * @param {{nav?:any, AudioContext?:any, AudioWorkletNode?:any, resumeMs?:number}} [env] browser objects (for tests)
+ * @returns {Promise<{stop:()=>void, ended:Promise<void>}>}
+ */
+export async function openMicrophone(onPcm, env = {}) {
+  const nav = env.nav ?? globalThis.navigator;
+  // Made before the first await: Safari only starts a context inside the click.
+  const ctx = new (env.AudioContext ?? globalThis.AudioContext)();
+  let stream;
+  try {
+    stream = await nav.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (err) {
+    ctx.close();
+    throw err;
+  }
+  return tapStream(stream, ctx, onPcm, env);
+}
+
+/** Send a stream's sound to onPcm until it is stopped or ends. */
+async function tapStream(stream, ctx, onPcm, env) {
   const Worklet = env.AudioWorkletNode ?? globalThis.AudioWorkletNode;
-  const ctx = new AC();
   const workletUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
   let source, tap, mute;
   try {
@@ -188,10 +233,15 @@ async function capture(tab, onPcm, env) {
     tap.disconnect();
     mute.disconnect();
     stream.getTracks().forEach((t) => t.stop());
+    ctx.onstatechange = null;
     ctx.close();
     resolveEnded();
   };
-  // The user pressed "Stop sharing" (or closed the tab).
-  audioTracks[0].addEventListener('ended', stop);
+  // A phone call or another app can pause the context: go on afterwards.
+  ctx.onstatechange = () => {
+    if (!stopped && ctx.state !== 'running') ctx.resume().catch(() => {});
+  };
+  // The user pressed "Stop sharing", closed the tab or took the microphone away.
+  stream.getAudioTracks()[0].addEventListener('ended', stop);
   return { stop, ended };
 }
