@@ -68,7 +68,7 @@ export function reading(notes, bpm) {
   const pos = onsets(notes).map((o) => clock(o.t));
   const { cost, beats: used } = snapper(pos, offbeat(pos));
   const count = Math.max(used, Math.ceil(pos.at(-1) - pos[0]) + 1);
-  return { cost, empty: count - used, count };
+  return { cost, empty: count - used, count, beats };
 }
 
 /** Lower is better. */

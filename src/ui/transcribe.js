@@ -4,7 +4,7 @@
 import { canCaptureTabAudio, canUseMicrophone, describeCaptureFailure, describeMicFailure, openAndCapture, openMicrophone, retryUrl } from '../input/capture.js';
 import { linkIn, sharedLink, youtubePlayer } from '../input/video.js';
 import { decodeFile } from '../input/file.js';
-import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
+import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
 import { LIVE_SECONDS, canFollow, follow, hearClosely, timeFor, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
@@ -17,7 +17,8 @@ import { createKeyboard } from './keyboard.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
-import { arrangeAndCheck, readLive } from './arrange-client.js';
+import { arrangeAndCheck, chordsReady, readLive } from './arrange-client.js';
+import { within } from '../hear/download.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -32,6 +33,9 @@ const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
 const PATIENCE = 4000; // ms the piano ear may take to get ready before the quick one starts
 const STUCK = 12_000; // ms without progress before a first version is made
 const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
+const SLOW_LINE = 6000; // ms: when the small files take longer, the big one waits until the listening is over
+const LOAD_AFTER = 1000; // ms after the page is there
+const LIVE_PATIENCE = 8000; // ms for one live answer
 const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
@@ -127,7 +131,7 @@ export function initTranscribe(root) {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
-    runId: 0, arrangeId: 0,
+    runId: 0, arrangeId: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
@@ -263,6 +267,24 @@ export function initTranscribe(root) {
     state.fileMode = false;
   };
 
+  // --- Loading --------------------------------------------------------------
+  // The small files (quick ear, chord network) come first and early; the big
+  // piano model only after them, so that a weak line is not blocked by it.
+  let small = null;
+  const prepare = () => {
+    small ??= (async () => {
+      const began = performance.now();
+      const chords = chordsReady().catch(() => false); // chords can be named without it
+      await loadEngine();
+      state.ready = true;
+      await chords;
+      state.slowLine = performance.now() - began > SLOW_LINE;
+    })().catch(() => {
+      small = null; // try again when it is needed
+    });
+    return small;
+  };
+
   // --- Full pipeline: detect -> arrange -> verify -> render ------------------
   let detecting = Promise.resolve(); // never two detections at once
   const exclusive = (fn) => {
@@ -320,13 +342,15 @@ export function initTranscribe(root) {
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
+    // The chord network was still on its way: once more when it is here.
+    if (arr.byRules) chordsReady().then(() => run === state.arrangeId && cache === state.cache && rearrange(), () => {});
   };
 
   const runPipeline = async (pcm, sr, title) => {
     const run = ++state.runId;
     const stale = () => run !== state.runId; // a newer file or session takes over
     state.arrangeId++;
-    setStatus('Getting ready', { progress: 0 });
+    setStatus(state.ready ? 'Getting ready' : 'Loading what the site needs to listen. This can take a while on a weak connection.', { progress: 0 });
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
       const tune = estimateTuning(pcm22, BP_SR);
@@ -358,7 +382,7 @@ export function initTranscribe(root) {
         else if (first || !late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
       };
       let late = false;
-      const warm = warmUp(loading).catch(() => null);
+      const warm = prepare().then(() => warmUp(loading)).catch(() => null);
       let speed = await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
       if (stale()) return;
       if (speed === undefined) {
@@ -430,6 +454,8 @@ export function initTranscribe(root) {
   });
   ui.audio.addEventListener('seeked', followAudio);
 
+  // Only with a mouse: iPhones grey out MP3 files when asked for audio and video.
+  if (!matchMedia('(any-pointer: coarse)').matches) ui.file.accept = 'audio/*,video/*';
   ui.file.addEventListener('change', async () => {
     const file = ui.file.files?.[0];
     ui.file.value = '';
@@ -463,6 +489,10 @@ export function initTranscribe(root) {
           ? "I can't hear the music any more. Press Stop if the song has ended."
           : "I can't hear any music. Press play, turn the sound up and take out headphones.",
       );
+      return;
+    }
+    if (!state.following) {
+      setStatus(state.ready ? 'Listening · getting ready…' : 'Listening · still loading, the connection is weak. Keep the music playing: everything is recorded.');
       return;
     }
     const behind = Math.max(0, state.captured - state.liveDone);
@@ -499,12 +529,13 @@ export function initTranscribe(root) {
     const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
     const before = state.liveNotes.slice(-LIVE_KEEP);
     state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
-    const heard = await readLive({ session: follower('quick'), notes, from: start, now: end }).catch(() => null);
+    const heard = await within(readLive({ session: follower('quick'), notes, from: start, now: end }).catch(() => null), LIVE_PATIENCE);
     if (cap !== state.capture) return;
     if (heard) {
       showHeard(heard, end);
       return;
     }
+    state.follower.ear = ''; // when the network is there, it goes on after these
     // No chord network: the newest chord of the window by rules, unless it stopped sounding a while ago.
     const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
     const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
@@ -527,7 +558,9 @@ export function initTranscribe(root) {
   const followClosely = async (cap, end) => {
     const pcm = state.pcm.tail(Math.round(LIVE_SECONDS * BP_SR));
     const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
-    const { seconds, ...heard } = await follow({ session: follower('close'), pcm, now: end, tune });
+    const answer = await within(follow({ session: follower('close'), pcm, now: end, tune }), LIVE_PATIENCE);
+    if (!answer) throw new Error('The piano ear does not answer');
+    const { seconds, ...heard } = answer;
     if (cap !== state.capture) return;
     state.liveHop = Math.min(LIVE_HOP, Math.max(1, 1.5 * seconds));
     if (seconds > LIVE_WINDOW) state.closeEar = false; // too slow here after all
@@ -546,7 +579,10 @@ export function initTranscribe(root) {
         });
       } else await followQuickly(cap, end);
     } catch { /* skip this window; the next one may work */ } finally {
-      if (cap === state.capture) state.liveDone = end;
+      if (cap === state.capture) {
+        state.liveDone = end;
+        state.following = true;
+      }
       state.liveBusy = false;
     }
     if (cap === state.capture) {
@@ -648,9 +684,12 @@ export function initTranscribe(root) {
     state.loudAt = 0;
     state.liveHop = LIVE_HOP;
     state.closeEar = true;
+    state.following = false;
     state.earlyChart = [];
     state.follower = { ear: '', session: 0, chart: [] };
-    warmUp().catch(() => {}); // ready a little later; until then the quick ear listens
+    // The piano ear is ready a little later; until then the quick ear listens. On a
+    // weak line it waits: the video needs the line too.
+    prepare().then(() => !state.slowLine && warmUp()).catch(() => {});
     const run = state.runId;
     ui.listen.disabled = true; // one share box at a time
     const pending = state.mic ? openMicrophone(onPcm) : openAndCapture(url, onPcm);
@@ -741,6 +780,10 @@ export function initTranscribe(root) {
   });
   ui.print.addEventListener('click', () => window.print());
   root.dataset.ready = 'true';
+  // Load ahead while the visitor looks for a song, but only for this tab.
+  const loadAhead = () => root.hidden || prepare();
+  setTimeout(loadAhead, LOAD_AFTER);
+  window.addEventListener('hashchange', () => setTimeout(loadAhead, LOAD_AFTER));
   for (const a of [$('tx-dl-xml'), $('tx-dl-midi')]) {
     a.addEventListener('click', (e) => a.hasAttribute('href') || e.preventDefault());
   }

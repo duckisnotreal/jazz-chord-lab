@@ -18,7 +18,8 @@ function engines(only) {
   try {
     const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' });
     const name = gl?.getExtension('WEBGL_debug_renderer_info') ? gl.getParameter(0x9246) : gl?.getParameter(gl.RENDERER);
-    if (gl && !SOFTWARE.test(name ?? '')) out.push('webgl');
+    // Many phones cannot do exact numbers on the graphics chip: no need to download the model there.
+    if (gl?.getExtension('EXT_color_buffer_float') && !SOFTWARE.test(name ?? '')) out.push('webgl');
   } catch { /* no WebGL in workers */ }
   return [...out, ...processor];
 }

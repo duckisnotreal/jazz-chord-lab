@@ -69,6 +69,24 @@ test('chooseTempo: a slow ballad is not written twice as fast', () => {
   }
 });
 
+test('chooseTempo: a pop ballad in sixteenths is written in its slow tempo', () => {
+  // Chords of two beats, broken in sixteenths, a tune in eighths: the usual slow piano cover.
+  const bpm = 66;
+  const beat = 60 / bpm;
+  const chords = [[53, 57, 60], [55, 59, 62], [52, 55, 59], [57, 60, 64], [50, 53, 57], [55, 59, 62], [48, 52, 55], [48, 52, 55]];
+  const notes = [];
+  for (let round = 0; round < 3; round++) {
+    chords.forEach((c, i) => {
+      const at = (round * 16 + i * 2) * beat;
+      notes.push({ start: at, end: at + 2 * beat, midi: c[0] - 12, amp: 0.7 });
+      for (let k = 0; k < 8; k++) notes.push({ start: at + (k * beat) / 4, end: at + ((k + 1) * beat) / 4, midi: c[[0, 1, 2, 1][k % 4]], amp: 0.5 });
+      for (const k of [0, 1.5, 2, 3]) notes.push({ start: at + (k * beat) / 2, end: at + ((k + 0.5) * beat) / 2, midi: c[(k * 2) % 3] + 24, amp: 0.8 });
+    });
+  }
+  const starts = Array.from({ length: 24 }, (_, i) => i * 2 * beat);
+  assert.equal(chooseTempo(notes, 2 * bpm, starts), bpm);
+});
+
 test('chooseTempo: too few chords to tell leave the tempo alone', () => {
   assert.equal(chooseTempo(iiVI(), 120, [0, 2]), 120);
 });

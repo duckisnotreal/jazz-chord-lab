@@ -3,10 +3,16 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { arrange } from '../arrange/arrange.js';
 import { verifyArrangement } from '../arrange/verify.js';
+import { within } from '../hear/download.js';
 import { createLive } from '../hear/live.js';
 import { loadChordNet } from '../music/chord-model.js';
 
 /** @typedef {{pcm:Float32Array, sr:number, tune?:number}} Source */
+
+// How long the chord network may still be loading before chords are named by rules, in ms.
+const LIVE_PATIENCE = 1500;
+const SHEET_PATIENCE = 5000;
+const chordNet = (ms) => within(loadChordNet().catch(() => null), ms);
 
 /**
  * Remembers the cleaned notes of a song: cleaning takes seconds and does not
@@ -21,18 +27,26 @@ export function createSteps() {
      * @param {{notes:any[], notesId:number, close?:boolean, split:number, bpm?:number}} job close: from the
      *   piano model, which needs no cleaning
      * @param {()=>void} onCheck when the check starts
+     * @returns the arrangement; byRules: the chord network was not there, a second try can be better
      */
     async arrange(src, { notes: heard, notesId, close, split, bpm }, onCheck) {
       if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src) };
       const { notes } = clean;
-      const net = await loadChordNet().catch(() => null); // without it, chords are named by rules
+      const net = await chordNet(SHEET_PATIENCE);
       const arr = arrange(notes, { split, bpm, heard, net });
       onCheck();
-      return verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net });
+      return { ...verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }), byRules: !net };
     },
-    /** The chords so far while listening with the quick ear. @returns {Promise<import('../hear/live.js').Heard>} */
+    /** Load the chord network. */
+    ready: () => loadChordNet().then(() => true),
+    /** The chords so far while listening with the quick ear; null while the chord network is loading.
+     * @returns {Promise<import('../hear/live.js').Heard|null>} */
     async live({ session, notes, from, now }) {
-      if (live?.session !== session) live = { session, chart: createLive(await loadChordNet()) };
+      if (live?.session !== session) {
+        const net = await chordNet(LIVE_PATIENCE);
+        if (!net) return null;
+        live = { session, chart: createLive(net) };
+      }
       return live.chart.hear(cleanNotes(notes), from, now);
     },
   };

@@ -138,7 +138,7 @@ export async function toBasicPitchRate(pcm, sr) {
 let engine; // Promise<{bp, tf, outputToNotesPoly, noteFramesToTime}>
 
 /** Load TensorFlow.js, Basic Pitch and the model once (vendored, no CDN). */
-function loadEngine() {
+export function loadEngine() {
   if (!engine) {
     engine = (async () => {
       await loadScript(new URL('../../vendor/tf.min.js', import.meta.url));
