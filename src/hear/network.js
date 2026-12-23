@@ -107,8 +107,7 @@ export function createNetwork(tf, w) {
     /**
      * @param {Float32Array} features frames x BANDS x WINDOWS
      * @param {number} frames
-     * @returns {{rows:any, scores:any}} rows: (KEYS * frames) x SIZE, scores: KEYS x frames x frames
-     *   (key, last frame, first frame). Dispose both.
+     * @returns {any} what it makes of each key at each frame: (KEYS * frames) x SIZE. Dispose it.
      */
     listen(features, frames) {
       let h = tf.tidy(() => {
@@ -144,16 +143,26 @@ export function createNetwork(tf, w) {
           .reshape([KEYS * (steps - 1), SIZE]).matMul(upsample).reshape([KEYS * (steps - 1) * PATCH, SIZE]).add(upsampleBias)
           .reshape([KEYS, (steps - 1) * PATCH, SIZE]).slice([0, 0, 0], [KEYS, frames, SIZE]).reshape([KEYS * frames, SIZE]));
       h.dispose();
-      const scores = tf.tidy(() => {
-        const y = apply(rows, scorer).reshape([KEYS, frames, 2 * SIZE + 1]);
-        const q = y.slice([0, 0, 0], [-1, -1, SIZE]);
-        const k = y.slice([0, 0, SIZE], [-1, -1, SIZE]);
-        const own = y.slice([0, 0, 2 * SIZE], [-1, -1, 1]);
+      return rows;
+    },
+    /**
+     * The scores of some keys: count x frames x frames numbers (key, last frame,
+     * first frame). All keys at once would be 42 million numbers, too many for
+     * smaller graphics cards.
+     */
+    async scores(rows, frames, key, count) {
+      const y = tf.tidy(() => {
+        const x = apply(rows.slice([key * frames, 0], [count * frames, SIZE]), scorer).reshape([count, frames, 2 * SIZE + 1]);
+        const q = x.slice([0, 0, 0], [-1, -1, SIZE]);
+        const k = x.slice([0, 0, SIZE], [-1, -1, SIZE]);
+        const own = x.slice([0, 0, 2 * SIZE], [-1, -1, 1]);
         const at = tf.range(0, frames, 1, 'float32');
         const length = at.reshape([1, frames, 1]).sub(at.reshape([1, 1, frames])).abs();
         return q.matMul(k, false, true).mul(1 / Math.sqrt(SIZE)).mul(length).add(own.mul(tf.eye(frames).expandDims(0)));
       });
-      return { rows, scores };
+      const data = await y.data();
+      y.dispose();
+      return data;
     },
     /** Some rows of `rows`, in plain numbers. */
     async pick(rows, indices) {

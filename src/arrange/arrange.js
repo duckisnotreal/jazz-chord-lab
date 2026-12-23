@@ -4,6 +4,7 @@ import { pc } from '../music/theory.js';
 import { bassPc, withoutMelodyColour } from '../music/chords.js';
 import { estimateKey, keyFromChords } from '../music/key.js';
 import { smoothChords } from '../music/progression.js';
+import { readChords } from '../music/read-chords.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
@@ -349,10 +350,31 @@ function startAtStrikes(chords, notes) {
   return out;
 }
 
+/** Chords by rules: a span where the harmony holds, named from its notes. Used when there is no network. */
+function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
+  const spans = makeSpans(heardAll, beats, { top: heardTop, topWeight: TOP_LINE_WEIGHT, hold: true });
+  // The chords tell more about the key than the notes alone: name, then name again in that key.
+  let key = estimateKey(heardAll);
+  let chords = smoothChords(spans, key);
+  const heard = keyFromChords(heardAll, chords);
+  if (heard.tonic !== key.tonic || heard.mode !== key.mode) chords = smoothChords(spans, heard);
+  key = heard;
+  const within = (list, s) => list.filter((x) => overlaps(x, s)).map((x) => ({ ...x, start: Math.max(x.start, s.start), end: Math.min(x.end, s.end) }));
+  chords = chords.map((s) => {
+    const under = s.naming ? within(heardAll.filter((x) => !heardTop.has(x) || holds(x, s)), s) : [];
+    return { ...s, notes: opts.heard ? within(notes, s) : s.notes, chord: onItsRoot(withoutMelodyColour(s.chord, under), under, s) };
+  });
+  // A tune on its own starts no chord: the one before goes on under it.
+  const under = notes.filter((x) => !top.has(x));
+  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / opts.bpm), notes);
+  return { key, chords };
+}
+
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[]}} [opts] heard = everything the
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any}} [opts] net = the chord network
+ *   (createChordNet), heard = everything the
  *   model heard, before cleaning: faint chord notes still help to name chords
  * @returns {Arrangement}
  */
@@ -376,21 +398,12 @@ export function arrange(notes, opts = {}) {
   const inside = (opts.heard ?? []).filter((x) => x.start < last && x.start > firstNote - EARLY).map((x) => ({ ...x, end: Math.min(x.end, last) }));
   const heardAll = inside.length ? holdBass(inside, beats) : notes;
   const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
-  const spans = makeSpans(heardAll, beats, { top: heardTop, topWeight: TOP_LINE_WEIGHT, hold: true });
-  // The chords tell more about the key than the notes alone: name, then name again in that key.
-  let key = estimateKey(heardAll);
-  let chords = smoothChords(spans, key);
-  const heard = keyFromChords(heardAll, chords);
-  if (heard.tonic !== key.tonic || heard.mode !== key.mode) chords = smoothChords(spans, heard);
-  key = heard;
-  const within = (list, s) => list.filter((x) => overlaps(x, s)).map((x) => ({ ...x, start: Math.max(x.start, s.start), end: Math.min(x.end, s.end) }));
-  chords = chords.map((s) => {
-    const under = s.naming ? within(heardAll.filter((x) => !heardTop.has(x) || holds(x, s)), s) : [];
-    return { ...s, notes: opts.heard ? within(notes, s) : s.notes, chord: onItsRoot(withoutMelodyColour(s.chord, under), under, s) };
-  });
-  // A tune on its own starts no chord: the one before goes on under it.
-  const under = notes.filter((x) => !top.has(x));
-  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / bpm), notes);
+  let key;
+  let chords;
+  if (opts.net && beats.length) {
+    ({ key, chords } = readChords(notes, beats, opts.net));
+    chords = startAtStrikes(chords, notes);
+  } else ({ key, chords } = ruleChords(notes, { ...opts, bpm }, beats, heardAll, heardTop, top));
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);

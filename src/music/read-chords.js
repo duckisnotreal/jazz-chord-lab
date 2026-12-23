@@ -1,0 +1,83 @@
+// The chords of a whole piece, read by the chord network (chord-net.js) and
+// written as chord symbols in the key.
+import { pc, spellNote, spellRoot } from './theory.js';
+import { CHORD_TYPES } from './chords.js';
+import { estimateKey, keyFromChords } from './key.js';
+import { bestLine, chordPicture, stepTimes } from './chord-net.js';
+
+/** @typedef {import('./theory.js').Note} Note */
+/** @typedef {import('./theory.js').Key} Key */
+/** @typedef {import('./theory.js').ChordSpan} ChordSpan */
+/** @typedef {import('./theory.js').ChordGuess} ChordGuess */
+
+const INTERVALS = new Map(CHORD_TYPES.map((t) => [t.quality, t.intervals]));
+const LEFT_HAND = 55; // G3
+const EARLY = 0.08; // s
+const BASS_HOLDS = 0.6; // share of a chord under which one bass note stays: an inversion
+const OTHERS = 5; // chords offered for each span
+const SURE = 0.5; // average chance under which a chord is marked unsure
+
+/** @returns {ChordGuess} */
+function guess(root, quality, bass, key, score) {
+  const tones = INTERVALS.get(quality).map((i) => pc(root + i));
+  const name = spellRoot(root, key, quality) + quality;
+  const slash = bass === null ? '' : `/${tones.includes(bass) ? spellNote(bass, key, { symbol: name, root, quality, tones }) : spellRoot(bass, key)}`;
+  return { symbol: name + slash, root, quality, bass, tones, score };
+}
+
+/** The bass note of an inversion or a pedal point; null when the root is in the bass or the bass walks. */
+function slashBass(notes, root, start, end) {
+  const low = notes.filter((x) => x.midi < LEFT_HAND && x.start < end - EARLY && x.end > start + EARLY);
+  if (!low.length) return null;
+  const sounding = low.filter((x) => x.start < start + EARLY);
+  const first = (sounding.length ? sounding : low).reduce((a, b) => (b.midi < a.midi ? b : a));
+  const bass = pc(first.midi);
+  if (bass === root || low.some((x) => pc(x.midi) === root && x.midi <= first.midi + 7)) return null;
+  const until = Math.min(end, ...low.filter((x) => x.start > first.start + EARLY && x.midi < first.midi + 5 && pc(x.midi) !== bass).map((x) => x.start));
+  return until - start >= BASS_HOLDS * (end - start) ? bass : null;
+}
+
+/**
+ * @param {Note[]} notes
+ * @param {number[]} beats
+ * @param {{types:string[], read:(p:Uint8Array)=>{chords:Float32Array, change:Float32Array}}} net from createChordNet
+ * @returns {{key:Key, chords:ChordSpan[]}}
+ */
+export function readChords(notes, beats, net) {
+  const end = Math.max(...notes.map((x) => x.end));
+  const times = stepTimes(beats, end);
+  const heard = net.read(chordPicture(notes, times));
+  const K = net.types.length;
+  const first = Math.min(...notes.map((x) => x.start));
+  const line = bestLine(heard, K)
+    .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
+    .filter((s) => s.end > s.start);
+  if (line.length) [line[0].start, line.at(-1).end] = [first, end];
+
+  const write = (key) => line.map(({ from, to, chord, start, end: stop }) => {
+    const mean = new Float64Array(12 * K);
+    for (let t = from; t < to; t++) for (let c = 0; c < 12 * K; c++) mean[c] += heard.chords[t * 12 * K + c] / (to - from);
+    const root = Math.floor(chord / K);
+    const bass = slashBass(notes, root, start, stop);
+    const others = [...mean.keys()].filter((c) => c !== chord).sort((a, b) => mean[b] - mean[a]).slice(0, OTHERS - 1);
+    const candidates = [chord, ...others].map((c) => {
+      const r = Math.floor(c / K);
+      return guess(r, net.types[c % K], r === root ? bass : null, key, Math.exp(mean[c]));
+    });
+    // Sure of the root and the kind of chord; which colour note it has matters less.
+    let share = 0;
+    for (let q = 0; q < K; q++) share += Math.exp(mean[root * K + q]);
+    return {
+      start, end: stop, chord: candidates[0], candidates, unsure: share < SURE,
+      notes: notes.filter((x) => x.start < stop && x.end > start).map((x) => ({ ...x, start: Math.max(x.start, start), end: Math.min(x.end, stop) })),
+    };
+  });
+  let key = estimateKey(notes);
+  let chords = write(key);
+  const told = keyFromChords(notes, chords); // the chords say more about the key than the notes
+  if (told.tonic !== key.tonic || told.mode !== key.mode) {
+    key = told;
+    chords = write(key);
+  }
+  return { key: told, chords };
+}
