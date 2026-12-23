@@ -478,6 +478,10 @@ input[type="url"], input[type="number"], select {
   .jz-chord { padding: 0.6rem; }
 }
 
+@media (max-width: 385px) {
+  .tabs a { padding: 0.4rem 0.3rem; font-size: 0.9rem; }
+}
+
 @media (max-width: 345px) {
   .tabs a { padding: 0.4rem 0.2rem; font-size: 0.85rem; }
 }

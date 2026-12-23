@@ -2,7 +2,7 @@
 // and on the page: clean, arrange, check.
 import { cleanNotes } from '../analysis/clean.js';
 import { arrange } from '../arrange/arrange.js';
-import { soundMatch, verifyArrangement } from '../arrange/verify.js';
+import { verifyArrangement } from '../arrange/verify.js';
 import { loadChordNet } from '../music/chord-model.js';
 
 /** @typedef {{pcm:Float32Array, sr:number, tune?:number}} Source */
@@ -28,7 +28,5 @@ export function createSteps() {
       onCheck();
       return verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net });
     },
-    /** How well notes account for the recording, 0..1. */
-    match: (src, { notes }) => soundMatch(notes, src.pcm, src.sr, src.tune),
   };
 }

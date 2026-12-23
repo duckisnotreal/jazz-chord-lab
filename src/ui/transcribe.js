@@ -317,6 +317,7 @@ export function initTranscribe(root) {
       return;
     }
     if (run !== state.arrangeId) return;
+    $('tx-score-area').dataset.ear = cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');

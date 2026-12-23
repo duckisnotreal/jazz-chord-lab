@@ -75,11 +75,3 @@ export function arrangeAndCheck(src, { notes, close = false }, split, bpm, onChe
   if (!ids.has(notes)) ids.set(notes, ++jobs);
   return ask(src, 'run', { notes, notesId: ids.get(notes), close, split, bpm }, onCheck);
 }
-
-/**
- * How well notes account for the recording, 0..1.
- * @param {Source} src
- * @param {Note[]} notes
- * @returns {Promise<number>}
- */
-export const matchRecording = (src, notes) => ask(src, 'match', { notes }, () => {});

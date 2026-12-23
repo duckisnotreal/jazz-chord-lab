@@ -3,8 +3,8 @@
 // how likely each chord is there; then the best line of chords through the
 // piece is chosen. The network sees the music from each of the 12 possible
 // roots in turn, so it knows every key equally well.
-// It was trained on generated jazz piano over real chord charts, and on
-// piano performances with known chords (scripts/train-chords, see README).
+// It was trained on generated jazz piano over real chord charts, and on the
+// piano performances of POP909, whose chords are known.
 import { pc } from './theory.js';
 
 /** @typedef {import('./theory.js').Note} Note */

@@ -1,6 +1,6 @@
 // Module worker: loads the piano model and listens, so the page stays smooth.
 // A whole recording ('listen'), or the newest seconds while it plays ('live').
-// It runs on the graphics card (WebGPU, else WebGL), or on the processor.
+// It runs on the graphics card (WebGL), or else on the processor.
 import { createListener } from './hear.js';
 import { unpackWeights } from './weights.js';
 import { createLive } from './live.js';
@@ -10,16 +10,11 @@ const vendor = (path) => new URL(`../../vendor/${path}`, import.meta.url).href;
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
 /** The engines worth trying here, best first. */
-async function engines(only) {
+function engines(only) {
   if (only) return [only];
   const out = [];
   try {
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
-    const info = adapter?.info ?? {};
-    if (adapter && !info.isFallbackAdapter && !adapter.isFallbackAdapter && !SOFTWARE.test(`${info.vendor} ${info.architecture} ${info.description}`)) out.push('webgpu');
-  } catch { /* no WebGPU */ }
-  try {
-    const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+    const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' });
     const name = gl?.getExtension('WEBGL_debug_renderer_info') ? gl.getParameter(0x9246) : gl?.getParameter(gl.RENDERER);
     if (gl && !SOFTWARE.test(name ?? '')) out.push('webgl');
   } catch { /* no WebGL in workers */ }
@@ -65,7 +60,6 @@ let phone = false;
 async function start(engine, report) {
   await import(vendor('tf.min.js'));
   const { tf } = globalThis;
-  if (engine === 'webgpu') await import(vendor('tf/tf-backend-webgpu.min.js'));
   if (engine === 'wasm') {
     await import(vendor('tf/tf-backend-wasm.min.js'));
     tf.wasm.setWasmPaths({
@@ -88,7 +82,7 @@ let live = null; // {session, chart}
 
 /** Do `work` with the best engine that can do it. */
 async function withEngine(post, engine, work) {
-  left ??= await engines(engine);
+  left ??= engines(engine);
   for (;;) {
     try {
       current ??= await start(left[0], (f) => post({ loading: f }));

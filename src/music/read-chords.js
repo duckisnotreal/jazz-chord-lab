@@ -27,7 +27,9 @@ function guess(root, quality, bass, key, score) {
 
 /** The bass note of an inversion or a pedal point; null when the root is in the bass or the bass walks. */
 function slashBass(notes, root, start, end) {
-  const low = notes.filter((x) => x.midi < LEFT_HAND && x.start < end - EARLY && x.end > start + EARLY);
+  // Struck in this chord, or held through most of it: not what only rings on from the chord before.
+  const here = (x) => x.start < end - EARLY && x.end > start + EARLY && (x.start > start - EARLY || Math.min(x.end, end) - start >= BASS_HOLDS * (end - start));
+  const low = notes.filter((x) => x.midi < LEFT_HAND && here(x));
   if (!low.length) return null;
   const sounding = low.filter((x) => x.start < start + EARLY);
   const first = (sounding.length ? sounding : low).reduce((a, b) => (b.midi < a.midi ? b : a));
