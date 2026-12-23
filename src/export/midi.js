@@ -1,6 +1,6 @@
 // Minimal Standard MIDI File writer: type 1, 480 ticks per quarter.
 // Track 0 = tempo and time signature, track 1 = right hand, track 2 = left hand.
-import { DIVISIONS, arrangementGrid } from './quantize.js';
+import { DIVISIONS, engrave } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -37,11 +37,27 @@ function track(events) {
 const velocity = (amp) => Math.max(1, Math.min(127, Math.round(40 + 80 * (amp ?? 1))));
 
 /** Note events of one hand, on MIDI channel `ch`, note-offs first at equal ticks. */
-function noteTrack(name, notes, ch) {
+function noteTrack(name, events, ch, swing) {
   const evs = [];
+  // Swung eighths are written straight but played long-short.
+  const tick = (div) => (swing && div % DIVISIONS === DIVISIONS / 2 ? div + 2 : div) * TICKS_PER_DIV;
+  const notes = events
+    .flatMap((e) => e.notes.map((n) => ({ midi: n.midi, amp: n.amp, on: tick(e.startDiv), off: tick(e.startDiv + e.durDiv) })))
+    .sort((a, b) => a.on - b.on);
+  // One hand plays a key once at a time, even when it is written in two voices.
+  const last = new Map();
+  const played = [];
   for (const x of notes) {
-    const on = x.startDiv * TICKS_PER_DIV;
-    const off = (x.startDiv + x.durDiv) * TICKS_PER_DIV;
+    const prev = last.get(x.midi);
+    if (prev?.on === x.on) {
+      prev.off = Math.max(prev.off, x.off);
+      continue;
+    }
+    if (prev) prev.off = Math.min(prev.off, x.on);
+    last.set(x.midi, x);
+    played.push(x);
+  }
+  for (const { on, off, ...x } of played) {
     evs.push({ tick: on, order: 1, bytes: [0x90 | ch, x.midi, velocity(x.amp)] });
     evs.push({ tick: off, order: 0, bytes: [0x80 | ch, x.midi, 0] });
   }
@@ -56,7 +72,7 @@ function noteTrack(name, notes, ch) {
  * @returns {Uint8Array}
  */
 export function toMidi(arr) {
-  const { voices } = arrangementGrid(arr);
+  const { voices, swing } = engrave(arr);
   const usPerQuarter = Math.round(60_000_000 / (arr.bpm || 120));
   const conductor = track([
     { tick: 0, bytes: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] },
@@ -66,7 +82,7 @@ export function toMidi(arr) {
   return new Uint8Array([
     ...header,
     ...conductor,
-    ...noteTrack('Right hand', [...voices[1], ...voices[2]], 0),
-    ...noteTrack('Left hand', [...voices[5], ...voices[6]], 0),
+    ...noteTrack('Right hand', [...voices[1], ...voices[2]], 0, swing),
+    ...noteTrack('Left hand', [...voices[5], ...voices[6]], 0, swing),
   ]);
 }

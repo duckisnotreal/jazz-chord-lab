@@ -10,7 +10,7 @@ Nothing to install and no account needed.
 
 **Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
 
-Tempo is fixed per song; for rubato playing, tap the tempo or treat bar lines as approximate.
+Bar lines follow small tempo changes, always in 4/4; for rubato playing, tap the tempo or treat bar lines as approximate.
 
 ## How to use it: paste a link
 
@@ -71,9 +71,9 @@ Folder map:
 
 - `index.html`, `styles.css`: the page
 - `src/music`: chord naming, key, progressions, voicings
-- `src/analysis`: chord spans, tempo, chroma
+- `src/analysis`: note clean-up, tempo and beats, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
-- `src/export`: quantising, MusicXML, MIDI
+- `src/export`: notation layout, MusicXML, MIDI
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/ui`: on-screen keyboard, score, tab wiring

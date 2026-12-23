@@ -4,7 +4,6 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { quantize } from '../src/export/quantize.js';
 import { toMusicXML, fileName } from '../src/export/musicxml.js';
 import { toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
@@ -36,7 +35,7 @@ function assertWellFormed(xml) {
 function voiceSums(xml) {
   return [...xml.matchAll(/<measure number="(\d+)">([\s\S]*?)<\/measure>/g)].map(([, num, body]) => {
     const sums = {};
-    for (const [, note] of body.matchAll(/<note>([\s\S]*?)<\/note>/g)) {
+    for (const [, note] of body.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)) {
       if (note.includes('<chord/>')) continue;
       const voice = /<voice>(\d+)<\/voice>/.exec(note)[1];
       sums[voice] = (sums[voice] ?? 0) + Number(/<duration>(\d+)<\/duration>/.exec(note)[1]);
@@ -54,7 +53,7 @@ function assertValidScore(xml) {
     for (const [v, d] of Object.entries(sums)) assert.equal(d, 48, `measure ${num} voice ${v}`);
   }
   // Every <type> is a real note type; triplets carry 3:2.
-  for (const [, note] of xml.matchAll(/<note>([\s\S]*?)<\/note>/g)) {
+  for (const [, note] of xml.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)) {
     assert.match(note, /<type>(whole|half|quarter|eighth|16th|32nd)<\/type>/);
   }
   // xmllint: always well-formedness; the XSD too when MUSICXML_XSD points at one.
@@ -84,41 +83,6 @@ const span = (start, end, symbol, unsure = false) => {
 const arrOf = (fields) => ({
   bpm: 120, beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], key: { tonic: 0, mode: 'major', score: 1 },
   chords: [], melody: [], voicing: [], bass: [], split: 60, ...fields,
-});
-
-// ---- quantize ----
-
-test('quantize at 90 bpm: 0.333 s snaps to the eighth grid (6), 0.222 s to the triplet grid (4)', () => {
-  const q = quantize([n(60, 0.333, 0.333), n(62, 0.222, 0.111)], 90, [0]);
-  assert.equal(q[0].startDiv, 6);
-  assert.equal(q[0].durDiv, 6);
-  assert.equal(q[1].startDiv, 4);
-  assert.equal(q[0].midi, 60);
-});
-
-test('quantize: minimum duration 3, time measured from the first beat', () => {
-  const q = quantize([n(60, 1.01, 0.02)], 120, [1, 1.5]);
-  assert.deepEqual(q, [{ midi: 60, startDiv: 0, durDiv: 3 }]);
-});
-
-test('quantize without beats measures from the earliest note', () => {
-  const q = quantize([n(60, 5, 0.5), n(64, 5.5, 0.5)], 120, []);
-  assert.deepEqual(q.map((x) => x.startDiv), [0, 12]);
-});
-
-test('quantize: a note before the first beat is kept, shifting the grid back by whole beats', () => {
-  const q = quantize([n(60, 0.25, 0.25), n(64, 1, 0.5)], 120, [1, 1.5]);
-  // origin moves back two beats to 0: the pickup lands on division 6, the beat note on 24
-  assert.deepEqual(q.map((x) => x.startDiv), [6, 24]);
-});
-
-test('gridOrigin: a note up to a quarter beat before beats[0] counts as on the beat', async () => {
-  const { gridOrigin } = await import('../src/export/quantize.js');
-  // 15 ms of jitter before the first beat must not move the grid back a whole beat
-  assert.equal(gridOrigin([0.985, 1.5], 120, [1, 1.5]), 1);
-  assert.deepEqual(quantize([n(60, 0.985, 0.5), n(64, 1.5, 0.5)], 120, [1, 1.5]).map((x) => x.startDiv), [0, 12]);
-  // more than a quarter beat early is a pickup: back one beat
-  assert.equal(gridOrigin([0.8, 1.5], 120, [1, 1.5]), 0.5);
 });
 
 // ---- MusicXML ----
@@ -202,7 +166,7 @@ test('every quality in the dictionary maps to a valid kind', () => {
 });
 
 test('barline crossing: a note from beat 3 to beat 6 is tied over the bar', () => {
-  const xml = toMusicXML(arrOf({ melody: [n(72, 1, 1.5)], beats: [0] })); // divs 24 to 60
+  const xml = toMusicXML(arrOf({ melody: [n(72, 1, 1.5), n(74, 2.5, 1)], beats: [0] })); // divs 24 to 60, then on
   assert.equal(xml.match(/<measure /g).length, 2);
   assert.ok(xml.includes('<tie type="start"/>') && xml.includes('<tie type="stop"/>'));
   assert.ok(xml.includes('<tied type="start"/>') && xml.includes('<tied type="stop"/>'));
@@ -220,12 +184,15 @@ test('durations with no single type are tied; triplets get 3:2', () => {
 test('voicing notes sharing a start and duration are written as one <chord/>', () => {
   const xml = toMusicXML(arrOf({ melody: [n(76, 0, 2)], voicing: [n(64, 0, 2), n(67, 0, 2), n(71, 0, 2), n(52, 0, 2), n(55, 0, 2)], bass: [n(36, 0, 2)] }));
   const m = /<measure number="1">([\s\S]*?)<\/measure>/.exec(xml)[1];
-  const v2 = [...m.matchAll(/<note>([\s\S]*?)<\/note>/g)].map((x) => x[1]).filter((x) => x.includes('<voice>2</voice>'));
-  assert.equal(v2.length, 3);
-  assert.equal(v2.filter((x) => x.includes('<chord/>')).length, 2);
-  const v6 = [...m.matchAll(/<note>([\s\S]*?)<\/note>/g)].map((x) => x[1]).filter((x) => x.includes('<voice>6</voice>'));
-  assert.equal(v6.length, 2);
-  for (const x of v6) assert.ok(x.includes('<staff>2</staff>'));
+  const notesOf = [...m.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)].map((x) => x[1]);
+  // Same rhythm in a hand: one voice, one chord.
+  const rh = notesOf.filter((x) => x.includes('<voice>1</voice>'));
+  assert.equal(rh.length, 4);
+  assert.equal(rh.filter((x) => x.includes('<chord/>')).length, 3);
+  const lh = notesOf.filter((x) => x.includes('<voice>5</voice>'));
+  assert.equal(lh.length, 3);
+  assert.ok(!notesOf.some((x) => /<voice>[26]</.test(x)));
+  for (const x of lh) assert.ok(x.includes('<staff>2</staff>'));
   assert.ok(xml.includes('<backup><duration>48</duration></backup>'));
   assertValidScore(xml);
 });
@@ -328,10 +295,10 @@ test('toMidi: MThd, type 1, 480 ticks, conductor + 2 note tracks, tempo and note
   // right hand: E5 0-1920, D5 1920-3840 ...; left hand has the D2 bass at tick 0
   const rhOn = evs[1].filter((x) => x.status === 0x90);
   assert.deepEqual(rhOn.filter((x) => x.note >= 74).map((x) => [x.note, x.tick]), [[76, 0], [74, 1920], [76, 3840]]);
-  for (const x of rhOn) assert.ok(x.note >= 60);
+  for (const x of rhOn) assert.ok(x.note >= 55); // a chord just under the split stays in one hand
   const lhOn = evs[2].filter((x) => x.status === 0x90);
   assert.ok(lhOn.some((x) => x.note === 38 && x.tick === 0));
-  for (const x of lhOn) assert.ok(x.note < 60);
+  for (const x of lhOn) assert.ok(x.note <= 65);
   // every note-on has a matching note-off later
   for (const e of evs.slice(1)) {
     const ons = e.filter((x) => x.status === 0x90).length;
