@@ -5,6 +5,7 @@ import { ENTRIES } from '../src/i18n-vi.js';
 import { vietnamese } from '../src/i18n.js';
 import { LEVELS, INVERSIONS, makeQuestion, qualityLabel } from '../src/ear/drills.js';
 import { LEVELS as JAZZ, explain, jazzier, keyName, keyOfChords, readChords } from '../src/music/jazzier.js';
+import { PLAYERS, STYLES } from '../src/band/parts.js';
 import { suggestVoicings } from '../src/music/voicings.js';
 import { CHORD_TYPES } from '../src/music/chords.js';
 import { prettySymbol } from '../src/music/theory.js';
@@ -29,7 +30,7 @@ test('no text hides in the style sheet, where it cannot be translated', () => {
 
 test('Vietnamese: every text written by the code', () => {
   // Whole sentences and labels in the parts that write to the page.
-  const files = ['ui/transcribe.js', 'ui/jazzier.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
+  const files = ['ui/transcribe.js', 'ui/jazzier.js', 'ui/band.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
   const texts = files.flatMap((f) => {
     const code = read(`../src/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
     const strings = [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${(m[1] ?? m[2]).replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`));
@@ -44,7 +45,7 @@ test('Vietnamese: every text written by the code', () => {
 });
 
 test('Vietnamese: ear training, all levels', () => {
-  const texts = [...LEVELS.map((l) => l.name), ...INVERSIONS];
+  const texts = [...LEVELS.map((l) => l.name), ...INVERSIONS, ...PLAYERS.flatMap((p) => [p.name, `${p.name} volume`]), ...STYLES.map((s) => s.name)];
   for (const l of LEVELS) {
     texts.push(...l.qualities.filter((q) => l.kind === 'quality' || l.kind === 'extension').map(qualityLabel));
     for (let i = 0; i < 40; i++) {

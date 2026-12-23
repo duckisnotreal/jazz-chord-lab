@@ -1,11 +1,12 @@
-// Tab routing: show #transcribe, #jazzier or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the three tabs.
+// Tab routing: show #transcribe, #jazzier, #band or #ear based on location.hash (default: transcribe).
+// In the browser it also starts the four tabs.
 import { initTranscribe } from './ui/transcribe.js';
 import { initJazzier } from './ui/jazzier.js';
+import { initBand } from './ui/band.js';
 import { initEar } from './ui/ear.js';
 import { initLanguage } from './i18n.js';
 
-const TABS = ['transcribe', 'jazzier', 'ear'];
+const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
 
 /** Tab name for a hash like '#ear'; unknown or empty falls back to 'transcribe'. */
 export function tabFromHash(hash) {
@@ -37,6 +38,8 @@ if (typeof window !== 'undefined') {
   if (transcribe) initTranscribe(transcribe);
   const jazzier = document.getElementById('jazzier');
   if (jazzier) initJazzier(jazzier);
+  const band = document.getElementById('band');
+  if (band) initBand(band);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
   const language = document.getElementById('language');

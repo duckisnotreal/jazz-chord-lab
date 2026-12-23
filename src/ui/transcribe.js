@@ -16,6 +16,7 @@ import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 import { createScore } from './score.js';
+import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { arrangeAndCheck } from './arrange-client.js';
 
@@ -107,7 +108,7 @@ export function initTranscribe(root) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
-    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'),
+    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
   // Load Tone.js now (no gesture needed) so the first click plays at once.
@@ -213,7 +214,8 @@ export function initTranscribe(root) {
       return li;
     });
     ui.chart.replaceChildren(...items);
-    ui.jazzier.hidden = !spans.length;
+    ui.next.hidden = !spans.length;
+    ui.band.hidden = !state.arr;
     markSelected();
     ui.chart.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
@@ -222,6 +224,12 @@ export function initTranscribe(root) {
   ui.jazzier.addEventListener('click', () => {
     const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
     window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: key() } }));
+  });
+
+  // The finished song, melody included, to the Band tab.
+  ui.band.addEventListener('click', () => {
+    const detail = state.arr && songForBand(state.arr, state.cache?.title);
+    if (detail) window.dispatchEvent(new CustomEvent('band:chords', { detail }));
   });
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));

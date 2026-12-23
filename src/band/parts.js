@@ -281,7 +281,7 @@ function trumpetPart({ chords, per, total }, style, r) {
   const other = from(r, RIFFS[style]);
   const out = [];
   let prev = 69;
-  for (let lo = bar, n = 0; lo < total; lo += 2 * bar, n++) {
+  for (let lo = total > bar ? bar : 0, n = 0; lo < total; lo += 2 * bar, n++) {
     const last = lo + bar >= total;
     const hits = last ? [[0, per * 2]] : n % 4 === 3 ? other : riff;
     for (const [s, d] of hits) {
@@ -375,21 +375,30 @@ export function arrangeBand(song, { style, seed = 1, lead = 'sax' }) {
   return parts;
 }
 
-/** Bars of typed chords: "C Am | F G" has two chords in each bar; without "|" every chord lasts `beats`. */
-export function layOut(bars, per, beats = per) {
+/** n chords over `beats` beats: whole beats each, the first ones longer when it does not divide. */
+const share = (beats, n) => Array.from({ length: n }, (_, i) => Math.floor(beats / n) + (i < beats % n ? 1 : 0));
+
+/**
+ * Where typed chords go. With bars the chords of a bar share it; without, each lasts `each` beats.
+ * @param {string[][]} bars chord symbols
+ * @param {number} per beats in a bar
+ * @param {number} [each] beats of a chord when no bars were typed
+ * @returns {{chords:BandChord[], total:number}}
+ */
+export function layOut(bars, per, each) {
+  const list = each
+    ? bars.flat().map((symbol) => [symbol, each])
+    : bars.flatMap((bar) => {
+        // More chords than beats go on in the next bar.
+        const rows = [];
+        for (let i = 0; i < bar.length; i += per) rows.push(bar.slice(i, i + per));
+        return rows.flatMap((row) => share(per, row.length).map((beats, i) => [row[i], beats]));
+      });
   const chords = [];
   let at = 0;
-  for (const bar of bars) {
-    const room = bars.length > 1 || bar.length === 1 ? per : beats * bar.length;
-    // Whole beats each, the first chords taking what is left over.
-    const each = bars.length > 1 ? Math.max(1, Math.floor(per / bar.length)) : beats;
-    let left = room;
-    bar.slice(0, bars.length > 1 ? per : undefined).forEach((symbol, i, all) => {
-      const len = i === all.length - 1 ? left : Math.min(left, each + (i === 0 && bars.length > 1 ? per - each * all.length : 0));
-      if (len > 0) chords.push({ symbol, start: at * Q, len: len * Q });
-      at += len;
-      left -= len;
-    });
+  for (const [symbol, beats] of list) {
+    chords.push({ symbol, start: at * Q, len: beats * Q });
+    at += beats;
   }
   const total = Math.ceil(at / per) * per * Q;
   if (chords.length) chords.at(-1).len = total - chords.at(-1).start;

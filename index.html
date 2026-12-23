@@ -28,7 +28,8 @@
     <h1>Jazz Chord Lab</h1>
     <nav class="tabs" aria-label="Sections">
       <a href="#transcribe" data-tab="transcribe">Transcribe</a>
-      <a href="#jazzier" data-tab="jazzier">Jazzier chords</a>
+      <a href="#jazzier" data-tab="jazzier">Jazzier</a>
+      <a href="#band" data-tab="band">Band</a>
       <a href="#ear" data-tab="ear">Ear training</a>
     </nav>
     <button id="language" class="language" type="button" lang="vi" translate="no">Tiếng Việt</button>
@@ -90,7 +91,10 @@
       <div class="tx-chart-wrap" aria-label="Chord chart">
         <ol id="tx-chart" class="tx-chart" data-empty="Chords appear here as they are heard."></ol>
       </div>
-      <p id="tx-jazzier" class="tx-jazzier" hidden><a class="btn" href="#jazzier">Make these chords jazzier</a></p>
+      <p id="tx-next" class="tx-next" hidden>
+        <a id="tx-jazzier" class="btn" href="#jazzier">Make these chords jazzier</a>
+        <a id="tx-band" class="btn" href="#band" hidden>Arrange it for a band</a>
+      </p>
 
       <section id="tx-voicings" class="tx-voicings card" aria-label="Voicings" hidden></section>
 
@@ -143,11 +147,74 @@
           <button id="jz-play-new" class="btn primary" type="button">&#9654; Play jazzier</button>
           <button id="jz-play-old" class="btn" type="button">&#9654; Play original</button>
           <button id="jz-copy" class="btn" type="button">Copy chords</button>
+          <a id="jz-band" class="btn" href="#band">Play with a band</a>
           <span id="jz-copied" class="muted" role="status"></span>
         </div>
         <p id="jz-hint" class="muted small" hidden>Tap a chord to see its notes and other choices.</p>
         <ol id="jz-list" class="jz-list"></ol>
         <div id="jz-detail" class="jz-detail card" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="band" hidden aria-labelledby="bd-heading">
+      <h2 id="bd-heading">Arrange your chords for a band</h2>
+      <form id="bd-form" class="card jz-form" novalidate>
+        <label class="jz-label" for="bd-input">Your chords</label>
+        <div class="tx-row">
+          <input id="bd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 value="Dm9 | G13 | Cmaj9 | A7b9 | Dm9 | G7alt | C69 | C69" aria-describedby="bd-help bd-problem">
+          <button class="btn primary" type="submit">Arrange</button>
+        </div>
+        <p id="bd-help" class="muted small">Put | between bars. Chords in the same bar share it: Dm9 G13 | Cmaj9</p>
+        <p id="bd-problem" class="jz-problem" role="status" hidden></p>
+        <div class="jz-options">
+          <fieldset class="jz-levels">
+            <legend>Style</legend>
+            <div id="bd-styles" class="jz-seg"></div>
+          </fieldset>
+          <label class="field">Tempo
+            <input id="bd-tempo" type="number" min="40" max="240" step="1" inputmode="numeric">
+          </label>
+          <label id="bd-each-field" class="field" hidden>Each chord lasts
+            <select id="bd-each">
+              <option value="bar">1 bar</option>
+              <option value="half">half a bar</option>
+              <option value="two">2 bars</option>
+            </select>
+          </label>
+          <label id="bd-lead-field" class="field" hidden>The melody goes to
+            <select id="bd-lead">
+              <option value="sax">Saxophone</option>
+              <option value="trumpet">Trumpet</option>
+              <option value="strings">Strings</option>
+              <option value="">nobody, I play it</option>
+            </select>
+          </label>
+        </div>
+      </form>
+
+      <div id="bd-result" hidden>
+        <div class="jz-play">
+          <button id="bd-play" class="btn primary" type="button">&#9654; Play the band</button>
+          <label class="jz-check"><input id="bd-loop" type="checkbox" checked> Repeat</label>
+          <button id="bd-again" class="btn" type="button">Try another version</button>
+          <span id="bd-status" class="muted" role="status"></span>
+        </div>
+        <ol id="bd-bars" class="bd-bars" aria-label="Bars"></ol>
+        <div class="card bd-mixer">
+          <h3>Players</h3>
+          <p class="muted small">Switch your own instrument off and play along.</p>
+          <ul id="bd-players" class="bd-players"></ul>
+        </div>
+        <details id="bd-more" class="card bd-score">
+          <summary>Sheet music for the band</summary>
+          <div id="bd-score" class="tx-score-paper"></div>
+        </details>
+        <div class="jz-play">
+          <a id="bd-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
+          <a id="bd-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
+          <button id="bd-print" class="btn" type="button" disabled>Print</button>
+        </div>
       </div>
     </section>
 
