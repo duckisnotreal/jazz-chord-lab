@@ -3,6 +3,7 @@
 import { initTranscribe } from './ui/transcribe.js';
 import { initJazzier } from './ui/jazzier.js';
 import { initEar } from './ui/ear.js';
+import { initLanguage } from './i18n.js';
 
 const TABS = ['transcribe', 'jazzier', 'ear'];
 
@@ -38,4 +39,6 @@ if (typeof window !== 'undefined') {
   if (jazzier) initJazzier(jazzier);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
+  const language = document.getElementById('language');
+  if (language) initLanguage(/** @type {HTMLButtonElement} */ (language));
 }

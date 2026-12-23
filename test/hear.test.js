@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { averageScores, bestNotes, possibleNotes, settle } from '../src/hear/decode.js';
+import { fromHalf, unpackWeights } from '../src/hear/weights.js';
+import { PIECE, STEP, planPieces } from '../src/hear/hear.js';
+import { FRAME, HOP } from '../src/hear/features.js';
+import { createLive } from '../src/hear/live.js';
+import { agreement } from '../src/hear/ears.js';
+import { estimateTuning } from '../src/analysis/chroma.js';
+import { retune } from '../src/audio/detect.js';
+import { chordNet } from './chord-net-helper.js';
+
+/** Possible notes [first, last, score] as the model lists them. */
+const list = (...notes) => {
+  const s = [...notes].sort((a, b) => a[0] - b[0]);
+  return { b: s.map((x) => x[0]), e: s.map((x) => x[1]), s: s.map((x) => x[2]) };
+};
+
+test('bestNotes: the notes that score best together, never two at once on a key', () => {
+  assert.deepEqual(bestNotes(list([0, 10, 5], [2, 6, 3], [6, 9, 1], [11, 20, 2])), [[0, 10], [11, 20]]);
+  assert.deepEqual(bestNotes(list([0, 10, 3], [0, 4, 2], [4, 10, 2])), [[0, 4], [4, 10]], 'two short ones beat a long one');
+  assert.deepEqual(bestNotes(list([0, 10, -1])), []);
+  assert.deepEqual(bestNotes(list([0, 10, -0.5]), 0.75), [[0, 10]], 'in doubt the note is written');
+  assert.deepEqual(bestNotes({ b: [], e: [], s: [] }), []);
+});
+
+test('possibleNotes: reads [key][last][first] and drops the hopeless ones', () => {
+  const frames = 3;
+  const scores = new Float32Array(2 * 9).fill(-50);
+  scores[0 * 9 + 2 * 3 + 1] = 4; // key 0: frames 1 to 2
+  scores[1 * 9 + 0 * 3 + 0] = -1; // key 1: frame 0
+  const [low, high] = possibleNotes(scores, frames, 100);
+  assert.deepEqual(low, { b: [101], e: [102], s: [4] });
+  assert.deepEqual(high, { b: [100], e: [100], s: [-1] });
+});
+
+test('averageScores: a note heard in one of two pieces counts half', () => {
+  const heard = [{ at: 0, scores: list([350, 400, 8]) }, { at: 344, scores: list([350, 400, 6], [360, 420, 6]) }];
+  const { b, s } = averageScores(heard, 690, 2000);
+  assert.deepEqual([...b], [350, 360]);
+  assert.deepEqual([...s], [7, 0]); // (8 + 6) / 2, (6 - 6) / 2
+});
+
+test('averageScores: a note cut by the edge of a piece is left to the other piece', () => {
+  const heard = [{ at: 0, scores: list([600, 690, 9]) }, { at: 344, scores: list([600, 800, 7]) }];
+  const out = averageScores(heard, 690, 2000);
+  assert.deepEqual([out.b, out.e, out.s], [[600], [800], [7]]);
+  const last = averageScores([{ at: 0, scores: list([600, 690, 9]) }], 690, 690);
+  assert.deepEqual(last.e, [690], 'the end of the recording is a real end');
+});
+
+test('settle: seconds, loudness from the piece that heard the note best', () => {
+  const none = () => Array.from({ length: 88 }, () => ({ b: [], e: [], s: [] }));
+  const empty = () => Array.from({ length: 88 }, () => []);
+  const possible = none();
+  const touches = empty();
+  possible[39] = list([100, 200, 9]);
+  touches[39] = [{ first: 100, last: 200, amp: 0.7, start: 0.25, end: -0.5, inside: 100 }];
+  const [note, ...rest] = settle([{ at: 0, possible, touches }], 690, 690);
+  assert.equal(rest.length, 0);
+  assert.equal(note.midi, 60);
+  assert.equal(note.amp, 0.7);
+  assert.ok(Math.abs(note.start - 100.25 * FRAME) < 1e-9 && Math.abs(note.end - 199.5 * FRAME) < 1e-9);
+});
+
+test('planPieces: every moment is heard twice, the first piece starts in silence', () => {
+  assert.equal(PIECE, 690, 'the model misses notes at any other length');
+  const plan = planPieces(60 * 22050);
+  assert.equal(plan[0], -STEP);
+  for (let hop = 0; hop < (60 * 22050) / HOP; hop += 50) assert.ok(plan.filter((at) => at <= hop && hop < at + PIECE).length >= 2, `hop ${hop}`);
+});
+
+test('fromHalf and unpackWeights: 16-bit floats', () => {
+  assert.deepEqual([...fromHalf(Uint16Array.of(0x3c00, 0xc000, 0x3800, 0, 0x0001))], [1, -2, 0.5, 0, Math.fround(2 ** -24)]);
+  const w = unpackWeights({ type: 'f16', weights: [{ name: 'a', shape: [2], at: 0 }, { name: 'b', shape: [1, 1], at: 4 }] }, Uint16Array.of(0x3c00, 0x4000, 0xbc00, 0).buffer);
+  assert.deepEqual([...w.a.data], [1, 2]);
+  assert.deepEqual([[...w.b.data], w.b.shape], [[-1], [1, 1]]);
+});
+
+// ---- tuning ----
+
+/** A few piano-like tones, `tune` times as high as they should be. */
+function chordAt(tune, seconds = 6, sr = 22050) {
+  const out = new Float32Array(seconds * sr);
+  for (const midi of [57, 60, 64, 67, 71]) for (let k = 1; k < 5; k++) {
+    const f = 440 * 2 ** ((midi - 69) / 12) * k * tune;
+    for (let i = 0; i < out.length; i++) out[i] += (0.1 / k) * Math.sin((2 * Math.PI * f * i) / sr);
+  }
+  return out;
+}
+
+test('estimateTuning: flat and sharp recordings, and 1 for one in tune', () => {
+  for (const cents of [-35, -15, 20, 45]) {
+    const heard = 1200 * Math.log2(estimateTuning(chordAt(2 ** (cents / 1200)), 22050));
+    assert.ok(Math.abs(heard - cents) < 5, `${cents} cents, heard ${heard.toFixed(1)}`);
+  }
+  assert.equal(estimateTuning(chordAt(1), 22050), 1);
+  assert.equal(estimateTuning(new Float32Array(50000), 22050), 1, 'silence');
+  assert.equal(estimateTuning(new Float32Array(0), 22050), 1, 'nothing');
+});
+
+test('retune: brings a sharp recording back in tune', () => {
+  const tune = 2 ** (40 / 1200);
+  assert.equal(estimateTuning(retune(chordAt(tune), tune), 22050), 1);
+});
+
+// ---- two ears ----
+
+test('agreement: what the quick ear is sure of, the close one should have', () => {
+  const quick = Array.from({ length: 10 }, (_, i) => ({ start: i, end: i + 1, midi: 60 + i, amp: 0.8 }));
+  assert.equal(agreement(quick, quick.map((x) => ({ ...x, start: x.start + 0.03 }))), 1);
+  assert.equal(agreement(quick, quick.slice(0, 3)), 0.3);
+  assert.equal(agreement(quick.map((x) => ({ ...x, amp: 0.1 })), []), 1, 'nothing sure to compare with');
+});
+
+// ---- live ----
+
+const chord = (start, end, midis) => midis.map((midi) => ({ start, end, midi, amp: 0.6 }));
+const TWO_FIVE_ONE = [...chord(0, 2, [38, 53, 57, 60, 64]), ...chord(2, 4, [43, 53, 57, 59, 64]), ...chord(4, 8, [36, 52, 55, 59, 62])];
+
+/** Listen as the page does: every second the newest 16 s, cut off at now. */
+function listenTo(notes, until) {
+  const live = createLive(chordNet());
+  let last;
+  for (let now = 1; now <= until; now++) {
+    const from = Math.max(0, now - 16);
+    const window = notes.filter((x) => x.start < now - 0.05 && x.end > from).map((x) => ({ ...x, start: Math.max(from, x.start), end: Math.min(now, x.end) }));
+    last = live.hear(window, from, now);
+  }
+  return last;
+}
+
+test('live: names the chord that sounds now and keeps the chart', () => {
+  const { chart, current } = listenTo(TWO_FIVE_ONE, 7);
+  assert.deepEqual(chart.map((s) => s.chord.symbol), ['Dm9', 'G13', 'Cmaj9']);
+  assert.equal(current.chord.symbol, 'Cmaj9');
+  assert.ok(Math.abs(chart[1].start - 2) < 0.3 && Math.abs(chart[2].start - 4) < 0.3);
+});
+
+test('live: a long song keeps its first chords, in order and without gaps', () => {
+  const song = Array.from({ length: 6 }, (_, k) => TWO_FIVE_ONE.map((x) => ({ ...x, start: x.start + 8 * k, end: x.end + 8 * k }))).flat();
+  const { chart, notes } = listenTo(song, 47);
+  assert.equal(notes.length, song.length, 'no note twice, none lost');
+  assert.equal(chart.map((s) => s.chord.symbol).join(' '), Array(6).fill('Dm9 G13 Cmaj9').join(' '));
+  for (let i = 1; i < chart.length; i++) assert.ok(chart[i].start >= chart[i - 1].end - 1e-6 && chart[i].start - chart[i - 1].end < 0.3);
+});
+
+test('live: silence has no chord', () => {
+  const live = createLive(chordNet());
+  assert.deepEqual(live.hear([], 0, 2), { notes: [], chart: [], current: null });
+});

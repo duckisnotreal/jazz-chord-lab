@@ -57,7 +57,16 @@ export function createListener(tf, w) {
   }
 
   return {
-    hearPiece,
+    /**
+     * The newest sound while the music goes on, up to PIECE hops of it.
+     * @param {Float32Array} pcm mono at HEAR_SR; its end is now
+     * @returns {Promise<import('../music/theory.js').Note[]>} seconds from the start of pcm
+     */
+    async listenNow(pcm) {
+      const end = Math.floor(pcm.length / HOP);
+      const piece = await hearPiece(pcm, end - PIECE);
+      return piece ? settle([piece], PIECE, end) : [];
+    },
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
      * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} [opts]

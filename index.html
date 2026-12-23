@@ -31,6 +31,7 @@
       <a href="#jazzier" data-tab="jazzier">Jazzier chords</a>
       <a href="#ear" data-tab="ear">Ear training</a>
     </nav>
+    <button id="language" class="language" type="button" lang="vi" translate="no">Tiếng Việt</button>
   </header>
 
   <p class="hint">Best results: solo or jazz piano recordings. Full band songs work, but less accurately.</p>
@@ -87,7 +88,7 @@
       <audio id="tx-audio" class="tx-audio" controls hidden></audio>
 
       <div class="tx-chart-wrap" aria-label="Chord chart">
-        <ol id="tx-chart" class="tx-chart"></ol>
+        <ol id="tx-chart" class="tx-chart" data-empty="Chords appear here as they are heard."></ol>
       </div>
       <p id="tx-jazzier" class="tx-jazzier" hidden><a class="btn" href="#jazzier">Make these chords jazzier</a></p>
 

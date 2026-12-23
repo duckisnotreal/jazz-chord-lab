@@ -78,6 +78,19 @@ body {
 
 .tabs { display: flex; gap: 0.5rem; }
 
+.language {
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.language:hover { border-color: var(--accent); }
+
 .tabs a {
   display: inline-flex;
   align-items: center;
@@ -308,7 +321,7 @@ input[type="url"], input[type="number"], select {
 /* Chord chart */
 .tx-chart-wrap { overflow-x: auto; margin: 1rem 0; }
 .tx-chart { display: flex; gap: 0.5rem; margin: 0; padding: 0 0 0.25rem; list-style: none; }
-.tx-chart:empty::before { content: "Chords appear here as they are heard."; color: var(--muted); font-size: 0.9rem; }
+.tx-chart:empty::before { content: attr(data-empty); color: var(--muted); font-size: 0.9rem; }
 .chart-chord {
   display: grid;
   justify-items: start;
@@ -454,6 +467,8 @@ input[type="url"], input[type="number"], select {
 
 @media (max-width: 600px) {
   .site-header h1 { font-size: 1.2rem; }
+  .language { order: 1; font-size: 0.95rem; }
+  .tabs { order: 2; }
   .tabs { width: 100%; gap: 0.25rem; }
   .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.5rem; font-size: 0.95rem; white-space: nowrap; }
   .jz-levels, .jz-seg { width: 100%; }

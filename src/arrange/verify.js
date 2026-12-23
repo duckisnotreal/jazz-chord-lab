@@ -77,6 +77,30 @@ function renderedChroma(arr, length, sr) {
 }
 
 /**
+ * How well notes account for a recording, 0..1: they are played back and
+ * compared second by second, the loud seconds counting most.
+ * @param {Note[]} notes
+ * @param {Float32Array} pcm
+ * @param {number} sr
+ * @param {number} [tune]
+ */
+export function soundMatch(notes, pcm, sr, tune = 1) {
+  const src = chromagram(pcm, sr, HOP, tune);
+  const ren = chromagram(renderNotes(notes, sr, pcm.length / sr), sr, HOP);
+  const loud = loudRms(pcm);
+  let sum = 0;
+  let all = 0;
+  for (let start = 0; start < pcm.length / sr; start += 1) {
+    const span = { start, end: Math.min(pcm.length / sr, start + 1) };
+    if (isQuiet(pcm, span, sr, loud)) continue;
+    const weight = Math.sqrt(rms(pcm, Math.round(span.start * sr), Math.round(span.end * sr)));
+    sum += weight * cosine(spanChroma(src, span, sr), spanChroma(ren, span, sr));
+    all += weight;
+  }
+  return all ? sum / all : 0;
+}
+
+/**
  * Check an arrangement against the recording. Per chord span, cosine of the
  * mean source chroma and the mean rendered-arrangement chroma. Below 0.75 the
  * span is re-named once with nameChord on its source notes (each amp times
@@ -90,9 +114,10 @@ function renderedChroma(arr, length, sr) {
  * @param {number} sr
  * @param {Note[]} sourceNotes
  * @param {number} [tune] pitch of the recording against A = 440 Hz
+ * @param {{rename?:boolean}} [opts] rename false: chords that do not match are only marked
  * @returns {Arrangement}
  */
-export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1) {
+export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { rename = true } = {}) {
   const out = structuredClone(arr);
   if (!out.chords.length) return out;
   const src = chromagram(sourcePcm, sr, HOP, tune);
@@ -105,6 +130,10 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1) {
     if (s.chord.symbol === '') continue;
     const want = spanChroma(src, s, sr);
     if (isSilent(want) || isQuiet(sourcePcm, s, sr, loud) || cosine(want, spanChroma(ren, s, sr)) >= MATCH) continue;
+    if (!rename) {
+      s.unsure = true;
+      continue;
+    }
 
     // Re-name from the source notes, weighted by what the recording shows.
     const heardSrc = sourceNotes.filter((x) => overlaps(x, s));

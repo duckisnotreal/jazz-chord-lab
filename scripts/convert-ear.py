@@ -7,6 +7,7 @@ Needs torch. Weights and code: (c) 2021 Yujia Yan, MIT licence.
 Dense weights are stored inputs x outputs and filters height x width x in x out,
 the way TensorFlow.js multiplies them.
 """
+import hashlib
 import json
 import os
 import sys
@@ -38,7 +39,8 @@ for name, x in tensors.items():
     blob += (x.half() if kind == 'f16' else x).numpy().tobytes()
     blob += b'\0' * (-len(blob) % 4)
 with open(os.path.join(out, 'weights.json'), 'w') as f:
-    json.dump({'type': kind, 'bytes': len(blob), 'weights': index}, f)
+    # version: a new model gets a new address, so no browser mixes old and new
+    json.dump({'type': kind, 'bytes': len(blob), 'version': hashlib.sha256(blob).hexdigest()[:12], 'weights': index}, f)
 with open(os.path.join(out, 'weights.bin'), 'wb') as f:
     f.write(blob)
 print(len(index), 'tensors', len(blob) / 1e6, 'MB')

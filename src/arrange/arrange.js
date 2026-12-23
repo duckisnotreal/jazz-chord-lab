@@ -7,6 +7,7 @@ import { smoothChords } from '../music/progression.js';
 import { readChords } from '../music/read-chords.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
+import { chooseTempo } from '../analysis/tempo-choice.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { makeSpans } from '../analysis/spans.js';
 
@@ -382,13 +383,25 @@ export function arrange(notes, opts = {}) {
   const split = opts.split ?? DEFAULT_SPLIT;
   let bpm;
   let beats;
+  let read = null; // {key, chords} from the chord network
   if (opts.bpm) {
     bpm = opts.bpm;
     beats = trackBeats(notes, bpm);
   } else {
     ({ bpm, beats } = estimateTempo(notes));
     if (beats.length) beats = trackBeats(notes, bpm);
+    if (opts.net && beats.length) {
+      // The chords do not depend much on the tempo, and tell which one is right.
+      read = readChords(notes, beats, opts.net);
+      const better = chooseTempo(notes, bpm, read.chords.map((s) => s.start));
+      if (better !== bpm) {
+        bpm = better;
+        beats = trackBeats(notes, bpm);
+        read = null;
+      }
+    }
   }
+  if (opts.net && beats.length) read ??= readChords(notes, beats, opts.net);
   notes = holdBass(notes, beats);
   const top = topLine(notes, split);
   // The chords are named from all that was heard, also what is not written.
@@ -400,9 +413,9 @@ export function arrange(notes, opts = {}) {
   const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
   let key;
   let chords;
-  if (opts.net && beats.length) {
-    ({ key, chords } = readChords(notes, beats, opts.net));
-    chords = startAtStrikes(chords, notes);
+  if (read) {
+    key = read.key;
+    chords = startAtStrikes(read.chords, notes);
   } else ({ key, chords } = ruleChords(notes, { ...opts, bpm }, beats, heardAll, heardTop, top));
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 

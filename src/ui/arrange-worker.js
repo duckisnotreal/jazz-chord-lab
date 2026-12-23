@@ -1,29 +1,21 @@
 // Module worker: arrange + verify off the main thread, so long files keep the
 // page responsive. The source PCM is sent once and kept for re-runs.
-import { cleanNotes } from '../analysis/clean.js';
-import { arrange } from '../arrange/arrange.js';
-import { verifyArrangement } from '../arrange/verify.js';
+import { createSteps } from './arrange-steps.js';
 
+const steps = createSteps();
 let source = null; // {pcm, sr, tune}
-let clean = null; // {id, notes}: cleaning a long song takes seconds and does not depend on split or tempo
 
-self.onmessage = (e) => {
-  const msg = e.data;
-  if (msg.type === 'source') {
-    source = { pcm: msg.pcm, sr: msg.sr, tune: msg.tune };
-    clean = null;
+self.onmessage = async ({ data }) => {
+  const { type, id } = data;
+  if (type === 'source') {
+    source = { pcm: data.pcm, sr: data.sr, tune: data.tune };
     return;
   }
-  if (msg.type === 'run') {
-    try {
-      if (clean?.id !== msg.notesId) clean = { id: msg.notesId, notes: cleanNotes(msg.notes, source) };
-      const { notes } = clean;
-      const arr = arrange(notes, { split: msg.split, bpm: msg.bpm, heard: msg.notes });
-      self.postMessage({ id: msg.id, stage: 'check' });
-      const checked = verifyArrangement(arr, source.pcm, source.sr, notes, source.tune);
-      self.postMessage({ id: msg.id, arr: checked });
-    } catch (err) {
-      self.postMessage({ id: msg.id, error: String(err?.message ?? err) });
-    }
+  const src = source; // a newer song may arrive while this one is worked on
+  try {
+    if (type === 'match') self.postMessage({ id, result: steps.match(src, data) });
+    else self.postMessage({ id, result: await steps.arrange(src, data, () => self.postMessage({ id, stage: 'check' })) });
+  } catch (err) {
+    self.postMessage({ id, error: String(err?.message ?? err) });
   }
 };
