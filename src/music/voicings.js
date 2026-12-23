@@ -45,7 +45,8 @@ function degrees(type) {
   const seventh = required[1]; // the 7th, or the 6th when there is no 7th; undefined for triads
   const fifth = [7, 6, 8].find(has);
   const ninth = has(1) ? 1 : has(3) && has(4) ? 3 : quality === 'm7b5' ? 5 : 2;
-  const thirteenth = has(8) ? 8 : 9;
+  // A dominant with a #11 plays it: in place of the 13th, or next to it.
+  const thirteenth = has(8) ? 8 : has(6) && has(7) && has(10) && !has(9) ? 6 : 9;
   return { third, seventh, fifth, ninth, thirteenth };
 }
 
@@ -125,9 +126,10 @@ export function suggestVoicings(symbol, opts) {
     let five = DOMINANT.has(quality) ? d.thirteenth : d.fifth;
     const nine = d.ninth;
     if (quality === 'm11') three = 5; // the 11th replaces the 3rd
-    addStepped('Rootless A', (f) => stack([three, five, d.seventh, nine].map(at), f));
+    const sharp11 = quality === '13#11' ? [6] : [];
+    addStepped('Rootless A', (f) => stack([three, ...sharp11, five, d.seventh, nine].map(at), f));
     // 7-9-3-5, in rising order so an 11th in place of the 9th stays inside the octave
-    const formB = [d.seventh, nine, three, five].sort((a, b) => pc(a - d.seventh) - pc(b - d.seventh));
+    const formB = [d.seventh, nine, three, ...sharp11, five].sort((a, b) => pc(a - d.seventh) - pc(b - d.seventh));
     addStepped('Rootless B', (f) => stack(formB.map(at), f));
   }
 

@@ -2,7 +2,7 @@
 
 **Open it here: https://duckisnotreal.github.io/jazz-chord-lab/**
 
-A website for jazz pianists. It listens to a piano recording and shows you the chord names (like Dm11, G13, G7♭9, Cmaj9, F/A) and how to voice them. It then writes a clean two-hand piano arrangement as sheet music: melody on top, chord voicing underneath, bass note in the left hand. It also has chord ear training.
+A website for jazz pianists. It listens to a piano recording and shows you the chord names (like Dm11, G13, G7♭9, Cmaj9, F/A) and how to voice them. It then writes a clean two-hand piano arrangement as sheet music: melody on top, chord voicing underneath, bass note in the left hand. It can also make your own chords jazzier (C becomes Cmaj9), and it has chord ear training.
 
 Nothing to install and no account needed.
 
@@ -10,7 +10,7 @@ Nothing to install and no account needed.
 
 **Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
 
-Bar lines follow small tempo changes, always in 4/4; for rubato playing, tap the tempo or treat bar lines as approximate.
+Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords change); for rubato playing, tap the tempo or treat bar lines as approximate.
 
 ## How to use it: paste a link
 
@@ -24,6 +24,15 @@ Bar lines follow small tempo changes, always in 4/4; for rubato playing, tap the
 ## How to use it: upload a file
 
 Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any modern browser, including Safari, Firefox and phones. Long files show a progress percentage.
+
+## Make your chords jazzier
+
+Go to **Jazzier chords** and type one chord or a whole song, such as `C Am F G`. You get a jazzier version of each chord (`Cmaj9 Am9 Fmaj9 G13`) that still does the same job in the key.
+
+- **How jazzy?** Smooth adds 7ths, Jazzy adds 9ths and 13ths, Spicy adds altered notes.
+- **Add passing chords** puts a dominant chord in front of chords that have none.
+- Press a chord to see its notes, hear it next to your original, and pick another version.
+- After transcribing a song, **Make these chords jazzier** sends its chords here.
 
 ## What you get
 
@@ -70,7 +79,7 @@ Plain ES modules, no build step, no backend. Node 20 or newer.
 Folder map:
 
 - `index.html`, `styles.css`: the page
-- `src/music`: chord naming, key, progressions, voicings
+- `src/music`: chord naming, key, progressions, voicings, jazzier chords
 - `src/analysis`: note clean-up, tempo and beats, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
 - `src/export`: notation layout, MusicXML, MIDI

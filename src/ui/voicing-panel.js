@@ -37,7 +37,7 @@ function card(title, notes, key, chord, onPlay, cls = '') {
   const kb = createKeyboard(kbEl, { low, high, labels: false });
   box.append(kbEl);
   kb.highlight(notes);
-  box.append(el('p', 'voicing-notes', midis.map((m) => noteName(m, key, chord)).join(' ') || 'No notes'));
+  box.append(el('p', 'voicing-notes', midis.map((m) => prettySymbol(noteName(m, key, chord))).join(' ') || 'No notes'));
   return box;
 }
 

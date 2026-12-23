@@ -8,7 +8,7 @@ import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
-import { currentChord } from '../analysis/live.js';
+import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
@@ -22,7 +22,9 @@ import { arrangeAndCheck } from './arrange-client.js';
 
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
+const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
+const LIVE_KEEP = 200; // notes looked back at
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
 const DEFAULT_SPLIT = 60;
@@ -97,7 +99,7 @@ export function initTranscribe(root) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
-    unsureNote: $('tx-unsure-note'),
+    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'),
   };
 
   // Load Tone.js now (no gesture needed) so the first click plays at once.
@@ -147,7 +149,7 @@ export function initTranscribe(root) {
     ui.nowBadge.hidden = !(symbol && span.unsure);
     ui.now.disabled = !symbol;
     const notes = span ? span.notes.filter((x) => overlaps(x, span.start, span.end)) : [];
-    const names = [...new Set(notes.map((x) => x.midi))].sort((a, b) => a - b).map((m) => noteName(m, key(), span?.chord));
+    const names = [...new Set(notes.map((x) => x.midi))].sort((a, b) => a - b).map((m) => prettySymbol(noteName(m, key(), span?.chord)));
     if (span) ui.nowNotes.textContent = names.length ? names.join('\u2002') : '';
     if (showNotes) keyboard.highlight(notes);
   };
@@ -203,9 +205,16 @@ export function initTranscribe(root) {
       return li;
     });
     ui.chart.replaceChildren(...items);
+    ui.jazzier.hidden = !spans.length;
     markSelected();
     ui.chart.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
+
+  // Hand the chart to the Jazzier tab (the link itself opens it).
+  ui.jazzier.addEventListener('click', () => {
+    const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
+    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: key() } }));
+  });
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
 
@@ -384,9 +393,10 @@ export function initTranscribe(root) {
       const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
+      const before = state.liveNotes.slice(-LIVE_KEEP);
       state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
       // The newest chord of the window, unless it stopped sounding a while ago.
-      const cur = currentChord(notes, key(), state.split);
+      const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
       const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
       showEmpty(!span && !state.liveChart.length);
       setHero(span);

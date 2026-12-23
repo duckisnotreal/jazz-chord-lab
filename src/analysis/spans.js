@@ -2,11 +2,13 @@
 // and plan the audio chunks for note detection.
 import { pc } from '../music/theory.js';
 import { bassPc } from '../music/chords.js';
+import { segmentChords } from './segment.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const MERGE_JACCARD = 0.8;
 const MERGE_JACCARD_SAME_BASS = 0.65; // the bass holds: merge more readily
+const MELODY_IN_HARMONY = 0.1; // the top line says little about where chords change
 const THIN = 1; // this few pitch classes under the melody are not a chord
 const BASS_TOP = 50; // a note struck below this is a bass note
 const EARLY = 0.05; // s, a chord struck this much before the beat belongs to it
@@ -93,6 +95,17 @@ export function makeSpans(notes, beats, opts = {}) {
   if (bounds.length > 1 && bounds[1] - bounds[0] < minEdge) bounds.splice(1, 1);
   bounds[0] = Math.max(0, bounds[0]); // a pickup can put the first beat before the recording
   bounds.push(last);
+
+  const weigh = (x) => (top?.has(x) ? x.amp * topWeight : x.amp);
+  const finish = ({ start, end }) => {
+    const span = { start, end, notes: clip(notes, start, end) };
+    if (top) span.naming = clip(notes, start, end, weigh);
+    return span;
+  };
+  if (top && opts.hold) {
+    const heard = notes.map((x) => ({ ...x, amp: top.has(x) ? x.amp * (opts.tune?.melody ?? MELODY_IN_HARMONY) : x.amp }));
+    return segmentChords(heard, bounds, opts.tune).map(finish);
+  }
 
   const beatsHeard = [];
   for (let i = 0; i + 1 < bounds.length; i++) {

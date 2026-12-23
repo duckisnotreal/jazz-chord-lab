@@ -1,7 +1,7 @@
 // Clean piano arrangement: melody on top (right hand), the chord voicing
 // under it, and the bass note in the left hand.
 import { pc } from '../music/theory.js';
-import { bassPc } from '../music/chords.js';
+import { bassPc, withoutMelodyColour } from '../music/chords.js';
 import { estimateKey, keyFromChords } from '../music/key.js';
 import { smoothChords } from '../music/progression.js';
 import { suggestVoicings } from '../music/voicings.js';
@@ -17,6 +17,8 @@ import { makeSpans } from '../analysis/spans.js';
 const DEFAULT_SPLIT = 60;
 const BASS_MIN_AMP = 0.3;
 const FALLBACK_BASS_FLOOR = 36; // chord root in octave 2
+const EARLY = 0.06; // s, fingers of one chord land this far apart at most
+const LEFT_HAND = 55; // G3
 const COMP_FLOOR = 48; // from here up, a note struck with others over a lower bass is a chord note
 const MELODY_MIN_DUR = 0.08;
 const MELODY_HIGH = 96;
@@ -25,6 +27,8 @@ const ONSET_MERGE = 0.03; // notes starting this close together share an onset
 const LEGATO = 0.15; // s, how long a melody note may ring into the next
 const LEGATO_SHARE = 0.9; // and the next is about as loud
 const AROUND = 4; // melody notes looked at on each side
+const BLOCK_AROUND = 6; // top notes looked at on each side
+const BLOCK_SHARE = 0.8; // this many struck in a chord: no melody of its own
 const FAR_BELOW = 9; // semitones
 const CHORD_REACH = 9; // semitones
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
@@ -43,6 +47,17 @@ const NATURAL_MINOR = [0, 2, 3, 5, 7, 8, 10];
 const inKey = (midi, key) => (key.mode === 'minor' ? NATURAL_MINOR : MAJOR_SCALE).includes(pc(midi - key.tonic));
 const copy = (x) => ({ start: x.start, end: x.end, midi: x.midi, amp: x.amp });
 const overlaps = (x, s) => Math.min(x.end, s.end) > Math.max(x.start, s.start);
+
+/** A left hand that starts on the root and then moves (stride, two-feel) is no inversion: G7, not G7/D. */
+export function onItsRoot(chord, under, span) {
+  if (chord.bass === null || !chord.symbol) return chord;
+  const first = under.filter((x) => x.midi < LEFT_HAND && x.amp >= BASS_MIN_AMP && x.start < span.start + EARLY * 2).reduce((a, b) => (!a || b.midi < a.midi ? b : a), null);
+  if (!first || pc(first.midi) !== chord.root) return chord;
+  return { ...chord, bass: null, symbol: chord.symbol.replace(/\/[A-G][#b]?$/, '') };
+}
+
+/** Whether a note sounds for most of a chord: then it belongs to it, melody or not. */
+export const holds = (x, s) => Math.min(x.end, s.end) - Math.max(x.start, s.start) > 0.6 * (s.end - s.start);
 
 /** The span a time falls in (the last span for times at or after its end). */
 function spanAt(spans, t) {
@@ -101,6 +116,31 @@ const melodyPool = (notes, split) =>
 
 /** The top line before chords are known: the skyline of the melody range. */
 export const topLine = (notes, split = DEFAULT_SPLIT) => new Set(skyline(melodyPool(notes, split), notes));
+
+/** Whether a note is the top of a chord struck with it: two or more others close under it. */
+const isChordTop = (x, notes) =>
+  notes.filter((y) => Math.abs(y.start - x.start) < ONSET_MERGE && y.midi < x.midi && x.midi - y.midi <= 12).length >= 2;
+
+/**
+ * The part of the top line that is a melody of its own. Where nearly every
+ * top note is struck as part of a chord (block chords), it belongs to the harmony.
+ * @param {Set<Note>} top
+ * @param {Note[]} notes
+ * @returns {Set<Note>}
+ */
+export function ownMelody(top, notes) {
+  const line = [...top];
+  // A top that moves while the left hand holds is a tune, also with chord notes under it.
+  const inChord = line.map((x, i) => {
+    const before = line[i - 1];
+    const newBass = notes.some((y) => y.midi < LEFT_HAND && y.start < x.start + EARLY && y.start > (before?.start ?? -1) + EARLY);
+    return (before?.midi === x.midi || newBass) && isChordTop(x, notes);
+  });
+  return new Set(line.filter((_, i) => {
+    const near = inChord.slice(Math.max(0, i - BLOCK_AROUND), i + BLOCK_AROUND + 1);
+    return near.filter(Boolean).length < BLOCK_SHARE * near.length;
+  }));
+}
 
 /**
  * Melody: one line in key, a chord tone or tension, or a passing tone.
@@ -242,9 +282,10 @@ export function voiceChord(span, chord, slices, melody, pool, ringing = new Map(
 
 /**
  * A bass that moves to the fifth and back (two-feel, stride) does not change
- * the chord: Dm7 then Dm7/A is one Dm7.
+ * the chord: Dm7 then Dm7/A is one Dm7. Nor does a beat of the same notes
+ * with no bass of its own.
  */
-function joinFifths(chords) {
+function joinFifths(chords, notes, beat) {
   const out = [];
   const heardIn = (s) => s.naming ?? s.notes; // a line on its own has no naming notes
   for (const s of chords) {
@@ -255,6 +296,13 @@ function joinFifths(chords) {
       const bass = bassPc(heardIn(s));
       const pcs = new Set(heardIn(s).filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
       const known = new Set([...tones, ...heardIn(prev).map((x) => pc(x.midi)), pc(root + 7)]);
+      const struck = notes.filter((x) => x.start >= s.start - EARLY && x.start < s.end - EARLY);
+      const short = struck.every((x) => x.start - s.start < beat - EARLY && x.midi >= COMP_FLOOR);
+      if (short && pcs.size && [...pcs].every((p) => known.has(p))) {
+        prev.end = s.end;
+        prev.notes = [...prev.notes, ...s.notes];
+        continue;
+      }
       if (bass === pc(root + 7) && third !== undefined && pcs.has(third) && [...pcs].every((p) => known.has(p))) {
         prev.end = s.end;
         prev.notes = [...prev.notes, ...s.notes];
@@ -271,10 +319,41 @@ function joinFifths(chords) {
   return out.map(({ naming, ...s }) => s);
 }
 
+/** A chord in which nothing is struck is the one before it, still ringing. */
+function onlyStruckChords(chords, notes) {
+  const out = [];
+  for (const s of chords) {
+    const prev = out.at(-1);
+    if (prev && s.chord.symbol !== '' && !notes.some((x) => x.start >= s.start - EARLY && x.start < s.end - EARLY)) {
+      prev.end = s.end;
+      continue;
+    }
+    out.push({ ...s });
+  }
+  return out;
+}
+
+/**
+ * Start each chord with its earliest finger, so no note of it falls a few
+ * milliseconds inside the chord before.
+ */
+function startAtStrikes(chords, notes) {
+  const out = chords.map((s) => ({ ...s }));
+  for (let i = 1; i < out.length; i++) {
+    const at = out[i].start;
+    const first = Math.min(at, ...notes.filter((x) => x.start > at - EARLY && x.start < at).map((x) => x.start));
+    if (first <= out[i - 1].start) continue;
+    if (out[i - 1].end > first) out[i - 1].end = first;
+    out[i].start = first;
+  }
+  return out;
+}
+
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number}} [opts]
+ * @param {{split?:number, bpm?:number, heard?:Note[]}} [opts] heard = everything the
+ *   model heard, before cleaning: faint chord notes still help to name chords
  * @returns {Arrangement}
  */
 export function arrange(notes, opts = {}) {
@@ -290,14 +369,28 @@ export function arrange(notes, opts = {}) {
   }
   notes = holdBass(notes, beats);
   const top = topLine(notes, split);
-  const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT, hold: true });
+  // The chords are named from all that was heard, also what is not written.
+  // Nothing after the last written note, though: that is only ringing.
+  const last = Math.max(0, ...notes.map((x) => x.end));
+  const firstNote = Math.min(...notes.map((x) => x.start));
+  const inside = (opts.heard ?? []).filter((x) => x.start < last && x.start > firstNote - EARLY).map((x) => ({ ...x, end: Math.min(x.end, last) }));
+  const heardAll = inside.length ? holdBass(inside, beats) : notes;
+  const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
+  const spans = makeSpans(heardAll, beats, { top: heardTop, topWeight: TOP_LINE_WEIGHT, hold: true });
   // The chords tell more about the key than the notes alone: name, then name again in that key.
-  let key = estimateKey(notes);
+  let key = estimateKey(heardAll);
   let chords = smoothChords(spans, key);
-  const heard = keyFromChords(notes, chords);
+  const heard = keyFromChords(heardAll, chords);
   if (heard.tonic !== key.tonic || heard.mode !== key.mode) chords = smoothChords(spans, heard);
   key = heard;
-  chords = joinFifths(chords);
+  const within = (list, s) => list.filter((x) => overlaps(x, s)).map((x) => ({ ...x, start: Math.max(x.start, s.start), end: Math.min(x.end, s.end) }));
+  chords = chords.map((s) => {
+    const under = s.naming ? within(heardAll.filter((x) => !heardTop.has(x) || holds(x, s)), s) : [];
+    return { ...s, notes: opts.heard ? within(notes, s) : s.notes, chord: onItsRoot(withoutMelodyColour(s.chord, under), under, s) };
+  });
+  // A tune on its own starts no chord: the one before goes on under it.
+  const under = notes.filter((x) => !top.has(x));
+  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / bpm), notes);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);

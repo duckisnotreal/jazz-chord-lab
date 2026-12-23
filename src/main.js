@@ -1,9 +1,10 @@
-// Tab routing: show #transcribe or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the Transcribe and Ear training tabs.
+// Tab routing: show #transcribe, #jazzier or #ear based on location.hash (default: transcribe).
+// In the browser it also starts the three tabs.
 import { initTranscribe } from './ui/transcribe.js';
+import { initJazzier } from './ui/jazzier.js';
 import { initEar } from './ui/ear.js';
 
-const TABS = ['transcribe', 'ear'];
+const TABS = ['transcribe', 'jazzier', 'ear'];
 
 /** Tab name for a hash like '#ear'; unknown or empty falls back to 'transcribe'. */
 export function tabFromHash(hash) {
@@ -16,6 +17,8 @@ function showTab(name) {
     const section = document.getElementById(t);
     if (section) section.hidden = t !== name;
   }
+  const hint = document.querySelector('.hint'); // about recordings
+  if (hint) hint.hidden = name !== 'transcribe';
   document.querySelectorAll('[data-tab]').forEach((a) => {
     if (a.dataset.tab === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -31,6 +34,8 @@ if (typeof window !== 'undefined') {
   route();
   const transcribe = document.getElementById('transcribe');
   if (transcribe) initTranscribe(transcribe);
+  const jazzier = document.getElementById('jazzier');
+  if (jazzier) initJazzier(jazzier);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
 }

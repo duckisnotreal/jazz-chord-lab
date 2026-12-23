@@ -2,6 +2,8 @@
 // nobody played. The limits come from comparing the model's notes with the
 // true ones on piano-sample recordings (ballad, swing, stride, blues).
 
+import { isOvertone, onlyStruck } from './strikes.js';
+
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const TOGETHER = 0.04; // s, notes struck as one chord
@@ -12,6 +14,11 @@ const ALONE_SHARE = 0.98;
 const FAINT = 0.46; // a real note on its own was 0.49 or louder
 const FAINT_SHARE = 0.85; // of the median, for quiet recordings
 const OVERTONES = new Set([12, 19, 24, 28, 31, 34, 36]); // semitones above the fundamental
+const HIGH = 84; // up here an overtone can sound long and fairly loud
+const HIGH_SHARE = 0.85;
+const TWELFTHS = new Set([19, 24, 28, 31, 34, 36]); // not 12: octaves are played up there
+const FAINT_OCTAVE = 78;
+const FAINT_OCTAVE_SHARE = 0.65;
 const OVERTONE_SHARE = 0.5;
 const OVERTONE_DUR = 0.22; // s
 const LOW = 50; // a short soft note down here, inside a longer low note, is rumble
@@ -24,10 +31,12 @@ const CHORD_SIZE = 4;
 
 /**
  * @param {Note[]} notes
+ * @param {{pcm:Float32Array, sr:number}} [recording] to check that each note was really struck
  * @returns {Note[]} new notes in time order; the input is not changed
  */
-export function cleanNotes(notes) {
-  const sorted = notes.map((x) => ({ ...x })).sort((a, b) => a.start - b.start || a.midi - b.midi);
+export function cleanNotes(notes, recording) {
+  let sorted = notes.map((x) => ({ ...x })).sort((a, b) => a.start - b.start || a.midi - b.midi);
+  if (recording?.pcm?.length) sorted = onlyStruck(sorted, recording.pcm, recording.sr);
   if (!sorted.length) return [];
   const len = (x) => x.end - x.start;
 
@@ -48,7 +57,7 @@ export function cleanNotes(notes) {
     // A low note repeated alone and softer is ringing too; higher up it can be a repeated melody note.
     const alone = x.midi < MIDDLE_C && !sorted.some((y) => y !== x && Math.abs(y.start - x.start) < TOGETHER);
     if (prev && x.start - prev.end < RING_GAP && !again(x, prev) && x.amp < (alone ? ALONE_SHARE : RING_SHARE) * prev.amp) {
-      prev.end = Math.max(prev.end, x.end);
+      if (!isOvertone(x, sorted)) prev.end = Math.max(prev.end, x.end);
       continue;
     }
     last.set(x.midi, x);
@@ -77,6 +86,8 @@ export function cleanNotes(notes) {
   out = out.filter((x, i, list) => {
     const chord = partners(list, i);
     if (chord.some((y) => OVERTONES.has(x.midi - y.midi) && x.amp < OVERTONE_SHARE * y.amp) && len(x) < OVERTONE_DUR) return false;
+    if (x.midi >= HIGH && chord.some((y) => TWELFTHS.has(x.midi - y.midi) && x.amp < HIGH_SHARE * y.amp)) return false;
+    if (x.midi >= FAINT_OCTAVE && x.amp < faint && chord.some((y) => x.midi - y.midi === 12 && x.amp < FAINT_OCTAVE_SHARE * y.amp)) return false;
     if (x.midi < LOW && len(x) < RUMBLE_DUR) {
       const covers = (y) => y.midi < LOW + 5 && len(y) > 2 * len(x) && x.amp < RUMBLE_SHARE * y.amp;
       if (chord.some(covers) || ringing(list, i, covers)) return false;

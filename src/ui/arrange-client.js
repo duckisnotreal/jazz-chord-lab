@@ -25,8 +25,9 @@ function getWorker() {
 // the same arrange + verify on the main thread, so the page blocks while it
 // works (a few seconds on a 10-minute file) but the result is the same.
 function arrangeInline(src, heard, split, bpm, onCheck) {
-  const notes = cleanNotes(heard);
-  const arr = arrange(notes, { split, bpm });
+  if (src.cleaned?.from !== heard) src.cleaned = { from: heard, notes: cleanNotes(heard, src) };
+  const { notes } = src.cleaned;
+  const arr = arrange(notes, { split, bpm, heard });
   onCheck();
   return verifyArrangement(arr, src.pcm, src.sr, notes);
 }
@@ -34,7 +35,7 @@ function arrangeInline(src, heard, split, bpm, onCheck) {
 /**
  * arrange then verifyArrangement; onCheck() when the check starts.
  * src is sent to the worker once (src.sentTo remembers it) and reused.
- * @param {{pcm:Float32Array, sr:number, sentTo?:any}} src
+ * @param {{pcm:Float32Array, sr:number, sentTo?:any, notesId?:number, sentNotes?:any, cleaned?:any}} src
  * @param {import('../music/theory.js').Note[]} notes
  * @param {number} split
  * @param {number|undefined} bpm
@@ -49,6 +50,7 @@ export function arrangeAndCheck(src, notes, split, bpm, onCheck) {
     src.sentTo = w;
   }
   const id = ++workerMsg;
+  if (src.sentNotes !== notes) Object.assign(src, { sentNotes: notes, notesId: id });
   return new Promise((resolve, reject) => {
     const done = () => {
       w.removeEventListener('message', onMsg);
@@ -70,6 +72,6 @@ export function arrangeAndCheck(src, notes, split, bpm, onCheck) {
     };
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
-    w.postMessage({ type: 'run', id, notes, split, bpm });
+    w.postMessage({ type: 'run', id, notes, notesId: src.notesId, split, bpm });
   });
 }
