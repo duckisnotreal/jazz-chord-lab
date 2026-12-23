@@ -7,6 +7,8 @@ import { toMidi } from '../export/midi.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
+const NARROW = 500; // px: on a phone the notes are smaller, so that two bars fit on a line
+const SMALL = 0.7;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
 let osmdLib; // Promise<opensheetmusicdisplay namespace>
@@ -54,6 +56,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     const width = el.clientWidth;
     if (!loaded || !width || width === drawnWidth) return;
     drawnWidth = width;
+    osmd.Zoom = width < NARROW ? SMALL : 1;
     osmd.render();
   };
   new ResizeObserver(() => {
