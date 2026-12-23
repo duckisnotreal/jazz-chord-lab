@@ -7,17 +7,25 @@ import { pc, spellNote, spellRoot } from './theory.js';
 /** @typedef {import('./theory.js').ChordSpan} ChordSpan */
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
-// What a new key signature costs. With 7: 69 of 72 pop performances are left alone, and 64
-// changes are found when the same songs move to another key halfway; 96% of
-// 588 jazz standards at a medium tempo keep one signature, as they are printed.
+// What a new key signature costs. With 7: 69 of 72 pop performances are left alone, and 61
+// changes are found when the same songs move to another key halfway; 96% of 588 jazz
+// standards keep one signature, as they are printed.
 const CHANGE = 7;
-const LONGEST = 4; // s, a longer chord does not say more
+const LONGEST = 1.5; // bars, a longer chord does not say more
 const HOME = 0.35; // a chord on I (or vi, the home of the relative minor) speaks for the key
-const SHORTEST = 16; // s, less is no change of key
-const VISIT = 28; // s, nor is the bridge of a jazz tune, that comes home again
+// How long a part must be for a signature of its own, in seconds and in bars of four.
+const PART = { s: 16, bars: 8 };
+const VISIT = { s: 28, bars: 15 }; // when it comes home again: the bridge of a jazz tune
+const NEXT_DOOR = { s: 45, bars: 24 }; // one flat or sharp more or less: such keys share six of seven notes
 
 /** The scale of a key as the tonic of its major key: A minor and C major have the same signature. */
 export const signature = (key) => pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic);
+
+/** How many flats or sharps two signatures differ by. */
+const steps = (a, b) => {
+  const fifths = pc(7 * (a - b));
+  return Math.min(fifths, 12 - fifths);
+};
 
 /** How badly a chord fits each of the 12 signatures. */
 function misfit(chord) {
@@ -33,10 +41,10 @@ function misfit(chord) {
  * @param {import('./theory.js').Note[]} notes
  * @param {ChordSpan[]} spans
  * @param {Key} key the key of the whole song
- * @param {{change?:number}} [opts]
+ * @param {{change?:number, bpm?:number}} [opts]
  * @returns {{start:number, key:Key}[]} one entry when the key does not change
  */
-export function keyChanges(notes, spans, key, { change = CHANGE } = {}) {
+export function keyChanges(notes, spans, key, { change = CHANGE, bpm = 120 } = {}) {
   const chords = spans.filter((s) => s.chord.symbol !== '');
   const one = [{ start: 0, key }];
   if (chords.length < 8) return one;
@@ -44,7 +52,7 @@ export function keyChanges(notes, spans, key, { change = CHANGE } = {}) {
   let cost = Array(12).fill(0);
   const from = [];
   for (const s of chords) {
-    const weight = Math.min(LONGEST, s.end - s.start) / 2;
+    const weight = Math.min(LONGEST, ((s.end - s.start) * bpm) / 240);
     const bad = misfit(s.chord);
     const best = cost.indexOf(Math.min(...cost));
     const back = cost.map((c, k) => (c <= cost[best] + change ? k : best));
@@ -67,13 +75,22 @@ export function keyChanges(notes, spans, key, { change = CHANGE } = {}) {
       return out;
     }, []);
   };
-  parts = parts.filter((p) => long(p) >= SHORTEST);
+  const enough = (p, { s, bars }) => long(p) >= s && (long(p) * bpm) / 240 >= bars;
+  parts = parts.filter((p) => enough(p, PART));
   join();
   for (;;) {
-    const visits = parts.filter((p, i) => i && parts[i + 1]?.sig === parts[i - 1].sig && long(p) < VISIT);
+    const visits = parts.filter((p, i) => i && parts[i + 1] && steps(parts[i + 1].sig, parts[i - 1].sig) <= 1 && !enough(p, VISIT));
     if (!visits.length) break;
     const shortest = visits.reduce((a, b) => (long(b) < long(a) ? b : a));
     parts = parts.filter((p) => p !== shortest);
+    join();
+  }
+  // Next door the longer part has the say.
+  for (;;) {
+    const i = parts.findIndex((p, k) => k && steps(p.sig, parts[k - 1].sig) === 1 && !(enough(p, NEXT_DOOR) && enough(parts[k - 1], NEXT_DOOR)));
+    if (i < 0) break;
+    const [a, b] = [parts[i - 1], parts[i]];
+    parts.splice(i - 1, 2, { sig: (long(a) >= long(b) ? a : b).sig, from: a.from, to: b.to });
     join();
   }
   if (parts.length < 2) return one;
@@ -86,6 +103,12 @@ export function keyChanges(notes, spans, key, { change = CHANGE } = {}) {
     const minor = signature(found) === p.sig ? found.mode === 'minor' : here.filter((s) => pc(s.chord.root - p.sig) === 9).length > here.filter((s) => s.chord.root === p.sig).length;
     return { start, key: { tonic: minor ? pc(p.sig + 9) : p.sig, mode: minor ? 'minor' : 'major' } };
   });
+}
+
+/** The key the song is in for the longest time. */
+export function mainKey(keys, end) {
+  const long = (i) => (keys[i + 1]?.start ?? end) - keys[i].start;
+  return keys[keys.reduce((best, _, i) => (long(i) > long(best) ? i : best), 0)].key;
 }
 
 /** The key at a moment of the song. @param {{key:Key, keys?:{start:number, key:Key}[]}} arr */

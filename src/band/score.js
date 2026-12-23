@@ -3,7 +3,7 @@
 // written an octave higher than it sounds, as bass players read it.
 import { DIVISIONS } from '../export/engrave.js';
 import { writeMidi } from '../export/midi.js';
-import { fileXml, harmonyXml, keyXml, pitched, tempoXml, voiceXml } from '../export/musicxml.js';
+import { fileXml, harmonyXml, keyIn, keyXml, pitched, tempoXml, voiceXml } from '../export/musicxml.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { spellNote } from '../music/theory.js';
 import { DRUM, PLAYERS } from './parts.js';
@@ -64,11 +64,12 @@ function partXml({ id, name }, i) {
  * @param {{title?:string, swing?:boolean}} [meta]
  */
 export function bandToMusicXML(song, parts, meta = {}) {
-  const { key, total } = song;
+  const { total } = song;
+  const keys = song.keys?.length ? song.keys : [{ div: 0, key: song.key }];
   const measure = song.per * DIVISIONS;
   const chords = song.chords.map((c) => ({ div: c.start, chord: { ...parseSymbol(c.symbol), symbol: c.symbol, tones: chordTones(c.symbol) } }));
-  const spell = (midi, div) => spellNote(midi, key, chords.findLast((c) => c.div <= div)?.chord);
-  const symbols = chords.filter((c, i) => c.chord.symbol !== chords[i - 1]?.chord.symbol).map((c) => ({ div: c.div, xml: (off) => harmonyXml(c, key, off) }));
+  const spell = (midi, div) => spellNote(midi, keyIn(keys, div), chords.findLast((c) => c.div <= div)?.chord);
+  const symbols = chords.filter((c, i) => c.chord.symbol !== chords[i - 1]?.chord.symbol).map((c) => ({ div: c.div, xml: (off) => harmonyXml(c, keyIn(keys, c.div), off) }));
   const players = playing(parts);
   const rhythm = players.some(({ id }) => id === 'piano' || id === 'bass');
   /** Chord symbols stand over those who play from them, or else over the first player. */
@@ -81,10 +82,10 @@ export function bandToMusicXML(song, parts, meta = {}) {
       xml += `<measure number="${n}">`;
       if (n === 1) {
         xml +=
-          `<attributes><divisions>${DIVISIONS}</divisions>${id === 'drums' ? '<key><fifths>0</fifths></key>' : keyXml(key)}<time><beats>${song.per}</beats><beat-type>4</beat-type></time>${clef}` +
+          `<attributes><divisions>${DIVISIONS}</divisions>${id === 'drums' ? '<key><fifths>0</fifths></key>' : keyXml(keyIn(keys, 0))}<time><beats>${song.per}</beats><beat-type>4</beat-type></time>${clef}` +
           `${octaves ? `<transpose><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>${-octaves}</octave-change></transpose>` : ''}</attributes>` +
           (i === 0 ? tempoXml(Math.round(song.bpm), meta.swing) : '');
-      }
+      } else if (id !== 'drums' && keys.some((k) => k.div === lo)) xml += `<attributes>${keyXml(keyIn(keys, lo))}</attributes>`;
       const marks = readsChords(id, i) ? symbols.filter((m) => m.div >= lo && m.div < lo + measure) : [];
       xml += `${voiceXml(parts[id], lo, measure, 1, how, '', marks)}</measure>`;
     }

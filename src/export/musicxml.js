@@ -1,7 +1,6 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
 // Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
 // Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
-import { keyAt } from '../music/key-changes.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 
@@ -248,6 +247,9 @@ export function keyXml(key) {
   return `<key><fifths>${major === 6 && usesFlats(key) ? -6 : FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
 }
 
+/** The key at a place, from a list as engrave() gives it. @param {{div:number, key:any}[]} keys */
+export const keyIn = (keys, div) => (keys.findLast((k) => k.div <= div) ?? keys[0]).key;
+
 /** The tempo mark of the first bar. */
 export const tempoXml = (bpm, swing) =>
   '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
@@ -269,16 +271,10 @@ export const fileXml = (title, partList, parts) =>
  * @returns {string}
  */
 export function toMusicXML(arr, meta = {}) {
-  const key = arr.key ?? { tonic: 0, mode: 'major' };
-  const { voices, chords, measures, measure, swing } = engrave(arr);
+  const { voices, chords, measures, measure, swing, keys } = engrave(arr);
   const total = measures * measure;
 
-  // The key signature of each bar; a new one stands where the first chord in the new key does.
-  const changes = (arr.keys ?? []).slice(1).map((k) => {
-    const chord = chords.find((c) => c.span.start >= k.start - 0.01);
-    return { key: k.key, bar: chord ? Math.round(chord.div / measure) : measures };
-  });
-  const keyOf = (div) => changes.findLast((c) => c.bar * measure <= div)?.key ?? keyAt(arr, 0) ?? key;
+  const keyOf = (div) => keyIn(keys, div);
 
   // Marks attached to voice 1: one harmony per position (the later span wins), unsure words.
   const byDiv = new Map();
@@ -305,7 +301,7 @@ export function toMusicXML(arr, meta = {}) {
         `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
         '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
         tempoXml(bpm, swing);
-    } else if (changes.some((c) => c.bar === m)) xml += `<attributes>${keyXml(keyOf(lo))}</attributes>`;
+    } else if (keys.some((k) => k.div === lo)) xml += `<attributes>${keyXml(keyOf(lo))}</attributes>`;
     const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
     for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : ''));
     xml += parts.join(`<backup><duration>${measure}</duration></backup>`);

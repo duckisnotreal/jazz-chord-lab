@@ -16,6 +16,7 @@ const LOUD = 0.075; // the recording is brought to the level of the sheet, a qui
 const PEAK = 0.95;
 const TOUCH = 2.4; // loudness of a note that was played with full force
 const AFTER = 0.8; // s after the last sound
+const NOTHING_LEFT = 0.3; // s before the end: Play starts over
 
 /**
  * What a player who reads the sheet would play: the written notes, at the pulse of the recording.
@@ -69,11 +70,13 @@ export function createSheetPlayer({ onTime, onState }) {
   let place = 0; // s, while nothing plays
   let run = null;
   let turn = 0; // raised by every start and stop
+  let waiting = false; // play was asked for, the sounds of the piano are on their way
 
   const now = () => (run ? Math.max(run.from, run.from + run.ctx.currentTime - run.time) : place);
 
   const halt = () => {
     turn++;
+    waiting = false;
     if (!run) return;
     place = now();
     clearInterval(run.timer);
@@ -148,10 +151,13 @@ export function createSheetPlayer({ onTime, onState }) {
     halt();
     const mine = turn;
     const ctx = wakeSound();
-    if (place >= song.length) place = 0;
+    if (place >= song.length - NOTHING_LEFT) place = 0;
     onState(true);
+    waiting = true;
     await piano.arrived(song.notes.map((x) => x.midi));
-    if (mine === turn) start(ctx);
+    if (mine !== turn) return;
+    waiting = false;
+    start(ctx); // from the place it is at by now
   };
 
   const pause = () => {
@@ -176,7 +182,7 @@ export function createSheetPlayer({ onTime, onState }) {
     /** Go to a place in the song; goes on playing from there. */
     seek(t) {
       const { ctx } = run ?? {};
-      halt();
+      if (ctx) halt();
       place = Math.min(Math.max(0, t), song.length);
       if (ctx) start(ctx);
       else onTime(place);
@@ -189,11 +195,13 @@ export function createSheetPlayer({ onTime, onState }) {
     load({ notes, length }, { pcm, sr }) {
       const same = song.pcm === pcm;
       const { ctx } = run ?? {};
+      const soon = same && waiting;
       halt();
       if (!same) sound = null;
       song = { notes, pcm, sr, length: Math.max(length, pcm.length / sr), level: same ? song.level : undefined };
       if (!same) place = 0;
       if (same && ctx) start(ctx);
+      else if (soon) play();
       else onState(false);
       onTime(place);
     },

@@ -2,13 +2,14 @@
 // of events on the grid of the score (DIVISIONS per quarter note), written
 // straight; swing is played, not written.
 import { DIVISIONS as Q } from '../export/engrave.js';
+import { keyIn } from '../export/musicxml.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { voiceChords } from '../music/jazzier.js';
 import { pc } from '../music/theory.js';
 
 /** @typedef {{startDiv:number, durDiv:number, notes:{midi:number, amp:number}[], only?:'end'|'more'}} Event only: see arrangeRounds */
 /** @typedef {{symbol:string, start:number, len:number}} BandChord start and len in divisions */
-/** @typedef {{chords:BandChord[], per:number, total:number, bpm:number, key:any, melody?:Event[]}} Song per = beats in a bar */
+/** @typedef {{chords:BandChord[], per:number, total:number, bpm:number, key:any, keys?:{div:number, key:any}[], melody?:Event[]}} Song per = beats in a bar; keys = where it moves to another key */
 
 const E = Q / 2; // an eighth note
 
@@ -68,6 +69,9 @@ function inside(symbol) {
   return { root, bass: bass ?? root, tones, third, fifth, seventh, colour, second };
 }
 
+/** The key a chord is in. */
+const keyFor = ({ key, keys }, chord) => (keys?.length ? keyIn(keys, chord.start) : key);
+
 /** The scale of the key, bent to fit the chord: every chord tone replaces its neighbour. */
 function scaleFor(symbol, key) {
   const steps = key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
@@ -117,12 +121,14 @@ function walk(chord, at, next, prev, key, r) {
   return line.map((midi, b) => event(at + b * Q, Q, [midi], b ? 0.62 : 0.72));
 }
 
-function bassPart({ chords, per, key }, style, r, ending) {
+function bassPart(song, style, r, ending) {
+  const { chords, per } = song;
   const out = [];
   let prev = { midi: null, same: false };
   chords.forEach((c, i) => {
     const next = chords[i + 1] ?? (ending ? undefined : chords[0]);
     const { bass, second } = inside(c.symbol);
+    const key = keyFor(song, c);
     const root = nearest(bass, prev.midi ?? 38, range.bass);
     const low = nearest(second, root - 3, range.bass);
     let here;
@@ -262,7 +268,8 @@ const PHRASES = {
 };
 
 /** The inner melody of the chords, thirds and sevenths, in phrases of four chords: an idea, an answer, the idea again and a long note. */
-function saxPart({ chords, per, key }, style, r, ending) {
+function saxPart(song, style, r, ending) {
+  const { chords, per } = song;
   const targets = [];
   let prev = 62;
   const places = (c) => {
@@ -285,7 +292,7 @@ function saxPart({ chords, per, key }, style, r, ending) {
     const eighths = c.len / E;
     const size = [8, 6, 4].find((n) => n <= eighths && (per === 3 ? n === 6 : n !== 6));
     const lead = eighths - (size ?? 0); // what a long chord holds before its phrase
-    const scale = scaleFor(c.symbol, key);
+    const scale = scaleFor(c.symbol, keyFor(song, c));
     const long = next === undefined || size === undefined || turn === 3 || (style === 'ballad' && turn === 2);
     if (long) {
       // A long note, and a breath before the next phrase.

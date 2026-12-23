@@ -4,6 +4,7 @@
 // The pure helpers (eventsToNotes, mergeChunkNotes) also run in node.
 
 import { planChunks } from '../analysis/spans.js';
+import { download, within } from '../hear/download.js';
 import { loadScript } from './load-script.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -18,6 +19,7 @@ export const MIN_NOTE_FRAMES = Math.round(0.11 * FPS);
 const DEDUPE_SEC = 0.05;
 const CHUNK_SEC = 30;
 const CHUNK_OVERLAP = 2;
+const LIB_LIMIT = 30_000; // ms for a few small files
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
@@ -142,8 +144,11 @@ export function loadEngine() {
   if (!engine) {
     engine = (async () => {
       await loadScript(new URL('../../vendor/tf.min.js', import.meta.url));
-      const lib = await import('../../vendor/basic-pitch/index.js');
-      const bp = new lib.BasicPitch(new URL('../../vendor/basic-pitch-model/model.json', import.meta.url).href);
+      const lib = await within(import('../../vendor/basic-pitch/index.js'), LIB_LIMIT);
+      if (!lib) throw new Error('The download stopped');
+      const fetchFunc = async (url) => new Response(await download(url), { headers: { 'content-type': String(url).endsWith('.json') ? 'application/json' : 'application/octet-stream' } });
+      const model = globalThis.tf.loadGraphModel(new URL('../../vendor/basic-pitch-model/model.json', import.meta.url).href, { fetchFunc });
+      const bp = new lib.BasicPitch(model);
       await bp.model;
       return { bp, tf: globalThis.tf, outputToNotesPoly: lib.outputToNotesPoly, noteFramesToTime: lib.noteFramesToTime };
     })();

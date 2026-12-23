@@ -309,6 +309,13 @@ export function initTranscribe(root) {
     if (!cache) return;
     const run = ++state.arrangeId;
     if (!cache.notes.length) {
+      state.arr = null;
+      state.entries = [];
+      renderChart([]);
+      compare.clear();
+      score.clear();
+      ui.print.disabled = true;
+      ui.unsureNote.hidden = true;
       setStatus('');
       showEmpty(true);
       setHero(null);

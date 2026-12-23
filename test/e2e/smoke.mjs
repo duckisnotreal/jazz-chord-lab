@@ -132,6 +132,26 @@ const PARTS = {
     check(staff.width > 0 && (await place()) <= stopped + 0.5, 'compare: a tap on a bar plays from there');
     await page.click('#tx-cmp-play');
 
+    // Play while the sounds of the piano are still coming, then go somewhere else: it plays from there.
+    const late = await open();
+    await late.route(/piano\/.*\.mp3/, async (route) => {
+      await new Promise((r) => setTimeout(r, 3000));
+      await route.continue().catch(() => {});
+    });
+    await late.goto(`${base}/#transcribe`);
+    await late.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await late.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await late.waitForSelector('#tx-compare:not([hidden])', { timeout: TIMEOUT });
+    await late.evaluate(() => {
+      document.querySelector('#tx-cmp-play').click();
+      const seek = document.querySelector('#tx-cmp-seek');
+      seek.value = '3';
+      seek.dispatchEvent(new Event('input', { bubbles: true }));
+      seek.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await late.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 3.4, null, { timeout: 8_000 });
+    check(await late.$eval('#tx-cmp-play', (el) => el.dataset.on === 'true'), 'compare: moving the slider while the sounds load does not stop it');
+
     // Changing the split re-runs the arrangement without re-detecting.
     await page.selectOption('#tx-split', '55');
     await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.dataset.split === '55', null, {
@@ -420,6 +440,18 @@ const PARTS = {
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
     await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
     check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+    // Without its engine nothing can be heard: an error with a button, not endless loading.
+    const dead = await open();
+    await dead.route(/tf\.min\.js/, () => {}); // no answer, ever
+    await dead.goto(`${base}/#transcribe`);
+    await dead.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await dead.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await dead.waitForSelector('#tx-retry:not([hidden])', { timeout: 45_000 });
+    check(true, 'a dead engine download ends in an error with Try again');
+    await dead.unroute(/tf\.min\.js/);
+    await dead.click('#tx-retry');
+    await dead.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check(true, 'and Try again works');
     // A phone where the chord network never arrives: it was stuck at "s behind", and after Stop at "Arranging".
     const phone = await open({
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}`],

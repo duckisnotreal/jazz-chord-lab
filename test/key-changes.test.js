@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyAt, keyChanges, spellChord } from '../src/music/key-changes.js';
+import { keyAt, keyChanges, mainKey, spellChord } from '../src/music/key-changes.js';
+import { songForBand } from '../src/band/from-song.js';
+import { arrangeBand } from '../src/band/parts.js';
+import { bandToMusicXML } from '../src/band/score.js';
 import { chordTones, parseSymbol } from '../src/music/chords.js';
 import { toMusicXML } from '../src/export/musicxml.js';
 
@@ -51,4 +54,31 @@ test('the sheet changes its key signature at the bar where the new key starts', 
   assert.match(bars[13], /<step>B<\/step><alter>-1</);
   assert.deepEqual(keyAt(arr, 23.9), C);
   assert.equal(keyAt(arr, 24).tonic, 1);
+});
+
+test('keyChanges: All the Things You Are keeps its four flats, also in one chorus', () => {
+  const chart = 'Fm7 Bbm7 Eb7 Abmaj7 Dbmaj7 G7 Cmaj7 Cmaj7 Cm7 Fm7 Bb7 Ebmaj7 Abmaj7 D7 Gmaj7 Gmaj7 Am7 D7 Gmaj7 Gmaj7 F#m7b5 B7 Emaj7 C7#5 Fm7 Bbm7 Eb7 Abmaj7 Dbmaj7 Gb7 Cm7 Bdim7 Bbm7 Eb7 Abmaj7 Abmaj7';
+  for (const bpm of [60, 100, 130, 170, 220]) {
+    const bar = 240 / bpm;
+    const chords = spans(chart).map((s, i) => ({ ...s, start: i * bar, end: (i + 1) * bar }));
+    const keys = keyChanges([], chords, { tonic: 8, mode: 'major' }, { bpm });
+    assert.deepEqual(keys, [{ start: 0, key: { tonic: 8, mode: 'major' } }], `at ${bpm}`);
+  }
+});
+
+test('mainKey: the key of the longest part', () => {
+  const [a, b] = [{ tonic: 0, mode: 'major' }, { tonic: 1, mode: 'major' }];
+  assert.equal(mainKey([{ start: 0, key: a }, { start: 30, key: b }], 50), a);
+  assert.equal(mainKey([{ start: 0, key: a }, { start: 30, key: b }], 80), b);
+});
+
+test('the band changes key with the song', () => {
+  const chords = [...spans(inC), ...spans(inDb, 24)];
+  const keys = keyChanges([], chords, C);
+  const note = (s) => ({ start: s.start, end: s.end, midi: 60 + s.chord.root, amp: 0.7 });
+  const arr = { bpm: 120, beats: Array.from({ length: 101 }, (_, i) => i / 2), key: C, keys, split: 60, chords, melody: chords.map(note), voicing: [], bass: [] };
+  const { song } = songForBand(arr, 'Up');
+  assert.deepEqual(song.keys.map((k) => [k.div / 48, k.key.tonic]), [[0, 0], [12, 1]]);
+  const piano = bandToMusicXML(song, arrangeBand(song, { style: 'swing' })).split('<part ').at(-2).split('<measure ').slice(1);
+  assert.deepEqual(piano.flatMap((b, i) => (b.includes('<fifths>') ? [[i, /<fifths>(-?\d)/.exec(b)[1]]] : [])), [[0, '0'], [12, '-5']]);
 });

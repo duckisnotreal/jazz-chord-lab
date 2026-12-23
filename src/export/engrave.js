@@ -4,6 +4,7 @@
 
 import { barlines } from '../analysis/bars.js';
 import { DIVISIONS, beatClock, beatTime, offbeat, snapper } from '../analysis/rhythm.js';
+import { keyAt } from '../music/key-changes.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -180,7 +181,7 @@ export function engrave(arr) {
   const all = [...arr.melody, ...arr.voicing, ...arr.bass];
   const named = arr.chords.filter((s) => s.chord.symbol !== '');
   const starts = [...all, ...named].map((x) => x.start);
-  if (!starts.length) return { voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, seconds: () => 0 };
+  if (!starts.length) return { keys: [{ div: 0, key: arr.key ?? { tonic: 0, mode: 'major' } }], voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, seconds: () => 0 };
   const clock = beatClock(arr.beats, arr.bpm || 120, Math.min(...starts));
 
   const groups = { melody: strikes(arr.melody, clock), voicing: wholeStrikes(strikes(arr.voicing, clock)), bass: strikes(arr.bass, clock) };
@@ -252,7 +253,17 @@ export function engrave(arr) {
   };
   const [v1, v2] = joinVoices(melody, rh, measures, measure);
   const [v5, v6] = joinVoices(bass, lh, measures, measure);
-  return { voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
+  // A new key signature stands at the bar where the first chord in the new key is.
+  const keys = [{ div: 0, key: keyAt(arr, 0) ?? { tonic: 0, mode: 'major' } }];
+  for (const k of (arr.keys ?? []).slice(1)) {
+    const chord = chords.find((c) => c.span.start >= k.start - 0.01);
+    const div = chord ? Math.round(chord.div / measure) * measure : Infinity;
+    if (div < measures * measure) {
+      while (keys.length && keys.at(-1).div >= div) keys.pop();
+      keys.push({ div, key: k.key });
+    }
+  }
+  return { keys, voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
 }
 
 // Longest first: written values that start on a beat, by beat of the bar.
