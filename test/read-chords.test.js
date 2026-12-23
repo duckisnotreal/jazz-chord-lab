@@ -89,6 +89,16 @@ test('chooseTempo: a jazz ballad with two chords a bar is not written twice as f
   }
 });
 
+test('chooseTempo: a fast jazz waltz with full chords held for the bar keeps its tempo', () => {
+  const held = [[38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [36, 52, 55, 59, 62], [45, 55, 58, 61, 64]];
+  for (const bpm of [140, 180, 210]) {
+    const b = 60 / bpm;
+    const notes = Array.from({ length: 24 }, (_, i) => [...chord(held[i % 4], 3 * i * b, 2.95 * b), n(76 - ((i * 3) % 7), 3 * i * b, 1.95 * b), n(76 - ((i * 3 + 2) % 7), (3 * i + 2) * b, 0.95 * b)]).flat();
+    const arr = arrange(notes, { split: 60, heard: notes, net });
+    assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}: the sheet says ${arr.bpm}`);
+  }
+});
+
 test('chooseTempo: a plain tune over one chord a bar is not written half as fast', () => {
   const held = [[38, 53, 57, 60], [43, 53, 57, 59], [36, 52, 55, 59], [45, 55, 57, 60]];
   const tunes = [[0, 1, 2, 3], [0, 1.5, 2, 3], [0, 2, 3], [0, 1, 2]];

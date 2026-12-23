@@ -2,8 +2,8 @@
 // it reads: how long each chord lasts, how the bass moves, which note values
 // come out and where in the beat they fall. A very small network weighs these
 // clues. On songs it was not fitted on it is right for 97% of the jazz songs, 99%
-// of the jazz ballads, 87% of the pop performances, 91% of plain tunes and 99% of
-// slow pop ballads. Where two tempos write the same notes equally well, the one that
+// of the jazz ballads and waltzes, 86% of the pop performances, 91% of plain tunes
+// and 99% of slow pop ballads. Where two tempos write the same notes equally well, the one that
 // is more common for such music wins: a ballad at 72, a plain tune at 104.
 import { reading } from './tempo.js';
 import { BIAS, OUT, WEIGHTS } from './tempo-weights.js';
