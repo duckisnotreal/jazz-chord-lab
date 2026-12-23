@@ -379,6 +379,27 @@ input[type="url"], input[type="number"], select {
 .tx-score-paper > p { margin: 2.5rem 1rem; text-align: center; color: #5a6273; }
 #tx-unsure-note { margin: 0.75rem 0 0; }
 
+/* Play the sheet, compare it with the recording */
+.tx-compare {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0;
+  background: var(--surface);
+}
+.tx-compare[hidden] { display: none; }
+.tx-compare .btn { min-width: 7rem; }
+.tx-compare input[type="range"] { flex: 1 1 10rem; min-width: 0; min-height: 44px; accent-color: var(--accent); }
+.tx-cmp-help { margin: 0 0 0.75rem; }
+.tx-cmp-time { font-variant-numeric: tabular-nums; }
+#tx-score { position: relative; }
+#tx-score svg { cursor: pointer; }
+.score-mark { position: absolute; border-radius: 4px; background: rgb(214 158 46 / 0.28); pointer-events: none; }
+
 @media (max-width: 600px) {
   main { padding: 1rem; }
   .site-header { padding: 0.75rem 1rem; }
@@ -393,7 +414,7 @@ input[type="url"], input[type="number"], select {
   .site-header, .hint, .site-footer, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
-  .tx-score-head, #tx-unsure-note { display: none !important; }
+  .tx-score-head, .tx-compare, .tx-cmp-help, .score-mark, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; }
   .tx-score-paper { width: auto !important; overflow: visible; }
@@ -478,6 +499,9 @@ input[type="url"], input[type="number"], select {
   .tabs { width: 100%; gap: 0.25rem; }
   .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.5rem; font-size: 0.95rem; white-space: nowrap; }
   .jz-levels, .jz-seg { width: 100%; }
+  .tx-compare { gap: 0.25rem 0.5rem; padding: 0.4rem 0; }
+  .tx-compare .btn { min-width: 6.6rem; padding-inline: 0.5rem; }
+  .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jz-chord { padding: 0.6rem; }

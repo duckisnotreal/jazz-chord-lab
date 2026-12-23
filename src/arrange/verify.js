@@ -2,6 +2,7 @@
 // by span, re-name mismatching spans once from the source notes, and mark
 // anything that still mismatches "unsure".
 import { pc } from '../music/theory.js';
+import { keyAt } from '../music/key-changes.js';
 import { nameChord } from '../music/chords.js';
 import { chromagram } from '../analysis/chroma.js';
 import { renderNotes } from '../audio/render.js';
@@ -120,7 +121,7 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { r
       ...x,
       amp: x.amp * (1 + want[pc(x.midi)]) * (isMelody(heardSrc[i]) ? MELODY_WEIGHT : 1),
     }));
-    const { best, candidates } = nameChord(weighted, out.key);
+    const { best, candidates } = nameChord(weighted, keyAt(out, s.start));
     if (best.symbol === '') {
       s.unsure = true; // the recording sounds here but no source notes name a chord
       continue;

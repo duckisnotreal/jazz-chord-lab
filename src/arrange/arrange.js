@@ -3,11 +3,13 @@
 import { pc } from '../music/theory.js';
 import { bassPc, withoutMelodyColour } from '../music/chords.js';
 import { estimateKey, keyFromChords } from '../music/key.js';
+import { keyAt, keyChanges, mainKey, spellChord } from '../music/key-changes.js';
 import { smoothChords } from '../music/progression.js';
 import { readChords } from '../music/read-chords.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo } from '../analysis/tempo-choice.js';
+import { findBars } from '../analysis/bars.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { makeSpans } from '../analysis/spans.js';
 
@@ -381,6 +383,7 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
  */
 export function arrange(notes, opts = {}) {
   const split = opts.split ?? DEFAULT_SPLIT;
+  const played = notes;
   let bpm;
   let beats;
   let read = null; // {key, chords} from the chord network
@@ -418,6 +421,11 @@ export function arrange(notes, opts = {}) {
     chords = startAtStrikes(read.chords, notes);
   } else ({ key, chords } = ruleChords(notes, { ...opts, bpm }, beats, heardAll, heardTop, top));
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
+  const keys = keyChanges(notes, chords, key, { bpm });
+  if (keys.length > 1) {
+    chords = chords.map((s) => ({ ...s, chord: spellChord(s.chord, keyAt({ key, keys }, s.start)) }));
+    key = mainKey(keys, chords.at(-1).end);
+  }
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);
   const bass = [];
@@ -473,5 +481,5 @@ export function arrange(notes, opts = {}) {
   }
 
   voicing.sort((a, b) => a.start - b.start || a.midi - b.midi);
-  return { bpm, beats, key, chords, melody, voicing, bass, split };
+  return { bpm, ...findBars(beats, bpm, { chords, bass, melody, notes: played }), key, keys, chords, melody, voicing, bass, split };
 }

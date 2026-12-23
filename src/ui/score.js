@@ -8,6 +8,9 @@ import { toMidi } from '../export/midi.js';
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
 const NARROW = 500; // px: on a phone the notes are smaller, so that two bars fit on a line
+const MARK_ROOM = 2; // staff spaces around the bar that is played
+const TAP_ROOM = 7; // staff spaces above or below a bar that still count as the bar
+const SCROLL_ROOM = 90; // px
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
 const PAPER_PIANO = 1.25;
@@ -39,10 +42,10 @@ function nameChords(lib, rules) {
  * @template T
  * @param {HTMLElement} el where the score SVG goes
  * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement}} links download anchors
- * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, names?:boolean}} [opts]
- *   how the music is written (an Arrangement by default) and whether players are named
+ * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void}} [opts]
+ *   how the music is written (an Arrangement by default), whether players are named, and what a tap on a bar does
  */
-export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, names = false } = {}) {
+export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, names = false, onBar = null } = {}) {
   let osmd = null;
   let urls = [];
   let token = 0; // bumped by every render and clear: older renders stop drawing
@@ -62,6 +65,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     drawnWidth = width;
     osmd.Zoom = width < NARROW ? SMALL : 1;
     osmd.render();
+    if (marked !== null) mark(marked);
   };
   new ResizeObserver(() => {
     clearTimeout(resizeTimer);
@@ -69,6 +73,66 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
       draw();
     }, RESIZE_MS);
   }).observe(el);
+
+  // The bar that is played, and which bar was tapped.
+  const marker = document.createElement('span');
+  marker.className = 'score-mark';
+  let marked = null;
+  /** Where a bar is drawn, in pixels inside `el`. */
+  const boxOf = (bar) => {
+    const staves = osmd?.GraphicSheet?.MeasureList?.[bar];
+    const svg = el.querySelector('svg');
+    if (!staves?.length || !svg) return null;
+    const unit = 10 * osmd.Zoom;
+    const a = staves[0].PositionAndShape;
+    const b = staves.at(-1).PositionAndShape;
+    const paper = svg.getBoundingClientRect();
+    const frame = el.getBoundingClientRect();
+    return {
+      left: paper.left - frame.left + el.scrollLeft + a.AbsolutePosition.x * unit,
+      top: paper.top - frame.top + (a.AbsolutePosition.y - MARK_ROOM) * unit,
+      width: a.Size.width * unit,
+      height: (b.AbsolutePosition.y - a.AbsolutePosition.y + 4 + 2 * MARK_ROOM) * unit,
+    };
+  };
+  const inView = () => {
+    const r = marker.getBoundingClientRect();
+    return marker.isConnected && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  };
+  /**
+   * Show which bar is played (null: none).
+   * @param {number|null} bar
+   * @param {boolean} [follow] scroll along, but only if the reader was looking at the bar before
+   */
+  function mark(bar, follow = false) {
+    if (follow && bar === marked && marker.isConnected) return;
+    const box = bar === null || !loaded || !drawnWidth ? null : boxOf(bar);
+    const watched = follow && inView();
+    marked = bar;
+    if (!box) return marker.remove();
+    if (!marker.isConnected) el.append(marker);
+    for (const [k, v] of Object.entries(box)) marker.style[k] = `${v}px`;
+    if (!watched) return;
+    const r = marker.getBoundingClientRect();
+    if (r.top < SCROLL_ROOM || r.bottom > window.innerHeight - SCROLL_ROOM) window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: 'smooth' });
+  }
+  if (onBar) {
+    el.addEventListener('click', (e) => {
+      const frame = el.getBoundingClientRect();
+      const x = e.clientX - frame.left + el.scrollLeft;
+      const y = e.clientY - frame.top;
+      const bars = osmd?.GraphicSheet?.MeasureList?.length ?? 0;
+      let found = null;
+      let nearest = TAP_ROOM * 10 * (osmd?.Zoom ?? 1); // the chord names above a bar belong to it
+      for (let bar = 0; bar < bars; bar++) {
+        const b = boxOf(bar);
+        if (!b || x < b.left || x >= b.left + b.width) continue;
+        const off = Math.max(b.top - y, y - b.top - b.height, 0);
+        if (off < nearest) [found, nearest] = [bar, off];
+      }
+      if (found !== null) onBar(found);
+    });
+  }
 
   // Paper gets a drawing of its own, in pages, with every system on one page.
   const redraw = (paper) => {
@@ -111,6 +175,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     osmd = null;
     loaded = false;
     drawnWidth = 0;
+    marked = null;
   };
 
   /** Write the downloads only; returns the MusicXML. */
@@ -171,5 +236,5 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     }
   };
 
-  return { render, write, clear };
+  return { render, write, clear, mark };
 }

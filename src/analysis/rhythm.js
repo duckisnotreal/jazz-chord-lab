@@ -30,6 +30,19 @@ export function beatClock(beats, bpm, earliest) {
   };
 }
 
+/** The way back: a position in beats to seconds. */
+export function beatTime(beats, bpm, earliest) {
+  const period = 60 / bpm;
+  const b = beats?.length ? beats : [earliest];
+  return (p) => {
+    if (p <= 0) return b[0] + p * period;
+    const hi = b.length - 1;
+    if (p >= hi) return b[hi] + (p - hi) * period;
+    const lo = Math.floor(p);
+    return b[lo] + (p - lo) * (b[lo + 1] - b[lo]);
+  };
+}
+
 /** Where the offbeats fall: 0.5 for straight eighths, about 0.6-0.7 when swung. */
 export function offbeat(positions) {
   const byBeat = new Map();

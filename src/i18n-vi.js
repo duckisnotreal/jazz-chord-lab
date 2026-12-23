@@ -85,9 +85,19 @@ export const ENTRIES = [
   ["This browser can't listen. Open this page in Chrome or Safari, or upload a file.", 'Trình duyệt này không nghe được. Hãy mở trang bằng Chrome hoặc Safari, hoặc tải file lên.'],
   ["That doesn't look like a link. Paste the video's address, e.g. {link}", 'Đây không giống một đường link. Hãy dán địa chỉ video, ví dụ {link}'],
   ["Couldn't read that file. Try an MP3, WAV or MP4 file.", 'Không đọc được file đó. Hãy thử file MP3, WAV hoặc MP4.'],
+  ['The download stopped', 'Đang tải thì bị ngắt'],
   ["Couldn't analyse the recording: {why}", 'Không phân tích được bản thu: {why}'],
   ["Couldn't arrange the score: {why}", 'Không soạn được bản nhạc: {why}'],
   ["Couldn't draw the score: {why}", 'Không vẽ được bản nhạc: {why}'],
+
+  // Play the sheet and compare
+  ['Listen and compare', 'Nghe và so sánh'],
+  ['▶ Play', '▶ Phát'],
+  ['⏸ Pause', '⏸ Tạm dừng'],
+  ['Sheet', 'Bản nhạc'],
+  ['Recording', 'Bản thu'],
+  ['Place in the song', 'Vị trí trong bài'],
+  ['Switch while it plays to compare the sheet with the recording. Tap a bar to start there.', 'Đổi qua lại khi đang phát để so bản nhạc với bản thu. Chạm vào một ô nhịp để nghe từ đó.'],
 
   // Voicings
   ['Voicings', 'Thế bấm'],

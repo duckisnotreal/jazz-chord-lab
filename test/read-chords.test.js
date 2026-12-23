@@ -69,6 +69,37 @@ test('chooseTempo: a slow ballad is not written twice as fast', () => {
   }
 });
 
+/** Two full chords a bar, held, and a tune: `tune` is where its notes start in each half bar. */
+const twoChords = (bpm, tune) => {
+  const b = 60 / bpm;
+  const held = [[38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [36, 52, 55, 59, 62], [45, 55, 58, 61, 64], [38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [40, 55, 59, 62], [45, 55, 58, 61, 64]];
+  return Array.from({ length: 16 }, (_, i) => {
+    const t = 2 * i * b;
+    return [...chord(held[i % 8], t, 1.95 * b), ...tune.map((q, k) => n(76 - ((i * 3 + k * 2) % 7), t + q * b, ((tune[k + 1] ?? 2) - q) * b * 0.97))];
+  }).flat();
+};
+
+test('chooseTempo: a jazz ballad with two chords a bar is not written twice as fast', () => {
+  for (const tune of [[0, 1], [0, 1, 1.5], [0, 0.5, 1, 1.5]]) {
+    for (const bpm of [60, 66, 72, 80, 88]) {
+      const notes = twoChords(bpm, tune);
+      const arr = arrange(notes, { split: 60, heard: notes, net });
+      assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}, tune on ${tune}: the sheet says ${arr.bpm}`);
+    }
+  }
+});
+
+test('chooseTempo: a plain tune over one chord a bar is not written half as fast', () => {
+  const held = [[38, 53, 57, 60], [43, 53, 57, 59], [36, 52, 55, 59], [45, 55, 57, 60]];
+  const tunes = [[0, 1, 2, 3], [0, 1.5, 2, 3], [0, 2, 3], [0, 1, 2]];
+  for (const bpm of [90, 104]) {
+    const b = 60 / bpm;
+    const notes = Array.from({ length: 24 }, (_, i) => [...chord(held[i % 4], 4 * i * b, 3.95 * b), ...tunes[i % 4].map((q, k, all) => n(72 + [0, 4, 7, 5][(i + k) % 4] + (i % 3), (4 * i + q) * b, ((all[k + 1] ?? 4) - q) * b * 0.97))]).flat();
+    const arr = arrange(notes, { split: 60, heard: notes, net });
+    assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}: the sheet says ${arr.bpm}`);
+  }
+});
+
 test('chooseTempo: a pop ballad in sixteenths is written in its slow tempo', () => {
   // Chords of two beats, broken in sixteenths, a tune in eighths: the usual slow piano cover.
   const bpm = 66;

@@ -86,10 +86,10 @@ export const canFollow = () => Boolean(speed && speed.engine !== 'wasm' && speed
 /** Seconds the close ear needs for a recording of this length. */
 export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds * BP_SR) / HOP / STEP + 1);
 
-/** Share of the quick ear's surest notes that the close ear has as well; 1 when there are too few to tell. */
+/** Share of the quick ear's surest notes that the close ear has as well; with too few to tell 1, or 0 when the close ear hears nothing at all. */
 export function agreement(quick, close) {
   const sure = quick.filter((x) => x.amp >= SURE);
-  if (sure.length < FEW) return 1;
+  if (sure.length < FEW) return close.length || !sure.length ? 1 : 0;
   return sure.filter((x) => close.some((y) => y.midi === x.midi && Math.abs(y.start - x.start) < SAME)).length / sure.length;
 }
 

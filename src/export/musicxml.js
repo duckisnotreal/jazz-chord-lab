@@ -247,6 +247,9 @@ export function keyXml(key) {
   return `<key><fifths>${major === 6 && usesFlats(key) ? -6 : FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
 }
 
+/** The key at a place, from a list as engrave() gives it. @param {{div:number, key:any}[]} keys */
+export const keyIn = (keys, div) => (keys.findLast((k) => k.div <= div) ?? keys[0]).key;
+
 /** The tempo mark of the first bar. */
 export const tempoXml = (bpm, swing) =>
   '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
@@ -268,9 +271,10 @@ export const fileXml = (title, partList, parts) =>
  * @returns {string}
  */
 export function toMusicXML(arr, meta = {}) {
-  const key = arr.key ?? { tonic: 0, mode: 'major' };
-  const { voices, chords, measures, measure, swing } = engrave(arr);
+  const { voices, chords, measures, measure, swing, keys } = engrave(arr);
   const total = measures * measure;
+
+  const keyOf = (div) => keyIn(keys, div);
 
   // Marks attached to voice 1: one harmony per position (the later span wins), unsure words.
   const byDiv = new Map();
@@ -278,12 +282,12 @@ export function toMusicXML(arr, meta = {}) {
   const marks = [];
   for (const [div, span] of [...byDiv].sort((a, b) => a[0] - b[0])) {
     if (span.unsure) marks.push({ div, xml: (off) => unsureXml(off) });
-    marks.push({ div, xml: (off) => harmonyXml(span, key, off) });
+    marks.push({ div, xml: (off) => harmonyXml(span, keyOf(div), off) });
   }
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.
   const inOrder = [...chords].sort((a, b) => a.div - b.div);
-  const how = pitched((midi, div) => spellNote(midi, key, inOrder.findLast((c) => c.div <= div)?.span.chord));
+  const how = pitched((midi, div) => spellNote(midi, keyOf(div), inOrder.findLast((c) => c.div <= div)?.span.chord));
 
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
@@ -293,11 +297,11 @@ export function toMusicXML(arr, meta = {}) {
     let xml = `<measure number="${m + 1}">`;
     if (m === 0) {
       xml +=
-        `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(key)}` +
+        `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(keyOf(0))}` +
         `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
         '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
         tempoXml(bpm, swing);
-    }
+    } else if (keys.some((k) => k.div === lo)) xml += `<attributes>${keyXml(keyOf(lo))}</attributes>`;
     const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
     for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : ''));
     xml += parts.join(`<backup><duration>${measure}</duration></backup>`);
