@@ -9,7 +9,7 @@ import { readChords } from '../music/read-chords.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo } from '../analysis/tempo-choice.js';
-import { steadyBars } from '../analysis/bars.js';
+import { findBars } from '../analysis/bars.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { makeSpans } from '../analysis/spans.js';
 
@@ -383,6 +383,7 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
  */
 export function arrange(notes, opts = {}) {
   const split = opts.split ?? DEFAULT_SPLIT;
+  const played = notes;
   let bpm;
   let beats;
   let read = null; // {key, chords} from the chord network
@@ -477,5 +478,5 @@ export function arrange(notes, opts = {}) {
   }
 
   voicing.sort((a, b) => a.start - b.start || a.midi - b.midi);
-  return { bpm, beats: steadyBars(beats, bpm, { chords, bass }, notes.map((x) => x.start)), key, keys, chords, melody, voicing, bass, split };
+  return { bpm, ...findBars(beats, bpm, { chords, bass, melody, notes: played }), key, keys, chords, melody, voicing, bass, split };
 }

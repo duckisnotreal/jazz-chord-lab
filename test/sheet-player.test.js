@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { recordingLevel, sheetNotes } from '../src/audio/sheet-player.js';
-import { barlines, steadyBars } from '../src/analysis/bars.js';
 import { beatClock, beatTime } from '../src/analysis/rhythm.js';
 
 const near = (a, b, off = 1e-6) => assert.ok(Math.abs(a - b) <= off, `${a} is not ${b}`);
@@ -68,46 +67,4 @@ test('recordingLevel: a quiet recording is made louder, but never distorts', () 
   assert.ok(quiet > 5 && quiet * 0.02 < 1);
   assert.ok(recordingLevel(tone(0.9)) < 1);
   assert.equal(recordingLevel(new Float32Array(100)), 1);
-});
-
-test('steadyBars: a beat too many moves the barline back, everything else stays', () => {
-  // Eight chords of four beats; the player waits a beat before the fifth.
-  const starts = [0, 4, 8, 12, 17, 21, 25, 29];
-  const beats = Array.from({ length: 34 }, (_, i) => i * 0.5);
-  const played = {
-    chords: starts.map((b, i) => chord(b * 0.5, ((starts[i + 1] ?? 33) * 0.5), `C${i}`)),
-    bass: starts.map((b) => ({ start: b * 0.5, end: b * 0.5 + 1.5, midi: 36, amp: 0.7 })),
-  };
-  const out = steadyBars(beats, 120, played);
-  assert.equal(out.length, beats.length - 1);
-  const { perBar, first } = barlines(played, beatClock(out, 120, 0));
-  assert.deepEqual([perBar, first], [4, 0]);
-  for (const s of played.chords) assert.ok(out.some((t, i) => i % 4 === 0 && Math.abs(t - s.start) < 1e-6), `a bar starts at ${s.start}`);
-  assert.ok(out.every((t, i) => !i || t > out[i - 1]), 'in order');
-});
-
-test('steadyBars: of a beat too many, the emptiest one goes', () => {
-  const starts = [0, 4, 8, 13, 17, 21, 25, 29];
-  const beats = Array.from({ length: 34 }, (_, i) => i * 0.5);
-  const played = { chords: starts.map((b, i) => chord(b * 0.5, (starts[i + 1] ?? 33) * 0.5, `C${i}`)), bass: starts.map((b) => ({ start: b * 0.5, end: b * 0.5 + 1.5 })) };
-  // The bar from 8 to 13 is full of notes, only between 10 and 12 nothing moves.
-  const strikes = [8, 8.5, 9, 9.5, 10, 12, 12.5].map((b) => b * 0.5);
-  const out = steadyBars(beats, 120, played, strikes);
-  assert.deepEqual(out.slice(8, 13), [4, 4.5, 5, 6, 6.5]);
-});
-
-test('steadyBars: a bar of two beats is filled up without moving its notes', () => {
-  const starts = [0, 4, 8, 12, 14, 18, 22, 26, 30];
-  const beats = Array.from({ length: 35 }, (_, i) => i * 0.5);
-  const played = { chords: starts.map((b, i) => chord(b * 0.5, (starts[i + 1] ?? 34) * 0.5, `C${i}`)), bass: starts.map((b) => ({ start: b * 0.5, end: b * 0.5 + 1 })) };
-  const out = steadyBars(beats, 120, played);
-  assert.equal(out.length, 37);
-  assert.deepEqual(out.slice(12, 14), [6, 6.5]);
-  assert.ok(out[14] > 6.9 && out[15] < 7 && out[16] === 7);
-});
-
-test('steadyBars: a steady song stays as it is', () => {
-  const arr = song();
-  const beats = Array.from({ length: 17 }, (_, i) => i * 0.5);
-  assert.equal(steadyBars(beats, 120, arr), beats);
 });

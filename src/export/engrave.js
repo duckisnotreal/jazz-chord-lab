@@ -196,7 +196,7 @@ export function engrave(arr) {
   const { snap } = snapper(positions, off);
 
   // Bar 1 starts on beat 1; notes before it are a pickup in a bar of their own.
-  const { perBar, first } = barlines(arr, clock);
+  const { perBar, first } = arr.bar ?? barlines(arr, clock);
   const measure = perBar * DIVISIONS;
   const k = first * DIVISIONS;
   const firstDiv = Math.min(...positions.map((p) => snap.get(p)), ...named.map((s) => Math.round(clock(s.start)) * DIVISIONS));
