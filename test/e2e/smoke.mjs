@@ -116,6 +116,12 @@ try {
   await page.screenshot({ path: SCREENSHOT, fullPage: true });
   console.log(`screenshot: ${SCREENSHOT}`);
 
+  // The chart goes to the Jazzier tab.
+  await page.click('#tx-jazzier a');
+  await page.waitForSelector('#jazzier:not([hidden]) .jz-chord');
+  check((await page.inputValue('#jz-input')).startsWith('Dm9 G'), 'the transcribed chords are sent to the Jazzier tab');
+  await page.evaluate(() => (location.hash = '#transcribe'));
+
   // A score that finishes while the Ear tab is open is there on return.
   await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
   await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
@@ -144,6 +150,33 @@ try {
   check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
   check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
   check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+
+  // Jazzier chords, at phone width.
+  const jz = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
+  jz.on('pageerror', (e) => errors.push(String(e)));
+  await jz.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, body: '' }));
+  await jz.goto(`${base}/#jazzier`);
+  await jz.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
+  const jzChords = () => jz.$$eval('.jz-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+  check((await jzChords()) === 'Cmaj9 Am9 Fmaj9 G13', 'C Am F G becomes Cmaj9 Am9 Fmaj9 G13');
+  await jz.fill('#jz-input', 'C');
+  await jz.press('#jz-input', 'Enter');
+  check((await jzChords()) === 'Cmaj9', 'C becomes Cmaj9');
+  await jz.click('.jz-choices .btn[data-symbol="C69"]');
+  check((await jzChords()) === 'C69', 'another choice replaces the suggestion');
+  await jz.fill('#jz-input', 'Dm hello G C');
+  await jz.check('#jz-passing');
+  await jz.click('#jz-form button[type="submit"]');
+  check((await jz.textContent('#jz-problem')).includes('hello'), 'an unknown chord is named');
+  check((await jzChords()) === 'Dm9 G13 Cmaj9', 'and the others still work');
+  check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone (Jazzier)');
+  await jz.click('#jz-play-new');
+  await jz.waitForSelector('.jz-chord.sounding', { timeout: 15_000 });
+  check(true, 'playing lights the chord that sounds');
+  await jz.fill('#jz-input', '???');
+  await jz.click('#jz-form button[type="submit"]');
+  check(await jz.isHidden('#jz-result'), 'nothing to show without a chord');
+  await jz.close();
 
   // 4. Ear training, at phone width: play, answer, feedback, shortcuts, locked levels, notes level.
   const ear = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });

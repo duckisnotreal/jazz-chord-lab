@@ -14,8 +14,8 @@ self.onmessage = (e) => {
   }
   if (msg.type === 'run') {
     try {
-      const notes = cleanNotes(msg.notes);
-      const arr = arrange(notes, { split: msg.split, bpm: msg.bpm });
+      const notes = cleanNotes(msg.notes, source);
+      const arr = arrange(notes, { split: msg.split, bpm: msg.bpm, heard: msg.notes });
       self.postMessage({ id: msg.id, stage: 'check' });
       const checked = verifyArrangement(arr, source.pcm, source.sr, notes);
       self.postMessage({ id: msg.id, arr: checked });

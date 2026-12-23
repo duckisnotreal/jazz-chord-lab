@@ -8,6 +8,7 @@ import { topLine, TOP_LINE_WEIGHT } from '../arrange/arrange.js';
 const STEP = 0.5; // s between span bounds while nothing changes
 const MIN_STEP = 0.25; // s, chord onsets closer than this share a bound
 const ONSET_MERGE = 0.03;
+const LIVE = { unit: 0.45, odd: 0, maxBeats: 16 }; // no beat is known: every bound is as good
 
 /** Span bounds: every onset of 2 or more notes under the melody, and 0.5 s steps between them. */
 function bounds(under, start, end) {
@@ -40,5 +41,6 @@ export function currentChord(notes, key, split) {
   const start = Math.min(...notes.map((x) => x.start));
   const end = Math.max(...notes.map((x) => x.end));
   const beats = bounds(notes.filter((x) => !top.has(x)), start, end);
-  return smoothChords(makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT }), key).at(-1) ?? null;
+  const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT, hold: true, tune: LIVE });
+  return smoothChords(spans, key).at(-1) ?? null;
 }

@@ -42,8 +42,8 @@ test('an ii-V-I passes through unchanged', () => {
 });
 
 test('an ambiguous middle span resolves to G between Dm9 and Cmaj9', () => {
-  const mid = span(1, [50, 55, 60, 65]); // D G C F: Dm11 alone, G7sus4/D in context
-  assert.equal(nameChord(mid.notes, C_MAJOR).best.symbol, 'Dm11');
+  const mid = span(1, [53, 55, 60, 62]); // F G C D: F69 alone, G7sus4/F in context
+  assert.equal(nameChord(mid.notes, C_MAJOR).best.symbol, 'F69');
   const spans = [span(0, [50, 53, 57, 60, 64]), mid, span(2, [48, 52, 55, 59, 62])];
   const out = smoothChords(spans, C_MAJOR);
   assert.equal(out[1].chord.root, 7);

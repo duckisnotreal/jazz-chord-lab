@@ -25,8 +25,8 @@ function getWorker() {
 // the same arrange + verify on the main thread, so the page blocks while it
 // works (a few seconds on a 10-minute file) but the result is the same.
 function arrangeInline(src, heard, split, bpm, onCheck) {
-  const notes = cleanNotes(heard);
-  const arr = arrange(notes, { split, bpm });
+  const notes = cleanNotes(heard, src);
+  const arr = arrange(notes, { split, bpm, heard });
   onCheck();
   return verifyArrangement(arr, src.pcm, src.sr, notes);
 }

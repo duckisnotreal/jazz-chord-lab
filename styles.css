@@ -17,6 +17,7 @@
   --on-accent: var(--ink);
   --danger: #e07a6a;
   --lh: #7fb0e6;
+  --new: #3fae84;
   --key-white: #f6f1e4;
   --key-white-edge: #c9c1ab;
   --key-black: #0b1426;
@@ -36,6 +37,7 @@
     --accent-text: #7d5f12;
     --danger: #a8392a;
     --lh: #2f6db3;
+    --new: #1d8a61;
     --key-white: #fffdf7;
     --key-white-edge: #b9b29f;
     --key-black: #12203a;
@@ -369,11 +371,88 @@ input[type="url"], input[type="number"], select {
 
 @media print {
   body { background: #fff; color: #000; }
-  .site-header, .hint, .site-footer, #ear,
+  .site-header, .hint, .site-footer, #ear, #jazzier,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; }
+}
+
+/* ---- Jazzier chords ---- */
+.jz-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-bottom: 1.25rem; }
+.jz-form p { margin: 0; }
+.jz-label { font-weight: 700; }
+.jz-form input[type="text"] {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+  word-spacing: 0.35em;
+}
+.jz-form .btn.primary { min-height: 52px; }
+.jz-problem { color: var(--danger); font-weight: 600; }
+.jz-options { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.5rem; margin-top: 0.4rem; }
+.jz-levels { margin: 0; padding: 0; border: 0; min-width: 0; }
+.jz-levels legend { padding: 0 0 0.3rem; font-weight: 600; }
+.jz-seg { display: flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.jz-seg label { display: grid; padding: 0.35rem 0.9rem; min-height: 44px; align-content: center; cursor: pointer; font-weight: 600; line-height: 1.25; }
+.jz-seg label + label { border-left: 1px solid var(--line); }
+.jz-seg small { font-weight: 400; color: var(--muted); }
+.jz-seg label:has(input:checked) { background: var(--accent); color: var(--on-accent); }
+.jz-seg label:has(input:checked) small { color: inherit; }
+.jz-seg label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+.jz-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 600; cursor: pointer; }
+.jz-check input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
+.jz-play { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.jz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.jz-chord {
+  display: grid;
+  gap: 0.1rem;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  min-height: 5.25rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.jz-chord:hover { border-color: var(--accent); }
+.jz-chord[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.jz-chord.added { border-style: dashed; }
+.jz-chord.sounding { background: var(--surface-2); border-color: var(--accent); }
+.jz-from { color: var(--muted); font-size: 0.95rem; }
+.jz-to { font-size: 1.6rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.jz-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+.jz-detail h3, .jz-detail p { margin: 0; }
+.jz-detail h3 { font-size: 1.4rem; }
+.jz-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; }
+.jz-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.jz-choices .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.key.on.new::after { background: var(--new); }
+.jz-legend { font-size: 0.875rem; color: var(--muted); }
+.jz-dot { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.35rem; border-radius: 3px; background: var(--new); vertical-align: -1px; }
+.tx-jazzier { margin: 0 0 1rem; }
+
+@media (max-width: 600px) {
+  .site-header h1 { font-size: 1.2rem; }
+  .tabs { width: 100%; gap: 0.25rem; }
+  .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.5rem; font-size: 0.95rem; white-space: nowrap; }
+  .jz-levels, .jz-seg { width: 100%; }
+  .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
+  .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jz-chord { padding: 0.6rem; }
 }
 
 /* ---- Ear training ---- */

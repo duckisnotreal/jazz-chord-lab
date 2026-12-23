@@ -69,25 +69,26 @@ export const CHORD_TYPES = DICTIONARY.map(([quality, intervals]) => ({
 
 const BY_QUALITY = new Map(CHORD_TYPES.map((t) => [t.quality, t]));
 
-// Scoring weights: the plan's numbers, unchanged (all tests pass with them).
-const FOREIGN = 1.0;
-const MISSING_REQUIRED = 0.6;
-const MISSING_THRESHOLD = 0.15;
-const SIMPLICITY = 0.04;
+// Scoring weights, tuned on piano-sample recordings with known chords and
+// checked on others that were kept aside.
+const FOREIGN = 0.5;
+const MISSING_REQUIRED = 0.48;
+const MISSING_THRESHOLD = 0.08;
+const SIMPLICITY = 0.013;
 // An added tone (not the root, 5th, 3rd or 7th) that is not heard: a 13 chord
 // still needs no 9th, but 'C13b9' or 'Cadd9' need their b9 or 9.
-const UNHEARD_TENSION = 0.1;
-const ROOT_IN_BASS = 0.35;
+const UNHEARD_TENSION = 0.02;
+const ROOT_IN_BASS = 0.6;
 // A pitch class weaker than HEARD (share of the strongest) is not part of the
 // harmony: a passing melody note or a faint stray neither adds a tension nor
 // counts as a foreign tone.
-const HEARD = 0.15;
+const HEARD = 0.085;
 // With a sustained bass, a candidate whose root is not heard (weight below
 // HEARD) is penalised, so 'Am9/C' stays well behind 'Cmaj7' over a C bass and
 // 'D13sus4/C' behind 'C' when the D is only a passing melody note. Not applied
 // without a bass, so rootless voicings are still named.
-const ABSENT_ROOT = 0.3;
-const DIATONIC_ROOT = 0.1;
+const ABSENT_ROOT = 0.24;
+const DIATONIC_ROOT = 0.07;
 const FOREIGN_BASS_SLASH = 0.2;
 const FOREIGN_BASS_MIN = 0.3;
 // A note counts as the "sustained" bass if its weight is at least this share
@@ -109,6 +110,32 @@ export function pcWeights(notes) {
   for (const note of notes) w[pc(note.midi)] += noteWeight(note);
   const max = Math.max(...w);
   return max > 0 ? w.map((x) => x / max) : w;
+}
+
+/** What a chord is without its colour notes: 3rd, 5th, 6th or 7th. */
+const isColour = (type, i) => i !== 0 && i !== 7 && !type.required.includes(i) && !(i === 6 && type.intervals.includes(3)) && i !== 8;
+
+/**
+ * The chord without the 9ths, 11ths and 13ths that only the melody sang:
+ * Cmaj9 becomes Cmaj7 when no D is in the harmony.
+ * @param {ChordGuess} chord
+ * @param {Note[]} harmony the notes under the melody
+ * @returns {ChordGuess}
+ */
+export function withoutMelodyColour(chord, harmony) {
+  const type = BY_QUALITY.get(chord.quality);
+  if (!chord.symbol || !type || !harmony.length) return chord;
+  const w = pcWeights(harmony);
+  const sung = type.intervals.filter((i) => isColour(type, i) && w[pc(chord.root + i)] < HEARD);
+  if (!sung.length) return chord;
+  const kept = type.intervals.filter((i) => !sung.includes(i));
+  const need = type.intervals.filter((i) => !isColour(type, i) || w[pc(chord.root + i)] >= HEARD);
+  const plainer = CHORD_TYPES.filter((t) => t.intervals.every((i) => kept.includes(i)) && need.every((i) => t.intervals.includes(i)));
+  const best = plainer.reduce((a, b) => (!a || b.intervals.length > a.intervals.length ? b : a), null);
+  if (!best) return chord;
+  const root = /^[A-G][#b]?/.exec(chord.symbol)[0];
+  const slash = /\/[A-G][#b]?$/.exec(chord.symbol)?.[0] ?? '';
+  return { ...chord, symbol: root + best.quality + slash, quality: best.quality, tones: best.intervals.map((i) => pc(chord.root + i)) };
 }
 
 /** Pitch class of the lowest sustained note, or null. */

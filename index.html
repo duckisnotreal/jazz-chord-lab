@@ -25,6 +25,7 @@
     <h1>Jazz Chord Lab</h1>
     <nav class="tabs" aria-label="Sections">
       <a href="#transcribe" data-tab="transcribe">Transcribe</a>
+      <a href="#jazzier" data-tab="jazzier">Jazzier chords</a>
       <a href="#ear" data-tab="ear">Ear training</a>
     </nav>
   </header>
@@ -78,6 +79,7 @@
       <div class="tx-chart-wrap" aria-label="Chord chart">
         <ol id="tx-chart" class="tx-chart"></ol>
       </div>
+      <p id="tx-jazzier" class="tx-jazzier" hidden><a class="btn" href="#jazzier">Make these chords jazzier</a></p>
 
       <section id="tx-voicings" class="tx-voicings card" aria-label="Voicings" hidden></section>
 
@@ -100,6 +102,41 @@
         <div id="tx-score" class="tx-score-paper"><p class="muted">The score appears here when listening stops or a file is analysed.</p></div>
         <p id="tx-unsure-note" class="muted small" hidden>Bars marked unsure didn't match the recording after a second check — check them by ear.</p>
       </section>
+    </section>
+
+    <section id="jazzier" hidden aria-labelledby="jz-heading">
+      <h2 id="jz-heading">Make your chords jazzier</h2>
+      <form id="jz-form" class="card jz-form" novalidate>
+        <label class="jz-label" for="jz-input">Your chords</label>
+        <div class="tx-row">
+          <input id="jz-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600"
+                 value="C Am F G" aria-describedby="jz-help jz-problem">
+          <button class="btn primary" type="submit">Make it jazzier</button>
+        </div>
+        <p id="jz-help" class="muted small">One chord or a whole song, with spaces between: C &nbsp; Am &nbsp; F &nbsp; G7</p>
+        <p id="jz-problem" class="jz-problem" role="status" hidden></p>
+        <div class="jz-options">
+          <fieldset class="jz-levels">
+            <legend>How jazzy?</legend>
+            <div id="jz-levels" class="jz-seg"></div>
+          </fieldset>
+          <label class="field">Key
+            <select id="jz-key"></select>
+          </label>
+          <label class="jz-check"><input id="jz-passing" type="checkbox"> Add passing chords</label>
+        </div>
+      </form>
+
+      <div id="jz-result">
+        <div class="jz-play">
+          <button id="jz-play-new" class="btn primary" type="button">&#9654; Play jazzier</button>
+          <button id="jz-play-old" class="btn" type="button">&#9654; Play original</button>
+          <button id="jz-copy" class="btn" type="button">Copy chords</button>
+          <span id="jz-copied" class="muted" role="status"></span>
+        </div>
+        <ol id="jz-list" class="jz-list"></ol>
+        <div id="jz-detail" class="jz-detail card" aria-live="polite"></div>
+      </div>
     </section>
 
     <section id="ear" hidden aria-labelledby="ear-heading">

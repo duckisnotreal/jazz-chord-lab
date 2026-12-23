@@ -97,7 +97,7 @@ export function initTranscribe(root) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
-    unsureNote: $('tx-unsure-note'),
+    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'),
   };
 
   // Load Tone.js now (no gesture needed) so the first click plays at once.
@@ -203,9 +203,16 @@ export function initTranscribe(root) {
       return li;
     });
     ui.chart.replaceChildren(...items);
+    ui.jazzier.hidden = !spans.length;
     markSelected();
     ui.chart.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
+
+  // Hand the chart to the Jazzier tab (the link itself opens it).
+  ui.jazzier.addEventListener('click', () => {
+    const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
+    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: key() } }));
+  });
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
 
