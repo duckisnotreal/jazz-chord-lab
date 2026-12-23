@@ -1,7 +1,8 @@
 // Transcribe tab (browser): listen to a shared tab or an uploaded file, show
 // the current jazz chord and its notes live, then write a checked two-hand
 // piano score with downloads and print.
-import { canCaptureTabAudio, describeCaptureFailure, openAndCapture, retryUrl } from '../input/capture.js';
+import { canCaptureTabAudio, canUseMicrophone, describeCaptureFailure, describeMicFailure, openAndCapture, openMicrophone, retryUrl } from '../input/capture.js';
+import { linkIn, sharedLink, youtubePlayer } from '../input/video.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
@@ -23,6 +24,8 @@ import { arrangeAndCheck } from './arrange-client.js';
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
 const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
+const QUIET = 0.003; // peaks under this are a silent room
+const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const SPLIT_LOW = 48; // C3
@@ -93,8 +96,8 @@ export function chartEntries(spans) {
 export function initTranscribe(root) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
   const ui = {
-    form: $('tx-listen-form'), link: $('tx-link'), listen: $('tx-listen'), stop: $('tx-stop'),
-    steps: $('tx-steps'), unsupported: $('tx-unsupported'), file: $('tx-file'),
+    form: $('tx-listen-form'), link: $('tx-link'), paste: $('tx-paste'), listen: $('tx-listen'), stop: $('tx-stop'),
+    steps: $('tx-steps'), micSteps: $('tx-mic-steps'), player: $('tx-player'), playerHelp: $('tx-player-help'), file: $('tx-file'),
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
@@ -118,7 +121,7 @@ export function initTranscribe(root) {
   const state = {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
-    captured: 0, liveBusy: false, liveDone: 0, liveNotes: [], liveChart: [],
+    captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
@@ -379,6 +382,14 @@ export function initTranscribe(root) {
   // --- Live mode -----------------------------------------------------------------
   const liveStats = () => {
     if (!state.capture) return;
+    if (state.mic && state.captured - state.loudAt > QUIET_SECONDS) {
+      setStatus(
+        state.loudAt
+          ? "I can't hear the music any more. Press Stop if the song has ended."
+          : "I can't hear any music. Press play, turn the sound up and take out headphones.",
+      );
+      return;
+    }
     const behind = Math.max(0, state.captured - state.liveDone);
     setStatus(`Listening \u00B7 analysing\u2026 ${behind.toFixed(1)} s behind`);
   };
@@ -400,7 +411,7 @@ export function initTranscribe(root) {
       const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
       showEmpty(!span && !state.liveChart.length);
       setHero(span);
-      if (!span) ui.nowNotes.textContent = 'Listening\u2026';
+      if (!span) ui.nowNotes.textContent = '';
       if (span) {
         const last = state.liveChart.at(-1);
         if (last && last.chord.symbol === span.chord.symbol) {
@@ -429,6 +440,7 @@ export function initTranscribe(root) {
     state.resampler ??= createResampler(sr, BP_SR);
     state.pcm.append(state.resampler.push(chunk));
     state.captured = state.pcm.length / BP_SR;
+    if (chunk.some((v) => Math.abs(v) > QUIET)) state.loudAt = state.captured;
     liveStats();
     if (!state.liveBusy && state.captured - state.liveDone >= LIVE_HOP) runLive();
   };
@@ -437,8 +449,51 @@ export function initTranscribe(root) {
     ui.listen.hidden = on;
     ui.stop.hidden = !on;
     ui.link.disabled = on;
+    ui.paste.disabled = on;
     root.classList.toggle('listening', on);
+    if (state.mic) ui.micSteps.hidden = on;
   };
+
+  // --- Phones: the video plays in the page and the microphone listens ---------
+  const showPlayer = (url) => {
+    const src = url ? youtubePlayer(url) : null;
+    if (src) {
+      const frame = document.createElement('iframe');
+      frame.src = src;
+      frame.title = 'Video player';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      ui.player.replaceChildren(frame);
+    }
+    ui.player.hidden = !src;
+    ui.playerHelp.hidden = false;
+    ui.playerHelp.textContent = src
+      ? "If the video won't play here, play it on another device next to this one."
+      : url
+        ? 'Only YouTube videos can play inside this page. Play this one on another device next to this one.'
+        : 'Play the music on another device, or play your piano, next to this one.';
+  };
+  const hidePlayer = () => {
+    ui.player.replaceChildren(); // also stops the video
+    ui.player.hidden = true;
+    ui.playerHelp.hidden = true;
+  };
+  let awake = null; // keeps the screen on: a sleeping phone stops listening
+  const keepAwake = async (on) => {
+    if (!on) {
+      awake?.release().catch(() => {});
+      awake = null;
+      return;
+    }
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (state.capture) awake = lock;
+      else lock?.release();
+    } catch { /* not allowed now, e.g. low battery */ }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (state.mic && state.capture && document.visibilityState === 'visible') keepAwake(true);
+  });
 
   function stopListening({ discard = false } = {}) {
     const cap = state.capture;
@@ -446,6 +501,10 @@ export function initTranscribe(root) {
     state.capture = null;
     cap.stop();
     setListening(false);
+    if (state.mic) {
+      hidePlayer();
+      keepAwake(false);
+    }
     if (state.resampler) state.pcm.append(state.resampler.flush());
     state.resampler = null;
     const pcm = state.pcm.take();
@@ -459,16 +518,17 @@ export function initTranscribe(root) {
     runPipeline(pcm, BP_SR, '');
   }
 
-  // Must run inside the click: openAndCapture opens the tab before awaiting.
+  // Must run inside the click: the tab and the audio context open before awaiting.
   const startListening = (url) => {
     stopAudio();
     resetResults();
     state.captured = 0;
     state.liveDone = 0;
+    state.loudAt = 0;
     const run = state.runId;
     ui.listen.disabled = true; // one share box at a time
-    const pending = openAndCapture(url, onPcm);
-    setStatus("Pick the video's tab in Chrome's box and switch on **Also share tab audio**.");
+    const pending = state.mic ? openMicrophone(onPcm) : openAndCapture(url, onPcm);
+    setStatus(state.mic ? 'Allow the microphone, so the site can hear the music.' : "Pick the video's tab in Chrome's box and switch on **Also share tab audio**.");
     pending.then(
       (cap) => {
         ui.listen.disabled = false;
@@ -476,7 +536,12 @@ export function initTranscribe(root) {
         state.capture = cap;
         setListening(true);
         setHero(null);
-        ui.nowNotes.textContent = 'Listening\u2026';
+        ui.nowNotes.textContent = '';
+        if (state.mic) {
+          // Only now: a video that already plays can be paused by the microphone.
+          showPlayer(url);
+          keepAwake(true);
+        }
         liveStats();
         cap.ended.then(() => {
           if (state.capture === cap) stopListening(); // the user pressed "Stop sharing"
@@ -485,26 +550,44 @@ export function initTranscribe(root) {
       (err) => {
         ui.listen.disabled = false;
         if (run !== state.runId) return;
-        setStatus(describeCaptureFailure(err), { error: true, retry: () => startListening(retryUrl(err, url)) });
+        if (state.mic) setStatus(describeMicFailure(err), { error: true, retry: () => startListening(url) });
+        else setStatus(describeCaptureFailure(err), { error: true, retry: () => startListening(retryUrl(err, url)) });
       },
     );
   };
 
-  if (canCaptureTabAudio()) {
-    ui.form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const url = normalizeUrl(ui.link.value);
-      if (url === null) {
-        setStatus("That doesn't look like a link. Paste the video's address, e.g. https://www.youtube.com/watch?v=\u2026", { error: true });
-        return;
-      }
-      startListening(url);
-    });
-    ui.stop.addEventListener('click', () => stopListening());
-  } else {
-    ui.form.hidden = true;
-    ui.steps.hidden = true;
-    ui.unsupported.hidden = false;
+  state.mic = !canCaptureTabAudio();
+  ui.steps.hidden = state.mic;
+  ui.micSteps.hidden = !state.mic;
+  ui.form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = normalizeUrl(ui.link.value);
+    if (url === null) {
+      setStatus("That doesn't look like a link. Paste the video's address, e.g. https://www.youtube.com/watch?v=\u2026", { error: true });
+      return;
+    }
+    if (state.mic && !canUseMicrophone()) {
+      setStatus("This browser can't listen. Open this page in Chrome or Safari, or upload a file.", { error: true });
+      return;
+    }
+    ui.link.blur(); // puts the phone's keyboard away
+    startListening(url);
+  });
+  ui.stop.addEventListener('click', () => stopListening());
+
+  // Pasting on a phone takes a long press and a menu: one button does it.
+  ui.paste.hidden = !(navigator.clipboard?.readText && matchMedia('(pointer: coarse)').matches);
+  ui.paste.addEventListener('click', async () => {
+    try {
+      ui.link.value = linkIn(await navigator.clipboard.readText());
+    } catch { /* not allowed: the person can still paste by hand */ }
+    if (!ui.link.value) ui.link.focus();
+  });
+  ui.link.addEventListener('focus', () => ui.link.select());
+  const shared = sharedLink(location.search);
+  if (shared) {
+    ui.link.value = shared;
+    history.replaceState(null, '', location.pathname + location.hash); // a reload starts empty
   }
 
   // --- Score controls -----------------------------------------------------------

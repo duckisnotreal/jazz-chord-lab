@@ -21,6 +21,17 @@ Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords 
 5. Switch on **Also share tab audio** at the bottom of that box. Without this the site hears nothing. If you forget, the site tells you and lets you try again.
 6. Chords and voicings appear a second or two behind the music. Press **Stop** when you are done and the score is written.
 
+### On a phone (also Safari and Firefox)
+
+These browsers cannot share a tab's sound, so the site listens through the microphone instead.
+
+1. Press **Paste** (or, with the site on your Android home screen, share a video to **Chord Lab** from the YouTube app).
+2. Press **Listen** and allow the microphone.
+3. A YouTube video plays inside the page: turn the sound up and take out headphones. Play other videos on another device next to the phone. With an empty link box you can also just play your piano.
+4. Press **Stop** when the song ends.
+
+A microphone hears the room too, so uploading a file or using a computer gives a cleaner sheet.
+
 ## How to use it: upload a file
 
 Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any modern browser, including Safari, Firefox and phones. Long files show a progress percentage.
@@ -90,4 +101,4 @@ Folder map:
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
 
-Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".
+Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".

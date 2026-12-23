@@ -62,6 +62,17 @@ export function createKeyboard(el, opts = {}) {
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', 'Piano keyboard, no notes');
 
+  /** On a narrow screen: bring the notes into view when any of them is outside it. */
+  const follow = () => {
+    if (!lit.length || el.scrollWidth <= el.clientWidth) return;
+    const from = Math.min(...lit.map((k) => k.offsetLeft));
+    const to = Math.max(...lit.map((k) => k.offsetLeft + k.offsetWidth));
+    if (from >= el.scrollLeft && to <= el.scrollLeft + el.clientWidth) return;
+    // Wider than the screen: the top notes, where the chord is.
+    const left = to - from > el.clientWidth ? to - el.clientWidth + 8 : (from + to - el.clientWidth) / 2;
+    el.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
   let lit = [];
   const clear = () => {
     for (const key of lit) {
@@ -90,6 +101,7 @@ export function createKeyboard(el, opts = {}) {
       key.style.setProperty('--amp', String(Math.min(1, Math.max(0, amp)).toFixed(2)));
       lit.push(key);
     }
+    follow();
     const names = [...byMidi.keys()].sort((a, b) => a - b).map((m) => noteName(m));
     el.setAttribute('aria-label', names.length ? `Piano keyboard: ${names.join(' ')}` : 'Piano keyboard, no notes');
   };
