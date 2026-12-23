@@ -99,11 +99,9 @@ export function agreement(quick, close) {
  *   a piano to it (then the quick ear is better)
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
-  const started = performance.now();
-  const { notes, engine } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop }));
+  const { notes, engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop }));
   if (!notes || shouldStop()) return null;
-  const pieces = timeFor(pcm.length / BP_SR, { seconds: 1 });
-  keepSpeed({ engine, seconds: (performance.now() - started) / 1000 / pieces }); // what it really took
+  if (seconds) keepSpeed({ engine, seconds }); // what it really took
   const close = notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune }));
   const from = Math.max(0, Math.floor(pcm.length / 2 - (SAMPLE / 2) * BP_SR));
   const part = pcm.slice(from, from + SAMPLE * BP_SR);

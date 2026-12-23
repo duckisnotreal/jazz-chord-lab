@@ -54,6 +54,7 @@ async function load(report, signal, alive) {
   const store = await self.caches?.open(CACHE).catch(() => null);
   const kept = await store?.match(url).catch(() => null);
   if (kept) {
+    report(1);
     const buffer = await kept.arrayBuffer();
     if (buffer.byteLength === index.bytes) return unpackWeights(index, buffer);
   }
@@ -141,9 +142,11 @@ const jobs = {
     return { seconds };
   },
   async listen({ id, pcm, engine }, post) {
+    const took = [];
     const notes = await withEngine(post, engine, (listener) =>
-      listener.listen(pcm, { onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }));
-    return { notes };
+      listener.listen(pcm, { onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }));
+    took.sort((a, b) => a - b);
+    return { notes, seconds: took[took.length >> 1] ?? 0 };
   },
   async live({ session, pcm, from, now, tune, engine }, post) {
     if (live?.session !== session) live = { session, chart: createLive(await loadChordNet()) };

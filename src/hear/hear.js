@@ -74,17 +74,21 @@ export function createListener(tf, w) {
     },
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
-     * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} [opts]
+     * @param {{onProgress?:(f:number)=>void, onPiece?:(seconds:number)=>void, shouldStop?:()=>boolean}} [opts] onPiece: a piece with sound was heard, and how long that took
      * @returns {Promise<import('../music/theory.js').Note[]|null>} null when stopped
      */
-    async listen(pcm, { onProgress = () => {}, shouldStop = () => false } = {}) {
+    async listen(pcm, { onProgress = () => {}, onPiece = () => {}, shouldStop = () => false } = {}) {
       const plan = planPieces(pcm.length);
       const pieces = [];
       for (let k = 0; k < plan.length; k++) {
         await breathe();
+        const began = performance.now();
         const piece = shouldStop() ? null : await hearPiece(pcm, plan[k], shouldStop);
         if (shouldStop()) return null;
-        if (piece) pieces.push(piece);
+        if (piece) {
+          pieces.push(piece);
+          onPiece((performance.now() - began) / 1000);
+        }
         onProgress((k + 1) / plan.length);
       }
       return settle(pieces, PIECE, pcm.length / HOP);

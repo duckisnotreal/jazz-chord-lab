@@ -91,9 +91,8 @@ export function initJazzier(root) {
     showPlaying(button);
     const { turn } = state;
     const row = voiceChords(symbols).map(all);
-    await piano.ready().catch(() => {});
+    await piano.playSequence(row, BEAT_SEC).catch(() => {});
     if (turn !== state.turn || root.hidden) return;
-    piano.playSequence(row, BEAT_SEC).catch(() => {});
     const light = (n) => ui.list.querySelectorAll('.jz-chord').forEach((b, i) => b.classList.toggle('sounding', i === n));
     cards.forEach((card, i) => state.timers.push(setTimeout(() => light(card), i * BEAT_SEC * 1000)));
     state.timers.push(setTimeout(quiet, cards.length * BEAT_SEC * 1000 + 300));

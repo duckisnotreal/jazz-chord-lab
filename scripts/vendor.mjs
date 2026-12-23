@@ -61,11 +61,6 @@ function main() {
     const wasm = fetchPackage('@tensorflow/tfjs-backend-wasm@4.22.0', work);
     for (const f of ['tf-backend-wasm.min.js', 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm']) copy(join(wasm, 'dist', f), join(VENDOR, 'tf', f));
 
-    // Tone.js: UMD bundle (sets window.Tone).
-    const tone = fetchPackage('tone@15.1.22', work);
-    copy(join(tone, 'build', 'Tone.js'), join(VENDOR, 'Tone.js'));
-    copy(join(tone, 'LICENSE.md'), join(VENDOR, 'Tone.LICENSE.md'));
-
     // OpenSheetMusicDisplay: UMD bundle (used by the score view).
     const osmd = fetchPackage('opensheetmusicdisplay@3.0.0', work);
     copy(join(osmd, 'build', 'opensheetmusicdisplay.min.js'), join(VENDOR, 'opensheetmusicdisplay.min.js'));

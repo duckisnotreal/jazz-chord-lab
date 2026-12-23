@@ -339,6 +339,52 @@ const PARTS = {
     check((await page.textContent('#ear-play')) === 'Play' && (await page.getAttribute('html', 'lang')) === 'en', 'and back to English');
   },
 
+  /** What comes out of the page is measured: on every tab, after another app took the sound, and when the recordings do not arrive. */
+  async sound({ base, open, check }) {
+    const listen = () => {
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (to instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+          if (window.__ctx !== this.context) window.__ear = this.context.createAnalyser(); // one for all that plays
+          window.__ctx = this.context;
+          connect.call(this, window.__ear);
+        }
+        return connect.call(this, to, ...rest);
+      };
+      window.__peak = () => {
+        if (!window.__ear) return 0;
+        const x = new Float32Array(window.__ear.fftSize);
+        window.__ear.getFloatTimeDomainData(x);
+        return Math.max(...x.map(Math.abs));
+      };
+    };
+    const hears = (page) => page.waitForFunction(() => window.__peak() > 0.01, null, { timeout: 4000, polling: 20 }).then(() => true, () => false);
+    const hush = (page) => page.waitForFunction(() => window.__peak() < 0.001, null, { timeout: 8000 });
+    const context = { ...devices['iPhone 13'], defaultBrowserType: undefined };
+    const taps = async (page, how) => {
+      await page.goto(`${base}/#jazzier`);
+      await page.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
+      await page.tap('#jz-play-new');
+      check(await hears(page), `${how}: Jazzier plays`);
+      await page.tap('#jz-play-new');
+      await hush(page);
+      await page.evaluate(() => { location.hash = '#ear'; });
+      await page.tap('#ear-play');
+      check(await hears(page), `${how}: Ear training plays`);
+      await hush(page);
+    };
+    const page = await open({ context });
+    await page.addInitScript(listen);
+    await taps(page, 'normally');
+    await page.evaluate(() => window.__ctx.suspend());
+    await page.tap('#ear-replay');
+    check(await hears(page), 'it plays again after another app took the sound');
+    const slow = await open({ context });
+    await slow.addInitScript(listen);
+    await slow.route(/vendor\/band\/piano/, () => {}); // no answer, ever
+    await taps(slow, 'without the recordings');
+  },
+
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });
@@ -364,9 +410,11 @@ const PARTS = {
       const noise = Float32Array.from({ length: 60 * 22050 }, () => Math.random() * 0.1);
       const began = performance.now();
       const { notes } = await hearPiano(noise, { shouldStop: () => performance.now() - began > 500 });
-      return { notes, pieces: (performance.now() - began) / 1000 / seconds };
+      const silent = await hearPiano(new Float32Array(20 * 22050));
+      return { notes, pieces: (performance.now() - began) / 1000 / seconds, silent: silent.seconds };
     });
     check(stopped.notes === null && stopped.pieces < 2, `it stops when asked (after ${stopped.pieces.toFixed(1)} of 9 pieces)`);
+    check(stopped.silent === 0, 'silence says nothing about how fast it is');
     await page.evaluate(async () => {
       const { createMix, loadSounds, strike } = await import('/src/band/player.js');
       const sr = 44100;

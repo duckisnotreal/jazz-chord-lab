@@ -4,6 +4,8 @@
 // Both stream mono PCM chunks (~0.5 s) to a callback.
 // Pure helpers (canCaptureTabAudio, describeCaptureFailure) run anywhere.
 
+import { setRecording } from '../audio/sound.js';
+
 const MSG_CANCELLED = "Sharing was cancelled. Click Listen and choose the video's tab.";
 const MSG_NO_AUDIO =
   "No sound came through. In Chrome's box, pick the tab and switch on **Also share tab audio**.";
@@ -181,6 +183,7 @@ async function capture(tab, onPcm, env) {
  */
 export async function openMicrophone(onPcm, env = {}) {
   const nav = env.nav ?? globalThis.navigator;
+  setRecording(true, nav);
   // Made before the first await: Safari only starts a context inside the click.
   const ctx = new (env.AudioContext ?? globalThis.AudioContext)();
   let stream;
@@ -190,9 +193,17 @@ export async function openMicrophone(onPcm, env = {}) {
     });
   } catch (err) {
     ctx.close();
+    setRecording(false, nav);
     throw err;
   }
-  return tapStream(stream, ctx, onPcm, env);
+  try {
+    const tap = await tapStream(stream, ctx, onPcm, env);
+    tap.ended.then(() => setRecording(false, nav));
+    return tap;
+  } catch (err) {
+    setRecording(false, nav);
+    throw err;
+  }
 }
 
 /** Send a stream's sound to onPcm until it is stopped or ends. */

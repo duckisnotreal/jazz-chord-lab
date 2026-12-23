@@ -9,7 +9,6 @@ import { estimateTuning } from '../analysis/chroma.js';
 import { LIVE_SECONDS, canFollow, follow, hearClosely, timeFor, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
-import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
 import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
@@ -31,6 +30,7 @@ const LIVE_TUNE = 20; // s of audio that tell how the piano is tuned
 const QUIET = 0.003; // peaks under this are a silent room
 const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
 const PATIENCE = 4000; // ms the piano ear may take to get ready before the quick one starts
+const STUCK = 12_000; // ms without progress before a first version is made
 const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
 const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
@@ -112,8 +112,6 @@ export function initTranscribe(root) {
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
-  // Load Tone.js now (no gesture needed) so the first click plays at once.
-  loadScript(new URL('../../vendor/Tone.js', import.meta.url)).catch(() => {});
   const play = (midis) => piano.playChord(midis).catch(() => {});
 
   const keyboard = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
@@ -354,10 +352,10 @@ export function initTranscribe(root) {
       let loaded = 0;
       const loading = (f = loaded) => {
         loaded = f;
-        if (stale()) return;
+        if (stale() || state.retry) return; // an error with its Try again button stays
         const percent = `${Math.round(f * 100)}%`;
-        if (first) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
-        else if (!late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
+        if (first && state.cache?.notes.length) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
+        else if (first || !late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
       };
       let late = false;
       const warm = warmUp(loading).catch(() => null);
@@ -374,24 +372,35 @@ export function initTranscribe(root) {
         if (stale()) return;
       }
       const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
-      const slow = first || wait > SOON;
+      let slow = first || wait > SOON;
       // On a slow device: a first version now, and a better one when it is ready.
       if (slow && !first) await quickly();
       if (stale()) return;
       if (wait > TOO_LONG) return setStatus('');
       const started = performance.now();
+      let moved = false;
       const progress = (f) => {
-        if (stale()) return;
+        if (f) moved = true;
+        if (stale() || state.retry) return;
         const percent = `${Math.round(f * 100)}%`;
-        if (!slow) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        if (!slow || !state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
         const left = f ? ((performance.now() - started) * (1 - f)) / f / 60_000 : wait / 60;
         setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
       };
       progress(0);
+      // Not as fast as it was the last time: a first version after all.
+      let rescue = null;
+      const watch = setTimeout(() => {
+        if (moved || slow || stale()) return;
+        slow = true;
+        rescue = quickly().then(() => progress(0), () => {});
+      }, STUCK);
       const close = await hearClosely(pcm22, tune, { exclusive, shouldStop: stale, onProgress: progress }).catch((err) => {
         if (stale()) throw err;
         return null; // the quick ear is still there
       });
+      clearTimeout(watch);
+      await rescue;
       if (stale()) return;
       if (close) await show(close, true);
       else if (slow) setStatus('');

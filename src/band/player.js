@@ -1,6 +1,7 @@
 // Plays the band (browser): recorded notes for the tuned instruments, the kit
 // of drum-sounds.js, one room around them. Notes are given to the audio clock a
 // moment ahead, so players, volume and tempo can change while it plays.
+import { wakeSound } from '../audio/sound.js';
 import { DIVISIONS } from '../export/engrave.js';
 import { drumSound } from './drum-sounds.js';
 import { DRUM } from './parts.js';
@@ -211,11 +212,11 @@ export function createBand(on) {
     async play(parts, { bpm, beats, swing, loop, from = 0, countIn = 0 }) {
       stop();
       const my = turn;
-      if (!ctx) {
-        ctx = new AudioContext();
+      const now = wakeSound();
+      if (now !== ctx) {
+        ctx = now;
         mix = createMix(ctx);
       }
-      await ctx.resume();
       const needed = Object.keys(parts).filter((id) => parts[id].length && volume[id] !== 0);
       await Promise.all([...new Set([...needed, ...(countIn ? ['drums'] : [])])].map(load));
       if (my !== turn) return false;
