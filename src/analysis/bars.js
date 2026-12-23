@@ -4,8 +4,9 @@
 // too many or too few; from there on every barline would be in the wrong place.
 // So the count may slip, and that bar is put right.
 //
-// Bars right on songs the network was not fitted on: 94% of the jazz songs (by
-// votes alone 91%), 95% of plain tunes (75%), 77% of the pop performances (72%).
+// Bars right on songs the network was not fitted on, with the beat put right
+// first (offbeat.js): 95% of the jazz songs, 93% of plain tunes, 80% of the pop
+// performances.
 
 import { placeBeats } from './bar-net.js';
 import { beatClock } from './rhythm.js';

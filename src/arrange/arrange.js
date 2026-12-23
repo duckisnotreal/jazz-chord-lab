@@ -11,6 +11,7 @@ import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
+import { onTheBeat } from '../analysis/offbeat.js';
 import { makeSpans } from '../analysis/spans.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -404,7 +405,14 @@ export function arrange(notes, opts = {}) {
       }
     }
   }
-  if (opts.net && beats.length) read ??= readChords(notes, beats, opts.net);
+  if (opts.net && beats.length) {
+    read ??= readChords(notes, beats, opts.net);
+    const better = onTheBeat(beats, read.chords, notes);
+    if (better !== beats) {
+      beats = better;
+      read = readChords(notes, beats, opts.net);
+    }
+  }
   notes = holdBass(notes, beats);
   const top = topLine(notes, split);
   // The chords are named from all that was heard, also what is not written.
