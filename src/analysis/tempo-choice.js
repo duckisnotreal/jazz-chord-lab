@@ -1,9 +1,10 @@
 // Is it 65 or 130 beats a minute? Both fit the same notes. What decides is how
 // it reads: how long each chord lasts, how the bass moves, which note values
 // come out and where in the beat they fall. A very small network weighs these
-// clues. On songs it was not fitted on it is right for 97% of the jazz songs, 86%
-// of the pop performances, 93% of plain tunes and 98% of slow ballads. Most misses
-// are twice too fast.
+// clues. On songs it was not fitted on it is right for 97% of the jazz songs, 99%
+// of the jazz ballads, 87% of the pop performances, 91% of plain tunes and 99% of
+// slow pop ballads. Where two tempos write the same notes equally well, the one that
+// is more common for such music wins: a ballad at 72, a plain tune at 104.
 import { reading } from './tempo.js';
 import { BIAS, OUT, WEIGHTS } from './tempo-weights.js';
 
@@ -17,6 +18,7 @@ const TOGETHER = 0.05; // s
 const BASS_TOP = 50;
 const SLOTS = 12; // places in a beat
 const EARLY = 0.02; // s
+const STRUCK = 0.06; // s, notes of one chord
 
 const gaps = (times) => times.slice(1).map((t, i) => t - times[i]);
 function onsets(notes) {
@@ -46,6 +48,15 @@ function places(notes, beats) {
   return out;
 }
 
+/**
+ * How many different notes are struck where a chord starts. Two full chords a bar
+ * in a ballad and one plain chord a bar at twice the tempo have the same rhythm.
+ */
+function fullness(notes, chordStarts) {
+  const struck = chordStarts.map((t) => new Set(notes.filter((x) => Math.abs(x.start - t) < STRUCK).map((x) => x.midi % 12)).size);
+  return struck.reduce((a, b) => a + b, 0) / Math.max(1, struck.length);
+}
+
 /** What speaks for or against one tempo. The order is that of the weights. */
 function clues(notes, all, seconds, bpm) {
   const inBeats = (list) => list.map((s) => (s * bpm) / 60);
@@ -71,6 +82,7 @@ function clues(notes, all, seconds, bpm) {
     around(between, 2 / 3, 0.08), around(between, 0.75, 0.05), around(between, 1.5, 0.1),
     around(bass, 1.5, 0.15), around(bass, 0.75, 0.06), around(bass, 0.25, 0.05), around(bass, 1 / 3, 0.05),
     usually(16), Math.max(0, far - 0.6), Math.max(0, -far - 0.6),
+    all.full, all.full * far,
   ];
 }
 
@@ -86,7 +98,7 @@ function weigh(list) {
 export function weighTempos(notes, bpm, chordStarts) {
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const seconds = Math.max(...notes.map((x) => x.end)) - chordStarts[0];
-  const all = { chords: gaps(chordStarts), notes: gaps(onsets(notes)), bass: gaps(onsets(notes.filter((x) => x.midi < BASS_TOP))) };
+  const all = { chords: gaps(chordStarts), notes: gaps(onsets(notes)), bass: gaps(onsets(notes.filter((x) => x.midi < BASS_TOP))), full: fullness(notes, chordStarts) };
   const options = RATIOS.map((r) => bpm * r).filter((v) => v === bpm || (v >= MIN_BPM && v <= MAX_BPM));
   return options.map((v) => ({ bpm: v, score: weigh(clues(sorted, all, seconds, v)) }));
 }

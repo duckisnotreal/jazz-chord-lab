@@ -111,6 +111,8 @@ test('agreement: what the quick ear is sure of, the close one should have', () =
   assert.equal(agreement(quick, quick.map((x) => ({ ...x, start: x.start + 0.03 }))), 1);
   assert.equal(agreement(quick, quick.slice(0, 3)), 0.3);
   assert.equal(agreement(quick.map((x) => ({ ...x, amp: 0.1 })), []), 1, 'nothing sure to compare with');
+  assert.equal(agreement(quick.slice(0, 3), []), 0, 'a short clip that is no piano keeps its first sheet');
+  assert.equal(agreement(quick.slice(0, 3), quick.slice(4, 6)), 1, 'too few to tell');
 });
 
 // ---- live ----

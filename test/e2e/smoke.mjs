@@ -429,8 +429,18 @@ const PARTS = {
     await taps(slow, 'without the recordings');
   },
 
-  /** The score drawer never arrives: its error stays, and Try again draws the sheet. */
-  async nodrawer({ base, open, check }) {
+  /** A library never arrives: its error stays, and Try again gets it. */
+  async nolibrary({ base, open, check }) {
+    const ear = await open();
+    await ear.route(/basic-pitch\/toMidi\.js/, () => {}); // no answer, ever
+    await ear.goto(`${base}/#transcribe`);
+    await ear.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await ear.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await ear.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
+    await ear.unroute(/basic-pitch\/toMidi\.js/);
+    await ear.click('#tx-retry');
+    await ear.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check(true, 'Try again gets a part of the quick ear that did not arrive');
     const page = await open();
     const drawer = /opensheetmusicdisplay\.min\.js/;
     await page.route(drawer, () => {}); // no answer, ever

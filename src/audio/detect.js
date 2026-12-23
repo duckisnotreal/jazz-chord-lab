@@ -20,6 +20,7 @@ const DEDUPE_SEC = 0.05;
 const CHUNK_SEC = 30;
 const CHUNK_OVERLAP = 2;
 const LIB_LIMIT = 30_000; // ms for a few small files
+const LIB_FILES = ['basic-pitch/index.js', 'basic-pitch/inference.js', 'basic-pitch/toMidi.js', 'tf-shim.js', 'midi-stub.js'];
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
@@ -144,6 +145,9 @@ export function loadEngine() {
   if (!engine) {
     engine = (async () => {
       await loadScript(new URL('../../vendor/tf.min.js', import.meta.url));
+      // First as plain downloads, which can be tried again: a browser never asks
+      // again for a module whose request hangs.
+      await Promise.all(LIB_FILES.map((f) => download(new URL(`../../vendor/${f}`, import.meta.url))));
       const lib = await within(import('../../vendor/basic-pitch/index.js'), LIB_LIMIT);
       if (!lib) throw new Error('The download stopped');
       const fetchFunc = async (url) => new Response(await download(url), { headers: { 'content-type': String(url).endsWith('.json') ? 'application/json' : 'application/octet-stream' } });
