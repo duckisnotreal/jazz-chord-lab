@@ -1,0 +1,13 @@
+{
+  "name": "jazz-chord-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jazz chord transcriber, voicings, sheet music and ear training. Static site, no build step.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "vendor": "node scripts/vendor.mjs",
+    "e2e": "node scripts/make-fixture.mjs && node test/e2e/smoke.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

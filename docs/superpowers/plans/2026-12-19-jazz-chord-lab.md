@@ -243,10 +243,10 @@ voicing= per span, detected notes strictly between bass and melody whose pc ∈ 
   - `openAndCapture(url:string, onPcm:(chunk:Float32Array, sr:number)=>void):Promise<{stop:()=>void}>`. `window.open(url,'_blank')`, then `getDisplayMedia({video:true,audio:{suppressLocalAudioPlayback:false}, preferCurrentTab:false, selfBrowserSurface:'exclude'})`. Stop the video track, pipe the audio through an AudioWorklet (blob URL) to `onPcm` every ~0.5 s. Throws when there's no audio track.
   - `decodeFile(file:File):Promise<{pcm:Float32Array, sr:number, duration:number}>`: mono mixdown.
   - `toBasicPitchRate(pcm, sr):Promise<Float32Array>`: OfflineAudioContext resample to 22050.
-  - `detectNotes(pcm22k:Float32Array, onProgress?:(f:number)=>void):Promise<Note[]>`. Basic Pitch (`https://cdn.jsdelivr.net/npm/@spotify/basic-pitch@1.0.1/+esm`, model `./vendor/basic-pitch-model/model.json`), processed per `planChunks` with times offset, de-duplicating notes across overlaps. Thresholds onset 0.5, frame 0.3, min length 0.11 s. `amp` = mean frame activation.
+  - `detectNotes(pcm22k:Float32Array, onProgress?:(f:number)=>void):Promise<Note[]>`. Basic Pitch (vendored by `scripts/vendor.mjs` under `vendor/basic-pitch/`, no CDN at runtime; model `./vendor/basic-pitch-model/model.json`), processed per `planChunks` with times offset, de-duplicating notes across overlaps. Thresholds onset 0.5, frame 0.3, min length 0.11 s. `amp` = mean frame activation.
   - `piano.playChord(midis:number[], dur=1.5)`, `piano.playSequence(chords:number[][], beatSec=0.9)`, `piano.ready():Promise<void>`. Tone.js Sampler with Salamander samples from `https://tonejs.github.io/audio/salamander/`. Start the AudioContext only on a click.
 - [ ] **Step 1: Failing tests** for the pure helpers: `canCaptureTabAudio` with a Chrome desktop UA plus `getDisplayMedia` → true; Safari UA → false; Android Chrome UA → false (Review Focus 5). `describeCaptureFailure` returns the texts above for `{name:'NotAllowedError'}` and for a stream whose `getAudioTracks()` returns `[]` (Review Focus 2).
-- [ ] **Step 2:** FAIL → **Step 3:** implement. Copy `node_modules/@spotify/basic-pitch/model/*` into `vendor/basic-pitch-model/` (install as a devDependency only, to copy the model). **Step 4:** PASS
+- [ ] **Step 2:** FAIL → **Step 3:** implement. Run `node scripts/vendor.mjs` (npm pack of exact versions; writes `vendor/`, committed; no devDependency). **Step 4:** PASS
 - [ ] **Step 5:** Commit `"audio input, note detection, piano sound"`
 
 ### Task 9: Transcribe tab UI
