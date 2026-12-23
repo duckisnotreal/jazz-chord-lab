@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evenBars, findBars } from '../src/analysis/bars.js';
 import { barClues } from '../src/analysis/bar-net.js';
-import { MEAN, WEIGHTS, AROUND } from '../src/analysis/bar-weights.js';
+import { DATA, HIDDEN, MEAN, SCALE, WIDE } from '../src/analysis/bar-weights.js';
 
 const half = (list) => list.map((b) => b * 0.5);
 const steps = (n) => half(Array.from({ length: n }, (_, i) => i));
@@ -105,6 +105,10 @@ test('the clues of a beat fit the weights', () => {
   const s = song();
   const clues = barClues(s.beats, s.played, 0);
   assert.equal(clues.length, s.beats.length * MEAN.length);
-  assert.equal(WEIGHTS[0].length, MEAN.length * (2 * AROUND + 1));
+  assert.equal(SCALE.length, MEAN.length);
+  // one layer over WIDE beats, two passes with three gates each, one row for each place in the bar
+  const near = HIDDEN * MEAN.length * WIDE + HIDDEN;
+  const pass = 3 * (2 * HIDDEN * HIDDEN + 2 * HIDDEN);
+  assert.equal(atob(DATA).length, 2 * (near + 2 * pass + 4 * 2 * HIDDEN + 4));
   assert.ok(clues.every(Number.isFinite));
 });

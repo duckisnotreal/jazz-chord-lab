@@ -1,8 +1,9 @@
 // Which beat of the bar is each beat? Chord changes and bass notes tell most, but
-// beats 1 and 3 look alike in many songs. A very small network weighs what
-// happens on each beat and on the beats around it: how long the new chord lasts,
-// how low and long the bass note is, the melody, how loud and full the beat is.
-import { AROUND, BIAS, MEAN, OUT, OUT_BIAS, SCALE, SLIP, WEIGHTS } from './bar-weights.js';
+// beats 1 and 3 look alike in many songs. A small network reads through the whole
+// song, forwards and backwards, and weighs what happens on each beat: how long the
+// new chord lasts, how low and long the bass note is, the melody, how loud and full
+// the beat is.
+import { DATA, HIDDEN, MEAN, SCALE, SLIP, STEP, WIDE } from './bar-weights.js';
 
 const NEAR = 0.3; // of a beat
 const LONG = 2; // the cap for lengths: of 4 beats for a chord, of 2 for a note
@@ -89,16 +90,67 @@ export function barClues(beats, { chords, bass, melody, notes }, first) {
   return out;
 }
 
-/** For each beat how well it fits as beat 1, 2, 3 and 4 of the bar. */
+/** The weights, kept as text: two bytes a number, one list after the other. */
+function unpack() {
+  const text = atob(DATA);
+  let at = 0;
+  const take = (n) => Float32Array.from({ length: n }, () => {
+    const v = text.charCodeAt(at++) | (text.charCodeAt(at++) << 8);
+    return ((v << 16) >> 16) * STEP;
+  });
+  const reader = () => ({ x: take(3 * HIDDEN * HIDDEN), h: take(3 * HIDDEN * HIDDEN), xb: take(3 * HIDDEN), hb: take(3 * HIDDEN) });
+  return { near: take(HIDDEN * CLUES * WIDE), nearB: take(HIDDEN), on: reader(), back: reader(), out: take(PER_BAR * 2 * HIDDEN), outB: take(PER_BAR) };
+}
+
+/** row `r` of a matrix times a list */
+const dot = (m, r, v) => {
+  let s = 0;
+  for (let k = 0; k < v.length; k++) s += m[r * v.length + k] * v[k];
+  return s;
+};
+const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+
+/** One pass through the song (a gated recurrent unit): what is remembered at every beat. */
+function pass({ x, h, xb, hb }, rows, order) {
+  const out = [];
+  let mind = new Float32Array(HIDDEN);
+  for (const b of order) {
+    const v = rows[b];
+    const next = new Float32Array(HIDDEN);
+    for (let i = 0; i < HIDDEN; i++) {
+      const gate = (g) => dot(x, g * HIDDEN + i, v) + xb[g * HIDDEN + i];
+      const held = (g) => dot(h, g * HIDDEN + i, mind) + hb[g * HIDDEN + i];
+      const reset = sigmoid(gate(0) + held(0));
+      const keep = sigmoid(gate(1) + held(1));
+      next[i] = (1 - keep) * Math.tanh(gate(2) + reset * held(2)) + keep * mind[i];
+    }
+    out[b] = mind = next;
+  }
+  return out;
+}
+
+let net;
+
+/** For each beat how well it fits as beat 1, 2, 3 and 4 of the bar, read through the song in both directions. */
 function read(clues, n) {
-  const at = (b, c) => (b < 0 || b >= n ? 0 : (clues[b * CLUES + c] - MEAN[c]) / SCALE[c]);
-  return Array.from({ length: n }, (_, b) => {
-    const hidden = WEIGHTS.map((row, h) => {
-      let s = BIAS[h];
-      for (let k = 0; k <= 2 * AROUND; k++) for (let c = 0; c < CLUES; c++) s += row[k * CLUES + c] * at(b + k - AROUND, c);
+  net ??= unpack();
+  const { near, nearB, out, outB } = net;
+  const rows = Array.from({ length: n }, (_, b) =>
+    Float32Array.from({ length: HIDDEN }, (_, h) => {
+      let s = nearB[h];
+      for (let k = 0; k < WIDE; k++) {
+        const at = b + k - (WIDE - 1) / 2;
+        if (at < 0 || at >= n) continue;
+        for (let c = 0; c < CLUES; c++) s += near[(h * CLUES + c) * WIDE + k] * ((clues[at * CLUES + c] - MEAN[c]) / SCALE[c]);
+      }
       return Math.tanh(s);
-    });
-    return OUT.map((row, p) => row.reduce((s, w, h) => s + w * hidden[h], OUT_BIAS[p]));
+    }));
+  const beats = rows.map((_, b) => b);
+  const on = pass(net.on, rows, beats);
+  const back = pass(net.back, rows, [...beats].reverse());
+  return rows.map((_, b) => {
+    const both = [...on[b], ...back[b]];
+    return Array.from({ length: PER_BAR }, (_, p) => dot(out, p, both) + outB[p]);
   });
 }
 
