@@ -181,6 +181,7 @@ export const ENTRIES = [
   ['nobody, I play it', 'không ai, tôi tự chơi'],
   ['▶ Play the band', '▶ Phát ban nhạc'],
   ['Loading the band…', 'Đang tải ban nhạc…'],
+  ['Count in', 'Đếm vào'],
   ['Repeat', 'Lặp lại'],
   ['Try another version', 'Thử bản khác'],
   ['Bars', 'Các ô nhịp'],

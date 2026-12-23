@@ -21,6 +21,7 @@ const AHEAD = 0.25; // s
 const AHEAD_HIDDEN = 2.5; // a page in the background wakes up once a second
 const EVERY = 60; // ms
 const START = 0.12;
+const CLICK = 0.45; // loudness of the count-in
 const LOOSE = 0.007; // s, players are never exactly together
 const DRUMS = 0.7;
 const LOUD = 2; // all together, before the limiter
@@ -160,6 +161,12 @@ export function createBand(on) {
   const tick = () => {
     const now = ctx.currentTime;
     const until = now + (document.hidden ? AHEAD_HIDDEN : AHEAD);
+    while (run.clicks.length && timeAt(run.clicks[0]) <= until) {
+      const at = Math.max(now, timeAt(run.clicks.shift()));
+      const source = strike(ctx, run.out, ready.get('drums'), { id: 'drums', midi: DRUM.rim, amp: CLICK }, at, 0);
+      source.begins = at;
+      run.sources.add(source);
+    }
     for (;;) {
       if (run.next >= run.notes.length) {
         if (!run.loop || !run.notes.length) break;
@@ -183,7 +190,7 @@ export function createBand(on) {
     }
     const beat = beatAt(now);
     const end = run.loop ? Infinity : (run.round + 1) * run.beats;
-    if (beat >= 0) on.onBeat(beat < end ? beat % run.beats : run.beats - 0.01);
+    if (beat >= run.from) on.onBeat(beat < end ? beat % run.beats : run.beats - 0.01);
     if (beat > end + 1.5) {
       stop();
       on.onEnd();
@@ -197,10 +204,10 @@ export function createBand(on) {
       if (value > 0 && ctx) load(id).catch(() => {});
     },
     /**
-     * Call it from a click: it starts the sound of the page.
+     * Call it from a click: it starts the sound of the page. countIn = beats clicked before the band starts.
      * @returns {Promise<boolean>} false when stop() came first
      */
-    async play(parts, { bpm, beats, swing, loop, from = 0 }) {
+    async play(parts, { bpm, beats, swing, loop, from = 0, countIn = 0 }) {
       stop();
       const my = turn;
       if (!ctx) {
@@ -208,13 +215,14 @@ export function createBand(on) {
         mix = createMix(ctx);
       }
       await ctx.resume();
-      await Promise.all(Object.keys(parts).filter((id) => parts[id].length && volume[id] !== 0).map(load));
+      const needed = Object.keys(parts).filter((id) => parts[id].length && volume[id] !== 0);
+      await Promise.all([...new Set([...needed, ...(countIn ? ['drums'] : [])])].map(load));
       if (my !== turn) return false;
       const out = ctx.createGain();
       out.connect(mix);
       const notes = inOrder(parts);
       const next = notes.findIndex((n) => n.div >= from * DIVISIONS);
-      run = { notes, next: next < 0 ? notes.length : next, round: 0, time: ctx.currentTime + START, beat: from, bpm, beats, swing, loop, out, sources: new Set(), timer: 0 };
+      run = { notes, next: next < 0 ? notes.length : next, round: 0, time: ctx.currentTime + START, beat: from - countIn, from, clicks: Array.from({ length: countIn }, (_, i) => from - countIn + i), bpm, beats, swing, loop, out, sources: new Set(), timer: 0 };
       run.timer = setInterval(tick, EVERY);
       tick();
       return true;

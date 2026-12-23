@@ -267,9 +267,11 @@ const PARTS = {
     });
     await page.waitForSelector('#bd-dl-xml[href]');
     check((await players()) === 'Trumpet Saxophone Piano Bass Drums', 'the score has the players that are on');
+    const pressed = Date.now();
     await page.click('#bd-play');
     await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
     check((await page.textContent('#bd-play')).includes('Stop'), 'playing lights the bar that sounds');
+    check(Date.now() - pressed > 1700, 'after a bar of counting in');
     await page.uncheck('#bd-players input[value="piano"]');
     await page.check('#bd-players input[value="strings"]');
     await page.waitForFunction(() => document.querySelector('.bd-bar:nth-child(1)') && [...document.querySelectorAll('.bd-bar')][1].classList.contains('sounding'), null, { timeout: 10_000 });

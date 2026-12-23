@@ -28,7 +28,7 @@ export function initBand(root) {
   const ui = {
     form: $('bd-form'), input: $('bd-input'), problem: $('bd-problem'), styles: $('bd-styles'), each: $('bd-each'), eachField: $('bd-each-field'),
     tempo: $('bd-tempo'), players: $('bd-players'), lead: $('bd-lead'), leadField: $('bd-lead-field'), result: $('bd-result'), play: $('bd-play'),
-    loop: $('bd-loop'), again: $('bd-again'), status: $('bd-status'), bars: $('bd-bars'), more: $('bd-more'), print: $('bd-print'),
+    loop: $('bd-loop'), count: $('bd-count'), again: $('bd-again'), status: $('bd-status'), bars: $('bd-bars'), more: $('bd-more'), print: $('bd-print'),
   };
   const state = {
     /** chords sent from the Transcribe tab with their places and the melody */ sent: null,
@@ -70,7 +70,7 @@ export function initBand(root) {
     light(-1);
     showPlaying();
   };
-  const start = async (from = 0) => {
+  const start = async (from = 0, countIn = 0) => {
     if (!state.song) return;
     ui.status.textContent = '';
     state.loading = true;
@@ -78,7 +78,7 @@ export function initBand(root) {
     try {
       // All parts, so a player can be switched on while the band plays.
       const { song } = state;
-      const on = await band.play(state.parts, { bpm: state.bpm, beats: song.total / DIVISIONS, swing: swing(), loop: ui.loop.checked, from });
+      const on = await band.play(state.parts, { bpm: state.bpm, beats: song.total / DIVISIONS, swing: swing(), loop: ui.loop.checked, from, countIn });
       if (!on) return;
     } catch {
       ui.status.textContent = "Couldn't load the instruments. Check your connection and try again.";
@@ -86,7 +86,7 @@ export function initBand(root) {
     state.loading = false;
     showPlaying();
   };
-  ui.play.addEventListener('click', () => (band.playing || state.loading ? quiet() : start()));
+  ui.play.addEventListener('click', () => (band.playing || state.loading ? quiet() : start(0, ui.count.checked ? state.song.per : 0)));
   ui.loop.addEventListener('change', () => band.set({ loop: ui.loop.checked }));
 
   // --- The chart -----------------------------------------------------------------
