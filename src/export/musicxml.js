@@ -1,7 +1,7 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
 // Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
 // Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
-import { octaveOf, pc, spellNote, spellRoot } from '../music/theory.js';
+import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -244,7 +244,7 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
 
 export function keyXml(key) {
   const major = key.mode === 'minor' ? pc(key.tonic + 3) : pc(key.tonic);
-  return `<key><fifths>${FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
+  return `<key><fifths>${major === 6 && usesFlats(key) ? -6 : FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
 }
 
 /** The tempo mark of the first bar. */

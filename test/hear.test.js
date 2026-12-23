@@ -5,7 +5,7 @@ import { fromHalf, unpackWeights } from '../src/hear/weights.js';
 import { PIECE, STEP, planPieces } from '../src/hear/hear.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
-import { agreement } from '../src/hear/ears.js';
+import { agreement, noticeCrash, tooMuch } from '../src/hear/ears.js';
 import { estimateTuning } from '../src/analysis/chroma.js';
 import { retune } from '../src/audio/detect.js';
 import { chordNet } from './chord-net-helper.js';
@@ -148,4 +148,31 @@ test('live: a long song keeps its first chords, in order and without gaps', () =
 test('live: silence has no chord', () => {
   const live = createLive(chordNet());
   assert.deepEqual(live.hear([], 0, 2), { notes: [], chart: [], current: null });
+});
+
+test('the piano ear rests after it crashed this tab, not because another tab uses it', () => {
+  const store = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  };
+  const day = 24 * 3600 * 1000;
+  const old = [globalThis.localStorage, globalThis.sessionStorage].map((v, i) => [['localStorage', 'sessionStorage'][i], v]);
+  const use = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  try {
+    use('localStorage', store());
+    use('sessionStorage', store());
+    noticeCrash(0);
+    assert.equal(tooMuch(0), false, 'a first visit');
+    sessionStorage.setItem('piano-ear', 'working');
+    const crashed = sessionStorage;
+    use('sessionStorage', store()); // another tab opens
+    noticeCrash(0);
+    assert.equal(tooMuch(0), false);
+    use('sessionStorage', crashed); // the first tab comes back after a crash
+    noticeCrash(10 * day);
+    assert.equal(tooMuch(11 * day), true);
+    assert.equal(tooMuch(41 * day), false, 'another chance after a month');
+  } finally {
+    for (const [name, value] of old) use(name, value);
+  }
 });

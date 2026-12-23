@@ -1,7 +1,7 @@
 // Music theory core: pitch classes, key-aware spelling, display symbols.
 
 /** @typedef {{start:number,end:number,midi:number,amp:number}} Note   // seconds, MIDI 21-108, amp 0..1 (confidence) */
-/** @typedef {{tonic:number,mode:'major'|'minor',score:number}} Key     // tonic = pitch class 0-11 */
+/** @typedef {{tonic:number,mode:'major'|'minor',score:number,sharps?:boolean}} Key     // tonic = pitch class 0-11; sharps: F# major, not Gb */
 /** @typedef {{symbol:string,root:number,quality:string,bass:number|null,tones:number[],score:number}} ChordGuess
  *   symbol is ASCII ('Bb7b9', 'F/A'); display via prettySymbol(); tones = pitch classes */
 /** @typedef {{start:number,end:number,notes:Note[],chord:ChordGuess,candidates:ChordGuess[],unsure:boolean}} ChordSpan */
@@ -10,9 +10,10 @@
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-// Major-key tonics (pitch classes) that are spelled with flats: F, Bb, Eb, Ab, Db.
-// Tonic 6 is spelled F# (sharps).
-const FLAT_MAJOR_TONICS = new Set([5, 10, 3, 8, 1]);
+// Major-key tonics (pitch classes) that are spelled with flats: F, Bb, Eb, Ab, Db
+// and Gb, as jazz charts have it (F# only when the key asks for sharps).
+const G_FLAT = 6;
+const FLAT_MAJOR_TONICS = new Set([5, 10, 3, 8, 1, G_FLAT]);
 
 /** Pitch class 0-11 of a MIDI note number. */
 export function pc(midi) {
@@ -27,7 +28,7 @@ export function pc(midi) {
 export function usesFlats(key) {
   if (!key) return true;
   const majorTonic = key.mode === 'minor' ? pc(key.tonic + 3) : pc(key.tonic);
-  return FLAT_MAJOR_TONICS.has(majorTonic);
+  return FLAT_MAJOR_TONICS.has(majorTonic) && !(majorTonic === G_FLAT && key.sharps);
 }
 
 /**
@@ -39,6 +40,7 @@ export function spellPc(p, key) {
   const noAccidentals = key && pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic) === 0;
   if (!key || noAccidentals) return FLAT_NAMES[pc(p)];
   if (!usesFlats(key)) return SHARP_NAMES[pc(p)];
+  if (pc(p) === 11 && pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic) === G_FLAT) return 'Cb';
   return pc(p) === 6 ? 'Gb' : FLAT_NAMES[pc(p)]; // no flat key has an F# (Db major has Gb)
 }
 

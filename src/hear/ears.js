@@ -17,28 +17,35 @@ const FEW = 8; // notes that say nothing yet
 const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the music
 export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
 
-// A phone that runs out of memory closes the page without a word. So a mark is
-// left while the model works; found again at the next visit, it means that the
-// model is too much for this device.
+// A phone that runs out of memory closes the page without a word and opens it
+// again. So a mark is left in this tab while the model works; found again when
+// the page starts, it means that the model is too much for this device. After a
+// month it gets another chance.
 const MARK = 'piano-ear';
-const store = {
-  get: () => { try { return localStorage.getItem(MARK); } catch { return null; } },
-  set: (v) => { try { v ? localStorage.setItem(MARK, v) : localStorage.removeItem(MARK); } catch { /* private window */ } },
-};
+const REST = 30 * 24 * 3600 * 1000; // ms
+const put = (store, value) => { try { value ? store().setItem(MARK, value) : store().removeItem(MARK); } catch { /* private window */ } };
+const get = (store) => { try { return store().getItem(MARK); } catch { return null; } };
+const tab = () => sessionStorage;
+const device = () => localStorage;
 let working = 0;
 async function guarded(work) {
-  if (!working++) store.set('working');
+  if (!working++) put(tab, 'working');
   try {
     return await work();
   } finally {
-    if (!--working) store.set('');
+    if (!--working) put(tab, '');
   }
 }
-if (typeof window !== 'undefined') {
-  if (store.get() === 'working') store.set('too much');
-  window.addEventListener('pagehide', () => working && store.set('')); // closed by the person, not by a crash
+/** Call it when the page starts. */
+export function noticeCrash(now = Date.now()) {
+  if (get(tab) === 'working') put(device, String(now));
+  put(tab, '');
 }
-const tooMuch = () => store.get() === 'too much';
+export const tooMuch = (now = Date.now()) => now - Number(get(device) ?? -Infinity) < REST;
+if (typeof window !== 'undefined') {
+  noticeCrash();
+  window.addEventListener('pagehide', () => working && put(tab, '')); // closed by the person, not by a crash
+}
 
 let ready = null; // Promise<{engine, seconds}>
 let speed = null; // what it gave

@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, makeQuestion, checkAnswer, INVERSIONS } from '../src/ear/drills.js';
 import { progress } from '../src/ear/progress.js';
-import { chordTones } from '../src/music/chords.js';
+import { chordTones, parseSymbol } from '../src/music/chords.js';
 import { seededRng } from './helpers.js';
 
 const pcs = (midis) => [...new Set(midis.map((m) => m % 12))].sort((a, b) => a - b);
@@ -136,10 +136,7 @@ test('L7 extension chords: answers come from the level and are voiced fully', ()
   assertComfortable(q.play[0]);
 });
 
-const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-const sharp = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const rootOf = (sym) => sym.match(/^[A-G][#b]?/)[0];
-const pcOfName = (sym) => Math.max(flat.indexOf(rootOf(sym)), sharp.indexOf(rootOf(sym)));
+const pcOfName = (sym) => parseSymbol(sym).root;
 const qualityOf = (sym) => sym.replace(/^[A-G][#b]?/, '');
 // what each chord sounds like: sorted pitch classes (octaves ignored)
 const sounds = (play) => play.map((c) => c.map((m) => m % 12).sort((a, b) => a - b).join(','));
