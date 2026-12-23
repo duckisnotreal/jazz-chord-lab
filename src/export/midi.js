@@ -72,11 +72,11 @@ function noteTrack(name, events, ch, swing) {
  * @returns {Uint8Array}
  */
 export function toMidi(arr) {
-  const { voices, swing } = engrave(arr);
+  const { voices, measure, swing } = engrave(arr);
   const usPerQuarter = Math.round(60_000_000 / (arr.bpm || 120));
   const conductor = track([
     { tick: 0, bytes: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] },
-    { tick: 0, bytes: [0xff, 0x58, 0x04, 4, 2, 24, 8] },
+    { tick: 0, bytes: [0xff, 0x58, 0x04, measure / DIVISIONS, 2, 24, 8] },
   ]);
   const header = chunk('MThd', [0, 1, 0, 3, (TICKS >> 8) & 0xff, TICKS & 0xff]);
   return new Uint8Array([

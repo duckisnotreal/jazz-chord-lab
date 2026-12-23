@@ -2,7 +2,7 @@
 // Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
 // Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
 import { octaveOf, pc, spellNote, spellRoot } from '../music/theory.js';
-import { DIVISIONS, MEASURE, engrave, pieces } from './engrave.js';
+import { DIVISIONS, engrave, pieces } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -123,13 +123,13 @@ function unsureXml(offset) {
  * One voice of one bar as written pieces: notes and the rests between them.
  * @returns {{pos:number,dur:number,notes:{midi:number}[],from:number,tieStop:boolean,tieStart:boolean}[]}
  */
-function written(events, lo) {
-  const hi = lo + MEASURE;
+function written(events, lo, measure) {
+  const hi = lo + measure;
   const out = [];
   let pos = lo;
   const put = (start, end, event) => {
     let at = start;
-    for (const dur of pieces(start - lo, end - start)) {
+    for (const dur of pieces(start - lo, end - start, measure)) {
       out.push({
         pos: at,
         dur,
@@ -189,14 +189,14 @@ function tuplet(piece) {
  * (harmony, unsure) placed before the first note at each position.
  * spell(midi, div) gives a note's name; stem is '' where the hand has one voice. A hand's second voice has no visible rests.
  */
-function voiceXml(events, lo, voice, spell, stem, marks = []) {
+function voiceXml(events, lo, measure, voice, spell, stem, marks = []) {
   const staff = voice < 5 ? 1 : 2;
   const second = voice === 2 || voice === 6;
-  const list = written(events, lo);
+  const list = written(events, lo, measure);
   if (!list.length) {
     return (
       marks.map((m) => m.xml(m.div - lo)).join('') +
-      `<note><rest measure="yes"/><duration>${MEASURE}</duration><voice>${voice}</voice><type>whole</type><staff>${staff}</staff></note>`
+      `<note><rest measure="yes"/><duration>${measure}</duration><voice>${voice}</voice><type>whole</type><staff>${staff}</staff></note>`
     );
   }
   const beam = beams(list);
@@ -237,8 +237,8 @@ function keyXml(key) {
  */
 export function toMusicXML(arr, meta = {}) {
   const key = arr.key ?? { tonic: 0, mode: 'major' };
-  const { voices, chords, measures, swing } = engrave(arr);
-  const total = measures * MEASURE;
+  const { voices, chords, measures, measure, swing } = engrave(arr);
+  const total = measures * measure;
 
   // Marks attached to voice 1: one harmony per position (the later span wins), unsure words.
   const byDiv = new Map();
@@ -256,20 +256,20 @@ export function toMusicXML(arr, meta = {}) {
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
   for (let m = 0; m < measures; m++) {
-    const [lo, hi] = [m * MEASURE, (m + 1) * MEASURE];
+    const [lo, hi] = [m * measure, (m + 1) * measure];
     const has = (v) => voices[v].some((e) => e.startDiv < hi && e.startDiv + e.durDiv > lo);
     let xml = `<measure number="${m + 1}">`;
     if (m === 0) {
       xml +=
         `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(key)}` +
-        '<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>' +
+        `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
         '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
         '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
         `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
     }
-    const parts = [voiceXml(voices[1], lo, 1, spell, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
-    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, v, spell, v !== 5 ? 'down' : has(6) ? 'up' : ''));
-    xml += parts.join(`<backup><duration>${MEASURE}</duration></backup>`);
+    const parts = [voiceXml(voices[1], lo, measure, 1, spell, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
+    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, spell, v !== 5 ? 'down' : has(6) ? 'up' : ''));
+    xml += parts.join(`<backup><duration>${measure}</duration></backup>`);
     body += `${xml}</measure>`;
   }
 

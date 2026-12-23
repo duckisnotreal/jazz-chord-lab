@@ -189,13 +189,14 @@ test('keyFromChords: a cadence to F decides for F over C', () => {
 
 /** Measures' voice sums, ties, beams and tuplets of a score. */
 function checkScore(xml) {
+  const bar = 12 * Number(/<beats>(\d)<\/beats>/.exec(xml)[1]);
   for (const [, m] of xml.matchAll(/<measure [^>]*>([\s\S]*?)<\/measure>/g)) {
     const sums = {};
     for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
       const v = /<voice>(\d)/.exec(x)[1];
       if (!x.includes('<chord/>')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
     }
-    for (const s of Object.values(sums)) assert.equal(s, 48);
+    for (const s of Object.values(sums)) assert.equal(s, bar);
     const count = (re) => (m.match(re) ?? []).length;
     assert.equal(count(/<beam number="1">begin/g), count(/<beam number="1">end/g));
     assert.equal(count(/<tuplet type="start"/g), count(/<tuplet type="stop"/g));
@@ -297,4 +298,40 @@ test('random pieces: valid scores, and a key is never struck while it is down', 
     checkScore(toMusicXML(arr));
     assert.ok(keysFree(toMidi(arr)), `round ${round}`);
   }
+});
+
+// ---- 3/4 ----
+
+/** Bass on beat 1, ringing for the bar, and chords on the other beats. */
+const oompah = (bars, perBar, beat = 0.5) => bars.flatMap(([b, v], i) => [
+  n(b, i * perBar * beat, perBar * beat * 0.95, 0.7),
+  ...Array.from({ length: perBar - 1 }, (_, k) => chord(v, (i * perBar + k + 1) * beat, beat * 0.9)).flat(),
+]);
+const TUNE = [[36, [55, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 65]], [36, [55, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 65]], [36, [55, 60, 64]]];
+
+test('a waltz is written in 3/4, the same chords over four beats in 4/4', () => {
+  for (const perBar of [3, 4]) {
+    const arr = arrange(oompah(TUNE, perBar));
+    const xml = toMusicXML(arr);
+    checkScore(xml);
+    assert.ok(xml.includes(`<beats>${perBar}</beats>`), `${perBar} beats`);
+    assert.equal(engrave(arr).measures, TUNE.length);
+    const at = Buffer.from(toMidi(arr)).indexOf(Buffer.from([0xff, 0x58, 0x04]));
+    assert.equal(toMidi(arr)[at + 3], perBar);
+  }
+});
+
+test('a new chord on every beat, or few chords, stays in 4/4', () => {
+  const spans = (starts) => starts.map((b, i) => ({ start: b * 0.5, end: (starts[i + 1] ?? b + 1) * 0.5, notes: [], chord: { symbol: `C${i}`, root: 0, quality: '' } }));
+  const measure = (starts) => engrave(arrOf({ chords: spans(starts), melody: [n(72, 0, 6)] })).measure;
+  assert.equal(measure([0, 1, 2, 3, 4, 5, 6, 7]), 48);
+  assert.equal(measure([0, 3, 6]), 48);
+  assert.equal(measure([0, 3, 6, 9, 12]), 36);
+});
+
+test('pieces: beats stay visible in 3/4', () => {
+  assert.deepEqual(pieces(0, 36, 36), [36]);
+  assert.deepEqual(pieces(12, 24, 36), [24]);
+  assert.deepEqual(pieces(6, 30, 36), [12, 6, 12]);
+  assert.deepEqual(pieces(24, 12, 36), [12]);
 });

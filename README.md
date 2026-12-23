@@ -10,7 +10,7 @@ Nothing to install and no account needed.
 
 **Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
 
-Bar lines follow small tempo changes, always in 4/4; for rubato playing, tap the tempo or treat bar lines as approximate.
+Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords change); for rubato playing, tap the tempo or treat bar lines as approximate.
 
 ## How to use it: paste a link
 
