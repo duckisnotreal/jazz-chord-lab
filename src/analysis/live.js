@@ -1,7 +1,8 @@
 // The chord sounding now, from a short window of freshly detected notes.
 import { makeSpans } from './spans.js';
 import { smoothChords } from '../music/progression.js';
-import { topLine, TOP_LINE_WEIGHT } from '../arrange/arrange.js';
+import { withoutMelodyColour } from '../music/chords.js';
+import { holds, onItsRoot, topLine, TOP_LINE_WEIGHT } from '../arrange/arrange.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -42,5 +43,8 @@ export function currentChord(notes, key, split) {
   const end = Math.max(...notes.map((x) => x.end));
   const beats = bounds(notes.filter((x) => !top.has(x)), start, end);
   const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT, hold: true, tune: LIVE });
-  return smoothChords(spans, key).at(-1) ?? null;
+  const last = smoothChords(spans, key).at(-1);
+  if (!last) return null;
+  const under = notes.filter((x) => (!top.has(x) || holds(x, last)) && x.end > last.start && x.start < last.end).map((x) => ({ ...x, start: Math.max(x.start, last.start), end: Math.min(x.end, last.end) }));
+  return { ...last, chord: onItsRoot(withoutMelodyColour(last.chord, under), under, last) };
 }

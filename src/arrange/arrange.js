@@ -47,7 +47,7 @@ const copy = (x) => ({ start: x.start, end: x.end, midi: x.midi, amp: x.amp });
 const overlaps = (x, s) => Math.min(x.end, s.end) > Math.max(x.start, s.start);
 
 /** A left hand that starts on the root and then moves (stride, two-feel) is no inversion: G7, not G7/D. */
-function onItsRoot(chord, under, span) {
+export function onItsRoot(chord, under, span) {
   if (chord.bass === null || !chord.symbol) return chord;
   const first = under.filter((x) => x.midi < LEFT_HAND && x.amp >= BASS_MIN_AMP && x.start < span.start + EARLY * 2).reduce((a, b) => (!a || b.midi < a.midi ? b : a), null);
   if (!first || pc(first.midi) !== chord.root) return chord;
@@ -55,7 +55,7 @@ function onItsRoot(chord, under, span) {
 }
 
 /** Whether a note sounds for most of a chord: then it belongs to it, melody or not. */
-const holds = (x, s) => Math.min(x.end, s.end) - Math.max(x.start, s.start) > 0.6 * (s.end - s.start);
+export const holds = (x, s) => Math.min(x.end, s.end) - Math.max(x.start, s.start) > 0.6 * (s.end - s.start);
 
 /** The span a time falls in (the last span for times at or after its end). */
 function spanAt(spans, t) {
@@ -255,9 +255,10 @@ export function voiceChord(span, chord, slices, melody, pool, ringing = new Map(
 
 /**
  * A bass that moves to the fifth and back (two-feel, stride) does not change
- * the chord: Dm7 then Dm7/A is one Dm7.
+ * the chord: Dm7 then Dm7/A is one Dm7. Nor does a beat of the same notes
+ * with no bass of its own.
  */
-function joinFifths(chords) {
+function joinFifths(chords, notes, beat) {
   const out = [];
   const heardIn = (s) => s.naming ?? s.notes; // a line on its own has no naming notes
   for (const s of chords) {
@@ -268,6 +269,13 @@ function joinFifths(chords) {
       const bass = bassPc(heardIn(s));
       const pcs = new Set(heardIn(s).filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
       const known = new Set([...tones, ...heardIn(prev).map((x) => pc(x.midi)), pc(root + 7)]);
+      const struck = notes.filter((x) => x.start >= s.start - EARLY && x.start < s.end - EARLY);
+      const short = struck.every((x) => x.start - s.start < beat - EARLY && x.midi >= LEFT_HAND);
+      if (short && pcs.size && [...pcs].every((p) => known.has(p))) {
+        prev.end = s.end;
+        prev.notes = [...prev.notes, ...s.notes];
+        continue;
+      }
       if (bass === pc(root + 7) && third !== undefined && pcs.has(third) && [...pcs].every((p) => known.has(p))) {
         prev.end = s.end;
         prev.notes = [...prev.notes, ...s.notes];
@@ -352,7 +360,7 @@ export function arrange(notes, opts = {}) {
     const under = s.naming ? within(heardAll.filter((x) => !heardTop.has(x) || holds(x, s)), s) : [];
     return { ...s, notes: opts.heard ? within(notes, s) : s.notes, chord: onItsRoot(withoutMelodyColour(s.chord, under), under, s) };
   });
-  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, notes)), notes);
+  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, notes), notes, 60 / bpm), notes);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);

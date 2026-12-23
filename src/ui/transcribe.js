@@ -147,7 +147,7 @@ export function initTranscribe(root) {
     ui.nowBadge.hidden = !(symbol && span.unsure);
     ui.now.disabled = !symbol;
     const notes = span ? span.notes.filter((x) => overlaps(x, span.start, span.end)) : [];
-    const names = [...new Set(notes.map((x) => x.midi))].sort((a, b) => a - b).map((m) => noteName(m, key(), span?.chord));
+    const names = [...new Set(notes.map((x) => x.midi))].sort((a, b) => a - b).map((m) => prettySymbol(noteName(m, key(), span?.chord)));
     if (span) ui.nowNotes.textContent = names.length ? names.join('\u2002') : '';
     if (showNotes) keyboard.highlight(notes);
   };

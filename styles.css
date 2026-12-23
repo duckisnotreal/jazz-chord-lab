@@ -182,7 +182,7 @@ input[type="url"], input[type="number"], select {
 }
 
 .field { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; }
-.field input { width: 6.5rem; }
+.field input { width: 8rem; }
 
 .badge {
   display: inline-block;

@@ -128,6 +128,11 @@ function role(c, next, key) {
   if (f === 'maj') return { kind: degree === 5 ? 'four' : 'maj', leads: null };
   if (f === 'min') return { kind: degree === 4 ? 'three' : 'min', leads: null };
   if (f === 'dim') return { kind: degree === 11 ? 'halfdim' : 'dim', leads: null };
+  if (f === 'sus2') {
+    // The key decides the 3rd: Gsus2 in F is a minor chord, in C a dominant.
+    const third = DIATONIC.get(degree);
+    return { kind: degree === 7 ? 'sus2dom' : third === 'min' ? 'sus2min' : 'sus2', leads: null };
+  }
   return { kind: f, leads: null };
 }
 
@@ -141,6 +146,8 @@ const IDEAS = {
   domMinor: [['7'], ['7b9', '7#9', '7b13'], ['7alt', '13b9', '7b9']],
   sus: [['7sus4'], ['9sus4', '13sus4'], ['13sus4']],
   sus2: [['add9'], ['maj9'], ['69', 'maj9']],
+  sus2min: [['m9'], ['m9'], ['m11', 'm9']],
+  sus2dom: [['9'], ['13', '9'], ['13', '9']],
   aug: [['maj7#5'], ['maj7#5'], ['maj7#5']],
   halfdim: [['m7b5'], ['m7b5'], ['m9b5', 'm7b5']],
   dim: [['dim7'], ['dim7'], ['dim7']],

@@ -77,3 +77,8 @@ test('voicings can be played: right hand within a tenth-ish, over the bass, only
     for (const m of [...lh, ...rh]) assert.ok(chordTones(s).includes(pc(m)), `${s}: ${m}`);
   });
 });
+
+test('a sus2 chord follows the key', () => {
+  assert.equal(make('Csus2 F G C'), 'Cmaj9 Fmaj9 G13 Cmaj9');
+  assert.equal(make('F Gsus2 C7 F'), 'Fmaj9 Gm9 C13 Fmaj9');
+});

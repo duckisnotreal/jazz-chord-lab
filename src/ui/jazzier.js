@@ -117,7 +117,7 @@ export function initJazzier(root) {
     const notes = all(voicing);
     kb.highlight(notes.map((midi) => ({ midi, amp: 1, cls: isNew(midi) ? 'new' : voicing.lh.includes(midi) ? 'lh' : '' })));
     const parsed = { symbol, ...parseSymbol(symbol), tones: chordTones(symbol) };
-    box.append(head, kbEl, el('p', 'voicing-notes', notes.map((m) => noteName(m, undefined, parsed)).join(' ')));
+    box.append(head, kbEl, el('p', 'voicing-notes', notes.map((m) => prettySymbol(noteName(m, undefined, parsed))).join(' ')));
     return box;
   };
 
@@ -190,7 +190,16 @@ export function initJazzier(root) {
     e.preventDefault();
     read();
   });
-  ui.key.addEventListener('change', suggest);
+  // The key of a transcribed song is not the key of the next one typed.
+  ui.input.addEventListener('input', () => {
+    if (!state.sentKey) return;
+    state.sentKey = false;
+    ui.key.value = '';
+  });
+  ui.key.addEventListener('change', () => {
+    state.sentKey = false;
+    suggest();
+  });
   ui.passing.addEventListener('change', suggest);
   ui.playNew.addEventListener('click', () => playRow(state.picks, state.picks.map((_, i) => i)));
   ui.playOld.addEventListener('click', () => {
@@ -209,6 +218,7 @@ export function initJazzier(root) {
     ui.input.value = chords.join(' ');
     ui.key.value = key ? `${key.tonic} ${key.mode}` : '';
     read();
+    state.sentKey = Boolean(key);
   });
   window.addEventListener('hashchange', () => {
     state.turn = (state.turn ?? 0) + 1;

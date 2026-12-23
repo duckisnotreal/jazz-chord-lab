@@ -63,3 +63,9 @@ test('withoutMelodyColour drops sung 9ths, keeps played ones and the 7th', () =>
   assert.equal(withoutMelodyColour(best, under).symbol, 'Cmaj7');
   assert.equal(withoutMelodyColour(best, [...under, n(62)]).symbol, 'Cmaj9');
 });
+
+test('one beat of the same notes with no bass of its own is not a new chord', () => {
+  const bar = (t, b1, b2, v) => [n(b1, t, 0.45), ...chord(v, t + 0.5, 0.4, 0.6), n(b2, t + 1, 0.45), ...chord(v, t + 1.5, 0.4, 0.6)];
+  const notes = [...bar(0, 36, 43, [52, 58, 62, 69]), ...bar(2, 41, 48, [55, 57, 62]), n(81, 3.75, 0.2)];
+  assert.equal(arrange(notes, { bpm: 120 }).chords.length, 2);
+});
