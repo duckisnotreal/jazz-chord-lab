@@ -29,13 +29,13 @@ function arrangeInline(src, heard, split, bpm, onCheck) {
   const { notes } = src.cleaned;
   const arr = arrange(notes, { split, bpm, heard });
   onCheck();
-  return verifyArrangement(arr, src.pcm, src.sr, notes);
+  return verifyArrangement(arr, src.pcm, src.sr, notes, src.tune);
 }
 
 /**
  * arrange then verifyArrangement; onCheck() when the check starts.
  * src is sent to the worker once (src.sentTo remembers it) and reused.
- * @param {{pcm:Float32Array, sr:number, sentTo?:any, notesId?:number, sentNotes?:any, cleaned?:any}} src
+ * @param {{pcm:Float32Array, sr:number, tune?:number, sentTo?:any, notesId?:number, sentNotes?:any, cleaned?:any}} src
  * @param {import('../music/theory.js').Note[]} notes
  * @param {number} split
  * @param {number|undefined} bpm
@@ -46,7 +46,7 @@ export function arrangeAndCheck(src, notes, split, bpm, onCheck) {
   const w = getWorker();
   if (!w) return Promise.resolve().then(() => arrangeInline(src, notes, split, bpm, onCheck));
   if (src.sentTo !== w) {
-    w.postMessage({ type: 'source', pcm: src.pcm, sr: src.sr });
+    w.postMessage({ type: 'source', pcm: src.pcm, sr: src.sr, tune: src.tune });
     src.sentTo = w;
   }
   const id = ++workerMsg;

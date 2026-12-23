@@ -39,9 +39,9 @@ function loudness(pcm, sr, freq, t0, len) {
   return Math.hypot(re, im) / n;
 }
 
-/** How much louder (log2) a note's pitch is just after its start than just before. */
-export function strikeRise(note, pcm, sr) {
-  const f0 = 440 * 2 ** ((note.midi - 69) / 12);
+/** How much louder (log2) a note's pitch is just after its start than just before. `tune`: see estimateTuning. */
+export function strikeRise(note, pcm, sr, tune = 1) {
+  const f0 = 440 * tune * 2 ** ((note.midi - 69) / 12);
   const len = note.midi < LOW ? LOW_WINDOW : WINDOW;
   let before = 0;
   let after = 0;
@@ -62,7 +62,7 @@ export function isOvertone(note, notes) {
  * just before: the model noticed it late. Its start is moved to that chord.
  * @returns {Note|null}
  */
-function heardLate(note, struck, prev, pcm, sr) {
+function heardLate(note, struck, prev, pcm, sr, tune) {
   if (note.end - note.start < LATE_MIN_DUR) return null;
   const before = struck.filter((y) => y.start < note.start - TOGETHER && y.start > note.start - LATE);
   const at = before.at(-1)?.start;
@@ -70,7 +70,7 @@ function heardLate(note, struck, prev, pcm, sr) {
   const chord = before.filter((y) => at - y.start < TOGETHER);
   if (chord.length < 3 || chord.some((y) => OVERTONES.includes(note.midi - y.midi))) return null;
   const moved = { ...note, start: at };
-  return strikeRise(moved, pcm, sr) >= LATE_RISE ? moved : null;
+  return strikeRise(moved, pcm, sr, tune) >= LATE_RISE ? moved : null;
 }
 
 /**
@@ -79,14 +79,15 @@ function heardLate(note, struck, prev, pcm, sr) {
  * @param {Note[]} notes in time order
  * @param {Float32Array} pcm the recording
  * @param {number} sr
+ * @param {number} [tune] pitch of the recording against A = 440 Hz
  * @returns {Note[]} new notes; the input is not changed
  */
-export function onlyStruck(notes, pcm, sr) {
+export function onlyStruck(notes, pcm, sr, tune = 1) {
   const last = new Map();
   const out = [];
   for (const note of notes) {
     const prev = last.get(note.midi);
-    const rise = strikeRise(note, pcm, sr);
+    const rise = strikeRise(note, pcm, sr, tune);
     const joins = prev && note.start - prev.end < JOIN_GAP;
     const again = joins && note.midi >= MELODY_LOW && rise >= AGAIN_RISE && note.amp >= AGAIN_SHARE * prev.amp;
     if (rise < MIN_RISE && !again) {
@@ -94,7 +95,7 @@ export function onlyStruck(notes, pcm, sr) {
         if (!isOvertone(note, notes)) prev.end = Math.max(prev.end, note.end);
         continue;
       }
-      const moved = heardLate(note, out, prev, pcm, sr);
+      const moved = heardLate(note, out, prev, pcm, sr, tune);
       if (moved) {
         last.set(moved.midi, moved);
         out.push(moved);

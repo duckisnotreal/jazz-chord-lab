@@ -4,6 +4,7 @@
 import { canCaptureTabAudio, describeCaptureFailure, openAndCapture, retryUrl } from '../input/capture.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
+import { estimateTuning } from '../analysis/chroma.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { loadScript } from '../audio/load-script.js';
@@ -23,6 +24,7 @@ import { arrangeAndCheck } from './arrange-client.js';
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
 const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
+const LIVE_TUNE = 20; // s of audio that tell how the piano is tuned
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const SPLIT_LOW = 48; // C3
@@ -312,17 +314,18 @@ export function initTranscribe(root) {
     setStatus('Finding notes 0%', { progress: 0 });
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
+      const tune = estimateTuning(pcm22, BP_SR);
       const notes = await exclusive(() =>
         detectNotes(
           pcm22,
           (f) => {
             if (run === state.runId) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
           },
-          { shouldStop: () => run !== state.runId }, // a newer file or session takes over
+          { shouldStop: () => run !== state.runId, tune }, // a newer file or session takes over
         ),
       );
       if (run !== state.runId) return;
-      state.cache = { notes, src: { pcm: pcm22, sr: BP_SR }, title };
+      state.cache = { notes, src: { pcm: pcm22, sr: BP_SR, tune }, title };
     } catch (err) {
       if (run === state.runId) {
         setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
@@ -390,7 +393,8 @@ export function initTranscribe(root) {
     const start = Math.max(0, end - LIVE_WINDOW);
     try {
       const win = state.pcm.tail(Math.round((end - start) * BP_SR)).slice(); // a copy: the buffer keeps growing
-      const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
+      const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
+      const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture, tune }));
       if (cap !== state.capture) return;
       const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
       const before = state.liveNotes.slice(-LIVE_KEEP);
