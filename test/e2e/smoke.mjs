@@ -9,7 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const FIXTURES = join(ROOT, 'test/fixtures');
@@ -150,6 +150,37 @@ try {
   check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
   check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
   check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+
+  // On a phone: the link box is there, the video plays in the page and the microphone listens.
+  const phoneBrowser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}%noloop`],
+  });
+  try {
+    const context = await phoneBrowser.newContext({ ...devices['Pixel 7'], permissions: ['microphone'] });
+    const phone = await context.newPage();
+    phone.on('pageerror', (e) => errors.push(String(e)));
+    await phone.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+    await phone.goto(`${base}/#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    check(await phone.isVisible('#tx-link') && await phone.isVisible('#tx-listen'), 'phone: the link box is there');
+    check(await phone.isVisible('#tx-mic-steps') && await phone.isHidden('#tx-steps'), 'phone: the steps are for the microphone');
+    await phone.goto(`${base}/?text=A%20song%20https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ%3Fsi%3Dabc#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    check((await phone.inputValue('#tx-link')) === 'https://youtu.be/dQw4w9WgXcQ?si=abc', 'phone: a link from the Share menu is filled in');
+    await phone.tap('#tx-listen');
+    await phone.waitForSelector('#tx-player iframe', { timeout: 15_000 });
+    check((await phone.getAttribute('#tx-player iframe', 'src')).includes('/embed/dQw4w9WgXcQ'), 'phone: the video plays inside the page');
+    check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll');
+    await phone.screenshot({ path: SCREENSHOT.replace('.png', '-phone.png') });
+    await phone.waitForTimeout(9000); // the recording is 7 s long
+    await phone.tap('#tx-stop');
+    check(await phone.isHidden('#tx-player'), 'phone: Stop puts the video away');
+    await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
+  } finally {
+    await phoneBrowser.close();
+  }
 
   // Jazzier chords, at phone width.
   const jz = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
