@@ -189,6 +189,7 @@ const PARTS = {
     await phone.goto(`${base}/#transcribe`);
     await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
     check(await phone.isVisible('#tx-link') && await phone.isVisible('#tx-listen'), 'phone: the link box is there');
+    check((await phone.getAttribute('#tx-file', 'accept')) === null, 'phone: every file can be picked (iPhones grey out MP3s otherwise)');
     check(await phone.isVisible('#tx-mic-steps') && await phone.isHidden('#tx-steps'), 'phone: the steps are for the microphone');
     await phone.goto(`${base}/?text=A%20song%20https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ%3Fsi%3Dabc#transcribe`);
     await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
@@ -396,6 +397,25 @@ const PARTS = {
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
     await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
     check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+    // A phone where the chord network never arrives: it was stuck at "s behind", and after Stop at "Arranging".
+    const phone = await open({
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}`],
+      context: { ...devices['Pixel 7'], permissions: ['microphone'] },
+    });
+    const asked = [];
+    phone.on('request', (r) => asked.push(new URL(r.url()).pathname));
+    await phone.route(/chord-model\.bin/, () => {}); // no answer, ever
+    await phone.goto(`${base}/#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await phone.tap('#tx-listen');
+    await phone.waitForSelector('#tx-chart .chart-chord', { timeout: TIMEOUT });
+    check(true, 'live chords while the chord network is missing');
+    await phone.tap('#tx-stop');
+    await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check(true, 'and a sheet after Stop');
+    const small = asked.findIndex((p) => p.includes('basic-pitch-model/model.json'));
+    const big = asked.findIndex((p) => p.includes('piano-model/'));
+    check(small >= 0 && (big < 0 || big > small), 'the small files are asked for before the big one');
   },
 
   /** The piano model itself, on a recording made from the piano and bass of the band. Slow without a graphics card. */
