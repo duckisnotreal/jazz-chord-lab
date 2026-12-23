@@ -1,7 +1,7 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
 // Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
 // Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
-import { octaveOf, pc, spellNote, spellRoot } from '../music/theory.js';
+import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -54,6 +54,20 @@ const KINDS = {
   '13b9': { kind: 'dominant-13th', degrees: [alter(9, -1)] },
 };
 
+/**
+ * How a program that names chords by kind and degrees can write them as we do:
+ * 7alt and not 7(b9,#9,b13)(omit 5). The names with most degrees come first.
+ * @returns {{name:string, kind:string, add:string[], alter:string[], subtract:string[]}[]}
+ */
+export const chordNames = () =>
+  Object.entries(KINDS)
+    .map(([name, { kind, degrees = [] }]) => {
+      const of = (type) => degrees.filter((d) => d.type === type).map((d) => `${{ [-1]: 'b', 0: '', 1: '#' }[d.alter]}${d.value}`);
+      return { name, kind, add: of('add'), alter: of('alter'), subtract: of('subtract') };
+    })
+    .filter((x) => x.add.length + x.alter.length + x.subtract.length)
+    .sort((a, b) => b.add.length + b.subtract.length - a.add.length - a.subtract.length);
+
 // Written note values: duration in divisions -> type, dot, triplet.
 const VALUES = {
   48: { type: 'whole' },
@@ -91,7 +105,7 @@ function spelled(prefix, name) {
   return `<${prefix}-step>${step}</${prefix}-step>${alter ? `<${prefix}-alter>${alter}</${prefix}-alter>` : ''}`;
 }
 
-function harmonyXml(span, key, offset) {
+export function harmonyXml(span, key, offset) {
   const { root, quality, bass } = span.chord;
   // Spelled as in the symbol, so the score and the chord chart agree.
   const [, rootName, bassName] = /^([A-G][#b]?)[^/]*(?:\/([A-G][#b]?))?$/.exec(span.chord.symbol) ?? [];
@@ -184,12 +198,16 @@ function tuplet(piece) {
   return (inBeat === 0 ? '<tuplet type="start" bracket="yes"/>' : '') + (inBeat + piece.dur === DIVISIONS ? '<tuplet type="stop"/>' : '');
 }
 
+/** How the notes of a tuned instrument are written; spell(midi, div) gives a note's name. */
+export const pitched = (spell, octaves = 0) => ({ pitch: (midi, div) => pitchXml(midi + 12 * octaves, spell(midi, div)) });
+
 /**
  * The XML of one voice in one measure, plus the measure-level marks
  * (harmony, unsure) placed before the first note at each position.
- * spell(midi, div) gives a note's name; stem is '' where the hand has one voice. A hand's second voice has no visible rests.
+ * stem is '' where the hand has one voice. A hand's second voice has no visible rests.
+ * @param {{pitch:(midi:number, div:number)=>string, instrument?:(midi:number)=>string, head?:(midi:number)=>string}} how
  */
-function voiceXml(events, lo, measure, voice, spell, stem, marks = []) {
+export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
   const staff = voice < 5 ? 1 : 2;
   const second = voice === 2 || voice === 6;
   const list = written(events, lo, measure);
@@ -215,8 +233,8 @@ function voiceXml(events, lo, measure, voice, spell, stem, marks = []) {
       const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
       const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket);
       out +=
-        `<note>${k ? '<chord/>' : ''}${pitchXml(x.midi, spell(x.midi, p.from))}<duration>${p.dur}</duration>${ties}` +
-        `<voice>${voice}</voice>${valueXml(v)}${stem && v.type !== 'whole' ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff>${k ? '' : beam[i]}` +
+        `<note>${k ? '<chord/>' : ''}${how.pitch(x.midi, p.from)}<duration>${p.dur}</duration>${ties}${how.instrument?.(x.midi) ?? ''}` +
+        `<voice>${voice}</voice>${valueXml(v)}${stem && v.type !== 'whole' ? `<stem>${stem}</stem>` : ''}${how.head?.(x.midi) ?? ''}<staff>${staff}</staff>${k ? '' : beam[i]}` +
         (marksHere ? `<notations>${marksHere}</notations>` : '') +
         '</note>';
     });
@@ -224,10 +242,24 @@ function voiceXml(events, lo, measure, voice, spell, stem, marks = []) {
   return out;
 }
 
-function keyXml(key) {
+export function keyXml(key) {
   const major = key.mode === 'minor' ? pc(key.tonic + 3) : pc(key.tonic);
-  return `<key><fifths>${FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
+  return `<key><fifths>${major === 6 && usesFlats(key) ? -6 : FIFTHS[major]}</fifths><mode>${key.mode === 'minor' ? 'minor' : 'major'}</mode></key>`;
 }
+
+/** The tempo mark of the first bar. */
+export const tempoXml = (bpm, swing) =>
+  '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
+  `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
+
+/** A whole MusicXML 4.0 file. */
+export const fileXml = (title, partList, parts) =>
+  '<?xml version="1.0" encoding="UTF-8"?>\n' +
+  '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' +
+  '<score-partwise version="4.0">' +
+  `<work><work-title>${esc(title)}</work-title></work>` +
+  '<identification><encoding><software>Jazz Chord Lab</software></encoding></identification>' +
+  `<part-list>${partList}</part-list>${parts}</score-partwise>\n`;
 
 /**
  * Write the arrangement as MusicXML 4.0 (score-partwise, one piano part, two staves).
@@ -251,7 +283,7 @@ export function toMusicXML(arr, meta = {}) {
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.
   const inOrder = [...chords].sort((a, b) => a.div - b.div);
-  const spell = (midi, div) => spellNote(midi, key, inOrder.findLast((c) => c.div <= div)?.span.chord);
+  const how = pitched((midi, div) => spellNote(midi, key, inOrder.findLast((c) => c.div <= div)?.span.chord));
 
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
@@ -264,23 +296,18 @@ export function toMusicXML(arr, meta = {}) {
         `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(key)}` +
         `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
         '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
-        '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
-        `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
+        tempoXml(bpm, swing);
     }
-    const parts = [voiceXml(voices[1], lo, measure, 1, spell, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
-    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, spell, v !== 5 ? 'down' : has(6) ? 'up' : ''));
+    const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
+    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : ''));
     xml += parts.join(`<backup><duration>${measure}</duration></backup>`);
     body += `${xml}</measure>`;
   }
 
-  return (
-    '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' +
-    '<score-partwise version="4.0">' +
-    `<work><work-title>${esc(meta.title || 'Jazz Chord Lab transcription')}</work-title></work>` +
-    '<identification><encoding><software>Jazz Chord Lab</software></encoding></identification>' +
-    '<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>' +
-    `<part id="P1">${body}</part></score-partwise>\n`
+  return fileXml(
+    meta.title || 'Jazz Chord Lab transcription',
+    '<score-part id="P1"><part-name>Piano</part-name></score-part>',
+    `<part id="P1">${body}</part>`,
   );
 }
 

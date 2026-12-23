@@ -61,14 +61,20 @@ function acfAt(on, lag) {
   return acf;
 }
 
-/** How hard the notes are to read when written at this tempo. */
-function readingCost(notes, bpm) {
+/** How hard the notes are to read when written at this tempo: per beat, without a taste for any tempo. */
+export function reading(notes, bpm) {
   const beats = trackBeats(notes, bpm);
   const clock = beatClock(beats, bpm, 0);
   const pos = onsets(notes).map((o) => clock(o.t));
   const { cost, beats: used } = snapper(pos, offbeat(pos));
   const count = Math.max(used, Math.ceil(pos.at(-1) - pos[0]) + 1);
-  return cost + EMPTY_BEAT * (count - used) + FAR_TEMPO * count * Math.abs(Math.log2(bpm / PRIOR_CENTER));
+  return { cost, empty: count - used, count };
+}
+
+/** Lower is better. */
+function readingCost(notes, bpm) {
+  const { cost, empty, count } = reading(notes, bpm);
+  return cost + EMPTY_BEAT * empty + FAR_TEMPO * count * Math.abs(Math.log2(bpm / PRIOR_CENTER));
 }
 
 /**

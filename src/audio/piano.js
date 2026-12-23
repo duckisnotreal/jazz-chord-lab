@@ -1,123 +1,140 @@
-// Piano sound (browser): Tone.js Sampler with the Salamander grand samples.
-// If the samples fail to load or take more than 8 s, a soft PolySynth is used
-// so playback always works. Call ready() from a click (it starts audio).
+// Piano sound (browser): recorded notes from the site itself. A tap always gives
+// a sound: when the recordings take too long to arrive, a simple tone plays.
+import { wakeSound } from './sound.js';
 
-import { loadScript } from './load-script.js';
+const SOUNDS = new URL('../../vendor/band/piano/', import.meta.url);
+/** Recorded notes: MIDI number -> file. */
+const FILES = {
+  33: 'A1', 36: 'C2', 39: 'Eb2', 42: 'Gb2', 45: 'A2', 48: 'C3', 51: 'Eb3', 54: 'Gb3', 57: 'A3', 60: 'C4', 63: 'Eb4',
+  66: 'Gb4', 69: 'A4', 72: 'C5', 75: 'Eb5', 78: 'Gb5', 81: 'A5', 84: 'C6',
+};
+const RECORDED = Object.keys(FILES).map(Number);
+const PATIENCE = 1200; // ms to wait for the recordings
+const SOON = 0.03; // s
+const LEVEL = 0.8;
+const TONE = 0.16; // loudness of the simple tone
+const RELEASE = 0.25; // s, how fast a key let go dies away
 
-const SAMPLES_URL = 'https://tonejs.github.io/audio/salamander/';
-const LOAD_TIMEOUT_MS = 8000;
+const nearest = (midi) => RECORDED.reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a));
 
-// Salamander: every minor third from A0 to C8 ('#' is written 's' in file names).
-function salamanderUrls() {
-  const urls = {};
-  for (let oct = 0; oct <= 8; oct++) {
-    for (const name of ['C', 'D#', 'F#', 'A']) {
-      if (oct === 0 && name !== 'A') continue;
-      if (oct === 8 && name !== 'C') continue;
-      urls[`${name}${oct}`] = `${name.replace('#', 's')}${oct}.mp3`;
-    }
+const sounds = new Map(); // MIDI number -> AudioBuffer
+const loading = new Map(); // MIDI number -> Promise
+function load(midi) {
+  if (!loading.has(midi)) {
+    const promise = (async () => {
+      const answer = await fetch(new URL(`${FILES[midi]}.mp3`, SOUNDS));
+      if (!answer.ok) throw new Error(`no sound for ${FILES[midi]}`);
+      // An offline context decodes before the first tap too.
+      sounds.set(midi, await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await answer.arrayBuffer()));
+    })();
+    promise.catch(() => loading.delete(midi)); // try again next time
+    loading.set(midi, promise);
   }
-  return urls;
+  return loading.get(midi);
 }
 
-let instrument; // Promise<Tone instrument>
-
-function makeFallback(Tone) {
-  return new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: 'triangle' },
-    envelope: { attack: 0.005, decay: 0.8, sustain: 0.15, release: 1.2 },
-    volume: -10,
-  }).toDestination();
+/** Fetch the recordings now, so that the first tap plays at once. */
+function prepare() {
+  return Promise.allSettled(RECORDED.map(load));
 }
 
-function makeSampler(Tone) {
-  return new Promise((resolve, reject) => {
-    let sampler;
-    let settled = false;
-    const fail = (err) => {
-      if (settled) return; // onerror can fire once per failed sample
-      settled = true;
-      clearTimeout(timer);
-      sampler?.dispose();
-      reject(err);
-    };
-    const timer = setTimeout(() => fail(new Error('piano samples timed out')), LOAD_TIMEOUT_MS);
-    try {
-      sampler = new Tone.Sampler({
-        urls: salamanderUrls(),
-        baseUrl: SAMPLES_URL,
-        release: 1,
-        onload: () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve(sampler.toDestination());
-        },
-        onerror: fail,
-      });
-    } catch (err) {
-      fail(err);
-    }
-  });
-}
-
-/** Load Tone.js, start the AudioContext and the instrument. Call from a click. */
-async function ready() {
-  await loadScript(new URL('../../vendor/Tone.js', import.meta.url));
-  const Tone = globalThis.Tone;
-  await Tone.start();
-  if (!instrument) {
-    instrument = makeSampler(Tone).catch(() => makeFallback(Tone));
+let out = null; // where the notes go in the context of now
+function output(ctx) {
+  if (out?.context !== ctx) {
+    out = ctx.createDynamicsCompressor(); // full chords do not distort
+    out.threshold.value = -8;
+    out.ratio.value = 8;
+    out.connect(ctx.destination);
   }
-  await instrument;
+  return out;
 }
 
-const noteName = (Tone, midi) => Tone.Frequency(midi, 'midi').toNote();
-
-// Bumped by stop(): playback that started earlier checks it and gives up.
-let playId = 0;
+let playing = new Set();
 let timers = [];
+let playId = 0; // raised by stop(): playback that began earlier checks it and gives up
+
+function strike(ctx, midi, at, dur) {
+  const from = nearest(midi);
+  const recorded = sounds.get(from);
+  const gain = ctx.createGain();
+  gain.connect(output(ctx));
+  let source;
+  if (recorded) {
+    source = ctx.createBufferSource();
+    source.buffer = recorded;
+    source.playbackRate.value = 2 ** ((midi - from) / 12);
+    gain.gain.setValueAtTime(LEVEL, at);
+    gain.gain.setValueAtTime(LEVEL, at + dur);
+  } else {
+    source = ctx.createOscillator();
+    source.type = 'triangle';
+    source.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(TONE, at + 0.01);
+    gain.gain.linearRampToValueAtTime(TONE * 0.4, at + dur);
+  }
+  gain.gain.setTargetAtTime(0, at + dur, RELEASE);
+  source.connect(gain);
+  source.start(at);
+  source.stop(at + dur + 6 * RELEASE);
+  const note = { source, gain, ctx };
+  playing.add(note);
+  source.onended = () => playing.delete(note);
+}
+
+/** Wait for these notes, but not for long. */
+function arrived(midis) {
+  const wanted = [...new Set(midis.map(nearest))].filter((m) => !sounds.has(m));
+  if (!wanted.length) return Promise.resolve();
+  prepare();
+  return Promise.race([Promise.allSettled(wanted.map(load)), new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
+}
 
 /** Silence anything playing and cancel chords still waiting to start. */
 function stop() {
   playId++;
   timers.forEach(clearTimeout);
   timers = [];
-  instrument?.then((inst) => inst.releaseAll?.()).catch(() => {});
+  for (const { source, gain, ctx } of playing) {
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    source.stop(ctx.currentTime + 0.2);
+  }
+  playing = new Set();
 }
 
 /**
- * Play notes together.
+ * Play notes together. Call it inside a tap.
  * @param {number[]} midis
  * @param {number} [dur] seconds
  */
 async function playChord(midis, dur = 1.5) {
   const id = playId;
-  await ready();
-  const Tone = globalThis.Tone;
-  const inst = await instrument;
-  if (id !== playId) return; // stop() was called while loading
-  if (midis.length) inst.triggerAttackRelease(midis.map((m) => noteName(Tone, m)), dur, Tone.now());
+  const ctx = wakeSound();
+  await arrived(midis);
+  if (id !== playId) return; // stop() was called meanwhile
+  for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
 }
 
 /**
- * Play chords one per beat.
+ * Play chords one per beat. Call it inside a tap.
  * @param {number[][]} chords
  * @param {number} [beatSec]
+ * @returns {Promise<boolean>} true when the first one starts, false when stop() came first
  */
 async function playSequence(chords, beatSec = 0.9) {
   const id = playId;
-  await ready();
-  const Tone = globalThis.Tone;
-  const inst = await instrument;
-  if (id !== playId) return;
+  const ctx = wakeSound();
+  await arrived(chords.flat());
+  if (id !== playId) return false;
   chords.forEach((midis, i) => {
     const go = () => {
-      if (id === playId && midis.length) inst.triggerAttackRelease(midis.map((m) => noteName(Tone, m)), beatSec * 0.95, Tone.now());
+      if (id === playId) for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, beatSec * 0.95);
     };
     if (i === 0) go();
     else timers.push(setTimeout(go, i * beatSec * 1000));
   });
+  return true;
 }
 
-export const piano = { ready, playChord, playSequence, stop };
+export const piano = { prepare, playChord, playSequence, stop };

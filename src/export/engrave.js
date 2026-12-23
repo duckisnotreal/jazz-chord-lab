@@ -216,13 +216,13 @@ function closeGaps(events) {
  * right hand, 5 = bass and 6 = chords in the left hand. Voices 2 and 6 are
  * only used where the hand really plays two rhythms at once.
  * @param {Arrangement} arr
- * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], measures:number, measure:number, swing:boolean}} measure = divisions in a bar
+ * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean}} measure = divisions in a bar; tune = the melody alone
  */
 export function engrave(arr) {
   const all = [...arr.melody, ...arr.voicing, ...arr.bass];
   const named = arr.chords.filter((s) => s.chord.symbol !== '');
   const starts = [...all, ...named].map((x) => x.start);
-  if (!starts.length) return { voices: { 1: [], 2: [], 5: [], 6: [] }, chords: [], measures: 1, measure: MEASURE, swing: false };
+  if (!starts.length) return { voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false };
   const clock = beatClock(arr.beats, arr.bpm || 120, Math.min(...starts));
 
   const groups = { melody: strikes(arr.melody, clock), voicing: wholeStrikes(strikes(arr.voicing, clock)), bass: strikes(arr.bass, clock) };
@@ -285,9 +285,10 @@ export function engrave(arr) {
   }
   const measures = Math.max(1, Math.ceil(Math.max(0, ...ends, ...chords.map((c) => c.div + 1)) / measure));
 
+  const tune = closeGaps(melody.map((e) => ({ ...e }))); // before chords join its voice
   const [v1, v2] = joinVoices(melody, rh, measures, measure);
   const [v5, v6] = joinVoices(bass, lh, measures, measure);
-  return { voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, chords, measures, measure, swing: off > 0.5 };
+  return { voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, tune, chords, measures, measure, swing: off > 0.5 };
 }
 
 // Longest first: written values that start on a beat, by beat of the bar.

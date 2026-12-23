@@ -27,6 +27,8 @@ const DOMINANT = /^(7|9|13)/;
 const MINOR_HOME = /^m(?!aj)/;
 const HOME_START = 0.08; // the first chord is the key's own
 const HOME_END = 0.2; // the last one is
+const BLUES = 0.35; // dominant chords on I, IV and V, and I first: a blues in I
+const BLUES_SHARE = 0.8; // of the chords
 const CADENCE = 0.3; // times the share of chord changes that are V7 - I in the key
 
 /** All 24 keys with their profile correlation. */
@@ -63,6 +65,9 @@ export function keyFromChords(notes, spans) {
   const chords = spans.map((s) => s.chord).filter((c) => c.symbol !== '');
   const isHome = (c, k) =>
     c.root === k.tonic && (k.mode === 'minor' ? MINOR_HOME.test(c.quality) : MAJOR_HOME.has(c.quality) || DOMINANT.test(c.quality));
+  const blue = (c, k) => DOMINANT.test(c.quality) && [0, 5, 7].includes(pc(c.root - k.tonic));
+  const isBlues = (k) =>
+    k.mode === 'major' && chords[0].root === k.tonic && [0, 5].every((i) => chords.some((c) => pc(c.root - k.tonic) === i)) && chords.filter((c) => blue(c, k)).length >= BLUES_SHARE * chords.length;
   return top(
     keyScores(notes).map((k) => {
       if (!chords.length) return k;
@@ -71,7 +76,7 @@ export function keyFromChords(notes, spans) {
         if (i && isHome(c, k) && DOMINANT.test(chords[i - 1].quality) && pc(chords[i - 1].root - c.root) === 7) cadences++;
       });
       const bonus =
-        (isHome(chords[0], k) ? HOME_START : 0) + (isHome(chords.at(-1), k) ? HOME_END : 0) + (CADENCE * cadences) / Math.max(1, chords.length - 1);
+        (isHome(chords[0], k) ? HOME_START : 0) + (isHome(chords.at(-1), k) ? HOME_END : 0) + (CADENCE * cadences) / Math.max(1, chords.length - 1) + (isBlues(k) ? BLUES : 0);
       return { ...k, score: k.score + bonus };
     }),
   );

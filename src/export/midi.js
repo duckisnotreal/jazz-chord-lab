@@ -1,5 +1,5 @@
 // Minimal Standard MIDI File writer: type 1, 480 ticks per quarter.
-// Track 0 = tempo and time signature, track 1 = right hand, track 2 = left hand.
+// Track 0 = tempo and time signature, then one track per part.
 import { DIVISIONS, engrave } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -37,7 +37,7 @@ function track(events) {
 const velocity = (amp) => Math.max(1, Math.min(127, Math.round(40 + 80 * (amp ?? 1))));
 
 /** Note events of one hand, on MIDI channel `ch`, note-offs first at equal ticks. */
-function noteTrack(name, events, ch, swing) {
+function noteTrack(name, events, ch, swing, program) {
   const evs = [];
   // Swung eighths are written straight but played long-short.
   const tick = (div) => (swing && div % DIVISIONS === DIVISIONS / 2 ? div + 2 : div) * TICKS_PER_DIV;
@@ -63,7 +63,28 @@ function noteTrack(name, events, ch, swing) {
   }
   evs.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const meta = text(name);
-  return track([{ tick: 0, bytes: [0xff, 0x03, meta.length, ...meta] }, ...evs]);
+  const sound = program === undefined ? [] : [{ tick: 0, bytes: [0xc0 | ch, program] }];
+  return track([{ tick: 0, bytes: [0xff, 0x03, meta.length, ...meta] }, ...sound, ...evs]);
+}
+
+/**
+ * A type-1 MIDI file.
+ * @param {{bpm:number, perBar:number, swing:boolean}} song perBar = quarter notes in a bar
+ * @param {{name:string, events:import('./engrave.js').Event[], channel:number, program?:number}[]} parts
+ * @returns {Uint8Array}
+ */
+export function writeMidi({ bpm, perBar, swing }, parts) {
+  const usPerQuarter = Math.round(60_000_000 / (bpm || 120));
+  const conductor = track([
+    { tick: 0, bytes: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] },
+    { tick: 0, bytes: [0xff, 0x58, 0x04, perBar, 2, 24, 8] },
+  ]);
+  const bytes = [
+    ...chunk('MThd', [0, 1, 0, parts.length + 1, (TICKS >> 8) & 0xff, TICKS & 0xff]),
+    ...conductor,
+  ];
+  for (const p of parts) for (const b of noteTrack(p.name, p.events, p.channel, swing, p.program)) bytes.push(b);
+  return new Uint8Array(bytes);
 }
 
 /**
@@ -73,16 +94,8 @@ function noteTrack(name, events, ch, swing) {
  */
 export function toMidi(arr) {
   const { voices, measure, swing } = engrave(arr);
-  const usPerQuarter = Math.round(60_000_000 / (arr.bpm || 120));
-  const conductor = track([
-    { tick: 0, bytes: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] },
-    { tick: 0, bytes: [0xff, 0x58, 0x04, measure / DIVISIONS, 2, 24, 8] },
-  ]);
-  const header = chunk('MThd', [0, 1, 0, 3, (TICKS >> 8) & 0xff, TICKS & 0xff]);
-  return new Uint8Array([
-    ...header,
-    ...conductor,
-    ...noteTrack('Right hand', [...voices[1], ...voices[2]], 0, swing),
-    ...noteTrack('Left hand', [...voices[5], ...voices[6]], 0, swing),
+  return writeMidi({ bpm: arr.bpm, perBar: measure / DIVISIONS, swing }, [
+    { name: 'Right hand', events: [...voices[1], ...voices[2]], channel: 0 },
+    { name: 'Left hand', events: [...voices[5], ...voices[6]], channel: 0 },
   ]);
 }

@@ -5,7 +5,6 @@ import { progress, recentAccuracy, HISTORY } from '../ear/progress.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { createKeyboard } from './keyboard.js';
 import { piano } from '../audio/piano.js';
-import { loadScript } from '../audio/load-script.js';
 import { pc, spellNote, spellPc, prettySymbol } from '../music/theory.js';
 
 const BEAT = 0.9; // seconds per chord when a progression plays
@@ -28,8 +27,7 @@ export function initEar(root) {
     accuracy: $('ear-accuracy'),
   };
 
-  // Load Tone.js now (no gesture needed) so the first Play sounds at once.
-  loadScript(new URL('../../vendor/Tone.js', import.meta.url)).catch(() => {});
+  piano.prepare(); // so that the first tap on any tab plays at once
 
   let state = progress.load();
   let question = null;

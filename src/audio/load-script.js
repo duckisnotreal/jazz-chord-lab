@@ -1,4 +1,4 @@
-// Load a classic (UMD) script once, e.g. vendor/tf.min.js or vendor/Tone.js.
+// Load a classic (UMD) script once, e.g. vendor/tf.min.js.
 
 const loading = new Map();
 

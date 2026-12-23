@@ -89,12 +89,14 @@ function renderedChroma(arr, length, sr) {
  * @param {Float32Array} sourcePcm
  * @param {number} sr
  * @param {Note[]} sourceNotes
+ * @param {number} [tune] pitch of the recording against A = 440 Hz
+ * @param {{rename?:boolean}} [opts] rename false: chords that do not match are only marked
  * @returns {Arrangement}
  */
-export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
+export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { rename = true } = {}) {
   const out = structuredClone(arr);
   if (!out.chords.length) return out;
-  const src = chromagram(sourcePcm, sr, HOP);
+  const src = chromagram(sourcePcm, sr, HOP, tune);
   const ren = renderedChroma(out, sourcePcm.length, sr);
   const loud = loudRms(sourcePcm);
   const top = topLine(sourceNotes, out.split);
@@ -104,6 +106,10 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes) {
     if (s.chord.symbol === '') continue;
     const want = spanChroma(src, s, sr);
     if (isSilent(want) || isQuiet(sourcePcm, s, sr, loud) || cosine(want, spanChroma(ren, s, sr)) >= MATCH) continue;
+    if (!rename) {
+      s.unsure = true;
+      continue;
+    }
 
     // Re-name from the source notes, weighted by what the recording shows.
     const heardSrc = sourceNotes.filter((x) => overlaps(x, s));

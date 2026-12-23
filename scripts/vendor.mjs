@@ -1,6 +1,8 @@
 // Vendor the browser libraries into vendor/ (no CDN at runtime).
 // Fetches exact versions with `npm pack`, extracts them and copies the files
 // the site loads. Run: node scripts/vendor.mjs   (then commit vendor/)
+// Two folders are made in other ways and left alone: vendor/piano-model
+// (scripts/convert-ear.py) and vendor/band (single notes, see its LICENSE.md).
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, readdirSync } from 'node:fs';
@@ -38,7 +40,6 @@ function stripSourceMap(src) {
 function main() {
   const work = mkdtempSync(join(tmpdir(), 'vendor-'));
   try {
-    rmSync(VENDOR, { recursive: true, force: true });
     mkdirSync(VENDOR, { recursive: true });
 
     // Basic Pitch: ESM sources (imports fixed) + model files.
@@ -53,14 +54,12 @@ function main() {
       copy(join(bp, 'model', f), join(VENDOR, 'basic-pitch-model', f));
     }
 
-    // TensorFlow.js: UMD bundle, loaded as a classic script (sets window.tf).
-    const tf = fetchPackage('@tensorflow/tfjs@3.21.0', work);
+    // TensorFlow.js: UMD bundle, loaded as a classic script (sets window.tf),
+    // and the engine that runs on the processor.
+    const tf = fetchPackage('@tensorflow/tfjs@4.22.0', work);
     copy(join(tf, 'dist', 'tf.min.js'), join(VENDOR, 'tf.min.js'));
-
-    // Tone.js: UMD bundle (sets window.Tone).
-    const tone = fetchPackage('tone@15.1.22', work);
-    copy(join(tone, 'build', 'Tone.js'), join(VENDOR, 'Tone.js'));
-    copy(join(tone, 'LICENSE.md'), join(VENDOR, 'Tone.LICENSE.md'));
+    const wasm = fetchPackage('@tensorflow/tfjs-backend-wasm@4.22.0', work);
+    for (const f of ['tf-backend-wasm.min.js', 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm']) copy(join(wasm, 'dist', f), join(VENDOR, 'tf', f));
 
     // OpenSheetMusicDisplay: UMD bundle (used by the score view).
     const osmd = fetchPackage('opensheetmusicdisplay@3.0.0', work);

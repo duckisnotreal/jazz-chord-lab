@@ -1,7 +1,6 @@
-// Playwright smoke test of the Transcribe and Ear training tabs: upload the ii-V-I fixture,
-// wait for the chord chart and score, check the chords, the score SVG and the
-// downloads; then upload a silent WAV and check "No notes heard yet".
-// Run: npm run e2e (writes the fixtures first). Serves the repo itself.
+// Playwright test of the whole site, in parts that do not depend on each other:
+// npm run e2e runs them all (and writes the fixtures first), three at a time;
+// node test/e2e/smoke.mjs band ear runs only those. Serves the repo itself.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -23,6 +22,8 @@ const TYPES = {
   '.json': 'application/json',
   '.bin': 'application/octet-stream',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
 };
 
@@ -41,125 +42,150 @@ function serve() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-function check(ok, msg) {
-  if (!ok) throw new Error(`FAIL: ${msg}`);
-  console.log(`ok - ${msg}`);
+/** One part of the test: its own browser, its own list of errors. */
+async function part(name, base, run) {
+  const lines = [];
+  const check = (ok, msg) => {
+    if (!ok) throw new Error(`FAIL: ${msg}`);
+    lines.push(`ok - ${name}: ${msg}`);
+  };
+  const say = (text) => lines.push(`     ${text}`);
+  const errors = [];
+  const browsers = [];
+  /** A page that sees no outside network. By default without the piano model: the quick ear is enough for most tests. */
+  const open = async ({ args = [], context = {}, model = false } = {}) => {
+    const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
+    browsers.push(browser);
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...context })).newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => m.type() === 'error' && !(m.text().includes('404') && !model) && errors.push(m.text()));
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+    if (!model) await page.route(/\/vendor\/piano-model\//, (route) => route.fulfill({ status: 404, body: '' }));
+    return page;
+  };
+  try {
+    await run({ base, open, check, say });
+    check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+    return { lines, ok: true };
+  } catch (err) {
+    lines.push(`${name}: ${err.message}`, ...errors.map((e) => `     console: ${e}`));
+    return { lines, ok: false };
+  } finally {
+    await Promise.all(browsers.map((b) => b.close()));
+  }
 }
 
-const server = await serve();
-const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-let failed = false;
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  // No outside network in the test: answer font and sample requests with nothing.
-  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, body: '' }));
+const PARTS = {
+  /** Upload, chart, score, downloads, silence, one file after another. */
+  async transcribe({ base, open, check, say }) {
+    const page = await open();
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
 
-  await page.goto(`${base}/#transcribe`);
-  await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    // 1. The ii-V-I fixture.
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForSelector('#tx-chart .chart-chord', { timeout: TIMEOUT });
+    await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    const chart = await page.$$eval('#tx-chart .chart-chord', (els) =>
+      els.map((e) => ({ symbol: e.dataset.symbol, unsure: e.dataset.unsure === 'true' })),
+    );
+    say(`chart: ${chart.map((c) => c.symbol + (c.unsure ? ' (unsure)' : '')).join(' | ')}`);
+    check(chart.length === 3, `three chords in the chart (got ${chart.length})`);
+    check(chart[0].symbol === 'Dm9', 'first chord Dm9');
+    check(
+      chart[1].symbol === 'G13' || (chart[1].unsure && ['G7', 'G9'].includes(chart[1].symbol)),
+      'middle chord G13 (or G7 / G9 marked unsure)',
+    );
+    check(chart[2].symbol === 'Cmaj9', 'last chord Cmaj9');
+    const xmlHref = await page.getAttribute('#tx-dl-xml', 'href');
+    check(Boolean(xmlHref) && xmlHref.startsWith('blob:'), 'MusicXML download has a blob href');
+    const midiHref = await page.getAttribute('#tx-dl-midi', 'href');
+    check(Boolean(midiHref) && midiHref.startsWith('blob:'), 'MIDI download has a blob href');
+    const xml = await page.evaluate(async (u) => (await fetch(u)).text(), xmlHref);
+    check(xml.includes('<score-partwise') && xml.includes('<harmony'), 'MusicXML has a score and chord symbols');
 
-  // 1. The ii-V-I fixture.
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
-  await page.waitForSelector('#tx-chart .chart-chord', { timeout: TIMEOUT });
-  await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
-  const chart = await page.$$eval('#tx-chart .chart-chord', (els) =>
-    els.map((e) => ({ symbol: e.dataset.symbol, unsure: e.dataset.unsure === 'true' })),
-  );
-  console.log('chart:', chart.map((c) => c.symbol + (c.unsure ? ' (unsure)' : '')).join(' | '));
-  check(chart.length === 3, `three chords in the chart (got ${chart.length})`);
-  check(chart[0].symbol === 'Dm9', 'first chord Dm9');
-  check(
-    chart[1].symbol === 'G13' || (chart[1].unsure && ['G7', 'G9'].includes(chart[1].symbol)),
-    'middle chord G13 (or G7 / G9 marked unsure)',
-  );
-  check(chart[2].symbol === 'Cmaj9', 'last chord Cmaj9');
-  const xmlHref = await page.getAttribute('#tx-dl-xml', 'href');
-  check(Boolean(xmlHref) && xmlHref.startsWith('blob:'), 'MusicXML download has a blob href');
-  const midiHref = await page.getAttribute('#tx-dl-midi', 'href');
-  check(Boolean(midiHref) && midiHref.startsWith('blob:'), 'MIDI download has a blob href');
-  const xml = await page.evaluate(async (u) => (await fetch(u)).text(), xmlHref);
-  check(xml.includes('<score-partwise') && xml.includes('<harmony'), 'MusicXML has a score and chord symbols');
+    // Clicking a chord opens the voicing panel with suggested voicings.
+    await page.click('#tx-chart .chart-chord >> nth=1');
+    const cards = await page.$$eval('#tx-voicings .voicing-card', (els) => els.length);
+    check(cards >= 3, `voicing panel shows As played plus suggestions (${cards} cards)`);
 
-  // Clicking a chord opens the voicing panel with suggested voicings.
-  await page.click('#tx-chart .chart-chord >> nth=1');
-  const cards = await page.$$eval('#tx-voicings .voicing-card', (els) => els.length);
-  check(cards >= 3, `voicing panel shows As played plus suggestions (${cards} cards)`);
+    // Changing the split re-runs the arrangement without re-detecting.
+    await page.selectOption('#tx-split', '55');
+    await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.dataset.split === '55', null, {
+      timeout: 30_000,
+    });
+    check(true, 'split change re-renders the score');
 
-  // Changing the split re-runs the arrangement without re-detecting.
-  await page.selectOption('#tx-split', '55');
-  await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.dataset.split === '55', null, {
-    timeout: 30_000,
-  });
-  check(true, 'split change re-renders the score');
+    // A narrower window redraws the score to fit, once.
+    const svgWidth = () => document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
+    const wide = await page.evaluate(svgWidth);
+    await page.evaluate(() => {
+      window.__draws = 0;
+      new MutationObserver((list) => {
+        if (list.some((m) => [...m.addedNodes].some((x) => x.nodeName.toLowerCase() === 'svg'))) window.__draws++;
+      }).observe(document.querySelector('#tx-score'), { childList: true, subtree: true });
+    });
+    for (const width of [1100, 1000, 900]) await page.setViewportSize({ width, height: 900 });
+    await page.waitForFunction((w) => {
+      const now = document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
+      return now > 0 && now < w - 100;
+    }, wide, { timeout: 10_000 });
+    await page.waitForTimeout(600);
+    check((await page.evaluate(() => window.__draws)) === 1, 'resizing redraws the score once, at the new width');
+    await page.setViewportSize({ width: 1280, height: 900 });
 
-  // A narrower window redraws the score to fit, once.
-  const svgWidth = () => document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
-  const wide = await page.evaluate(svgWidth);
-  await page.evaluate(() => {
-    window.__draws = 0;
-    new MutationObserver((list) => {
-      if (list.some((m) => [...m.addedNodes].some((x) => x.nodeName.toLowerCase() === 'svg'))) window.__draws++;
-    }).observe(document.querySelector('#tx-score'), { childList: true, subtree: true });
-  });
-  for (const width of [1100, 1000, 900]) await page.setViewportSize({ width, height: 900 });
-  await page.waitForFunction((w) => {
-    const now = document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
-    return now > 0 && now < w - 100;
-  }, wide, { timeout: 10_000 });
-  await page.waitForTimeout(600);
-  check((await page.evaluate(() => window.__draws)) === 1, 'resizing redraws the score once, at the new width');
-  await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: SCREENSHOT, fullPage: true });
+    say(`screenshot: ${SCREENSHOT}`);
 
-  await page.screenshot({ path: SCREENSHOT, fullPage: true });
-  console.log(`screenshot: ${SCREENSHOT}`);
+    // The chart goes to the Jazzier tab.
+    await page.click('#tx-jazzier');
+    await page.waitForSelector('#jazzier:not([hidden]) .jz-chord');
+    check((await page.inputValue('#jz-input')).startsWith('Dm9 G'), 'the transcribed chords are sent to the Jazzier tab');
+    await page.evaluate(() => (location.hash = '#transcribe'));
 
-  // The chart goes to the Jazzier tab.
-  await page.click('#tx-jazzier a');
-  await page.waitForSelector('#jazzier:not([hidden]) .jz-chord');
-  check((await page.inputValue('#jz-input')).startsWith('Dm9 G'), 'the transcribed chords are sent to the Jazzier tab');
-  await page.evaluate(() => (location.hash = '#transcribe'));
+    // The song goes to the Band tab, melody included.
+    await page.click('#tx-band');
+    await page.waitForSelector('#band:not([hidden]) .bd-bar');
+    check(/^Dm9 \| G(7|9|13) \| Cmaj9/.test(await page.inputValue('#bd-input')), `the song is sent to the Band tab in bars (${await page.inputValue('#bd-input')})`);
+    check(await page.isVisible('#bd-lead'), 'with its melody');
+    await page.evaluate(() => (location.hash = '#transcribe'));
 
-  // A score that finishes while the Ear tab is open is there on return.
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
-  await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
-  await page.evaluate(() => (location.hash = '#ear'));
-  await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.hasAttribute('href'), null, { timeout: TIMEOUT });
-  await page.waitForTimeout(1500);
-  check((await page.evaluate(() => document.querySelector('#tx-score').clientWidth)) === 0, 'score area is hidden on the Ear tab');
-  await page.evaluate(() => (location.hash = '#transcribe'));
-  const back = await page.waitForSelector('#tx-score svg', { timeout: 10_000 }).then(() => true, () => false);
-  check(back, 'a score finished on the Ear tab shows on return');
+    // A score that finishes while the Ear tab is open is there on return.
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
+    await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.evaluate(() => (location.hash = '#ear'));
+    await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.hasAttribute('href'), null, { timeout: TIMEOUT });
+    await page.waitForTimeout(1500);
+    check((await page.evaluate(() => document.querySelector('#tx-score').clientWidth)) === 0, 'score area is hidden on the Ear tab');
+    await page.evaluate(() => (location.hash = '#transcribe'));
+    const back = await page.waitForSelector('#tx-score svg', { timeout: 10_000 }).then(() => true, () => false);
+    check(back, 'a score finished on the Ear tab shows on return');
 
-  // 2. Silence.
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
-  await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
-  const empty = await page.textContent('#tx-empty');
-  check(empty.includes('No notes heard yet'), '"No notes heard yet" on a silent file');
-  check((await page.$$('#tx-chart .chart-chord')).length === 0, 'chart is empty after silence');
+    // 2. Silence.
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
+    await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
+    const empty = await page.textContent('#tx-empty');
+    check(empty.includes('No notes heard yet'), '"No notes heard yet" on a silent file');
+    check((await page.$$('#tx-chart .chart-chord')).length === 0, 'chart is empty after silence');
 
-  // 3. A new file picked while the previous one is still being analysed wins.
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
-  await page.waitForFunction(() => /Finding notes/.test(document.querySelector('#tx-status-text')?.textContent ?? ''));
-  await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
-  await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
-  await page.waitForTimeout(3000); // give a stale run time to (wrongly) draw
-  check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
-  check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
-  check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+    // 3. A new file picked while the previous one is still being analysed wins.
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForFunction(() => /Finding notes/.test(document.querySelector('#tx-status-text')?.textContent ?? ''));
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'silence.wav'));
+    await page.waitForSelector('#tx-empty:not([hidden])', { timeout: TIMEOUT });
+    await page.waitForTimeout(3000); // give a stale run time to (wrongly) draw
+    check((await page.$$('#tx-score svg')).length === 0, 'no stale score after switching files mid-analysis');
+    check((await page.$$('#tx-chart .chart-chord')).length === 0, 'no stale chart after switching files mid-analysis');
+    check(await page.isHidden('#tx-status'), 'status line is clear (not stuck at "Finding notes")');
+  },
 
-  // On a phone: the link box is there, the video plays in the page and the microphone listens.
-  const phoneBrowser = await chromium.launch({
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}%noloop`],
-  });
-  try {
-    const context = await phoneBrowser.newContext({ ...devices['Pixel 7'], permissions: ['microphone'] });
-    const phone = await context.newPage();
-    phone.on('pageerror', (e) => errors.push(String(e)));
-    await phone.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+  /** On a phone: the link box is there, the video plays in the page and the microphone listens. */
+  async phone({ base, open, check }) {
+    const phone = await open({
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}%noloop`],
+      context: { ...devices['Pixel 7'], permissions: ['microphone'] },
+    });
     await phone.goto(`${base}/#transcribe`);
     await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
     check(await phone.isVisible('#tx-link') && await phone.isVisible('#tx-listen'), 'phone: the link box is there');
@@ -178,109 +204,314 @@ try {
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
-  } finally {
-    await phoneBrowser.close();
-  }
+  },
 
-  // Jazzier chords, at phone width.
-  const jz = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
-  jz.on('pageerror', (e) => errors.push(String(e)));
-  await jz.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, body: '' }));
-  await jz.goto(`${base}/#jazzier`);
-  await jz.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
-  const jzChords = () => jz.$$eval('.jz-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
-  check((await jzChords()) === 'Cmaj9 Am9 Fmaj9 G13', 'C Am F G becomes Cmaj9 Am9 Fmaj9 G13');
-  await jz.fill('#jz-input', 'C');
-  await jz.press('#jz-input', 'Enter');
-  check((await jzChords()) === 'Cmaj9', 'C becomes Cmaj9');
-  await jz.click('.jz-choices .btn[data-symbol="C69"]');
-  check((await jzChords()) === 'C69', 'another choice replaces the suggestion');
-  await jz.fill('#jz-input', 'Dm hello G C');
-  await jz.check('#jz-passing');
-  await jz.click('#jz-form button[type="submit"]');
-  check((await jz.textContent('#jz-problem')).includes('hello'), 'an unknown chord is named');
-  check((await jzChords()) === 'Dm9 G13 Cmaj9', 'and the others still work');
-  check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone (Jazzier)');
-  await jz.click('#jz-play-new');
-  await jz.waitForSelector('.jz-chord.sounding', { timeout: 15_000 });
-  check(true, 'playing lights the chord that sounds');
-  check((await jz.textContent('#jz-play-new')).includes('Stop'), 'the play button stops while it plays');
-  await jz.click('#jz-play-new');
-  check((await jz.$$('.jz-chord.sounding')).length === 0 && (await jz.textContent('#jz-play-new')).includes('Play'), 'Stop stops');
-  await jz.click('#jz-play-new');
-  await jz.click('.jz-chord >> nth=1');
-  check((await jz.textContent('#jz-play-new')).includes('Play'), 'tapping a chord ends the row that plays');
-  await jz.click('.jz-choices .btn[data-symbol="Db9"]');
-  await jz.uncheck('#jz-passing');
-  await jz.click('.jz-seg label >> nth=2');
-  check((await jzChords()) === 'Dm11 Db9 Cmaj13', 'your own pick stays when an option changes');
-  await jz.fill('#jz-input', Array(40).fill('Dm7 G7 Cmaj7 A7').join(' '));
-  await jz.click('#jz-form button[type="submit"]');
-  check((await jzChords()).split(' ').length === 160, 'a long song is not cut');
-  check(await jz.isVisible('#jz-hint'), 'a long song starts with no chord open');
-  await jz.click('.jz-chord >> nth=100');
-  const gap = await jz.evaluate(() => document.querySelector('#jz-detail').getBoundingClientRect().top - document.querySelectorAll('.jz-chord')[100].getBoundingClientRect().bottom);
-  check(gap >= 0 && gap < 60, `the details open right under the chord (${Math.round(gap)} px)`);
-  await jz.setViewportSize({ width: 320, height: 700 });
-  check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll at 320 px (Jazzier)');
-  await jz.fill('#jz-input', '???');
-  await jz.click('#jz-form button[type="submit"]');
-  check(await jz.isHidden('#jz-result'), 'nothing to show without a chord');
-  await jz.close();
+  /** Jazzier chords, at phone width. */
+  async jazzier({ base, open, check }) {
+    const jz = await open({ context: { viewport: { width: 360, height: 800 } } });
+    await jz.goto(`${base}/#jazzier`);
+    await jz.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
+    const jzChords = () => jz.$$eval('.jz-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    check((await jzChords()) === 'Cmaj9 Am9 Fmaj9 G13', 'C Am F G becomes Cmaj9 Am9 Fmaj9 G13');
+    await jz.fill('#jz-input', 'C');
+    await jz.press('#jz-input', 'Enter');
+    check((await jzChords()) === 'Cmaj9', 'C becomes Cmaj9');
+    await jz.click('.jz-choices .btn[data-symbol="C69"]');
+    check((await jzChords()) === 'C69', 'another choice replaces the suggestion');
+    await jz.click('#jz-band');
+    await jz.waitForSelector('#band:not([hidden]) .bd-bar');
+    check((await jz.inputValue('#bd-input')) === 'C69', 'the chords are sent to the Band tab');
+    await jz.evaluate(() => (location.hash = '#jazzier'));
+    await jz.fill('#jz-input', 'Dm hello G C');
+    await jz.check('#jz-passing');
+    await jz.click('#jz-form button[type="submit"]');
+    check((await jz.textContent('#jz-problem')).includes('hello'), 'an unknown chord is named');
+    check((await jzChords()) === 'Dm9 G13 Cmaj9', 'and the others still work');
+    check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone (Jazzier)');
+    await jz.click('#jz-play-new');
+    await jz.waitForSelector('.jz-chord.sounding', { timeout: 15_000 });
+    check(true, 'playing lights the chord that sounds');
+    check((await jz.textContent('#jz-play-new')).includes('Stop'), 'the play button stops while it plays');
+    await jz.click('#jz-play-new');
+    check((await jz.$$('.jz-chord.sounding')).length === 0 && (await jz.textContent('#jz-play-new')).includes('Play'), 'Stop stops');
+    await jz.click('#jz-play-new');
+    await jz.click('.jz-chord >> nth=1');
+    check((await jz.textContent('#jz-play-new')).includes('Play'), 'tapping a chord ends the row that plays');
+    await jz.click('.jz-choices .btn[data-symbol="Db9"]');
+    await jz.uncheck('#jz-passing');
+    await jz.click('.jz-seg label >> nth=2');
+    check((await jzChords()) === 'Dm11 Db9 Cmaj13', 'your own pick stays when an option changes');
+    await jz.fill('#jz-input', Array(40).fill('Dm7 G7 Cmaj7 A7').join(' '));
+    await jz.click('#jz-form button[type="submit"]');
+    check((await jzChords()).split(' ').length === 160, 'a long song is not cut');
+    check(await jz.isVisible('#jz-hint'), 'a long song starts with no chord open');
+    await jz.click('.jz-chord >> nth=100');
+    const gap = await jz.evaluate(() => document.querySelector('#jz-detail').getBoundingClientRect().top - document.querySelectorAll('.jz-chord')[100].getBoundingClientRect().bottom);
+    check(gap >= 0 && gap < 60, `the details open right under the chord (${Math.round(gap)} px)`);
+    await jz.setViewportSize({ width: 320, height: 700 });
+    check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll at 320 px (Jazzier)');
+    await jz.fill('#jz-input', '???');
+    await jz.click('#jz-form button[type="submit"]');
+    check(await jz.isHidden('#jz-result'), 'nothing to show without a chord');
+  },
 
-  // 4. Ear training, at phone width: play, answer, feedback, shortcuts, locked levels, notes level.
-  const ear = await browser.newPage({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
-  const earErrors = [];
-  ear.on('pageerror', (e) => earErrors.push(String(e)));
-  ear.on('console', (m) => m.type() === 'error' && earErrors.push(m.text()));
-  await ear.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, body: '' }));
-  await ear.goto(`${base}/#ear`);
-  await ear.waitForSelector('#ear[data-ready="true"]:not([hidden]) .ear-level');
-  check((await ear.textContent('#ear')).includes('80% of your last 20 unlocks the next level'), 'ear: unlock rule shown');
-  check(await ear.isDisabled('.ear-level[data-level="L2"]'), 'ear: L2 is locked at first');
-  check(!(await ear.isDisabled('.ear-level[data-level="L1"]')), 'ear: L1 is open');
-  await ear.click('#ear-play');
-  await ear.waitForSelector('#ear-choices .ear-choice');
-  check((await ear.$$('#ear-choices .ear-choice')).length === 2, 'ear: L1 shows two answer buttons');
-  await ear.click('#ear-choices .ear-choice >> nth=0');
-  await ear.waitForSelector('#ear-feedback:not([hidden])');
-  const result = await ear.textContent('#ear-result');
-  check(/Correct|Not quite/.test(result), `ear: feedback appears (${result})`);
-  check((await ear.$$('#ear-keyboard .key.on')).length >= 3, 'ear: correct chord shown on the keyboard');
-  check((await ear.textContent('#ear-score')).endsWith('/ 1'), 'ear: score counts the answer');
-  // Next, then keyboard shortcuts: Space replays, 1 answers.
-  await ear.click('#ear-next');
-  await ear.waitForSelector('#ear-choices .ear-choice:not([disabled])');
-  await ear.keyboard.press('Space');
-  await ear.keyboard.press('1');
-  await ear.waitForSelector('#ear-feedback:not([hidden])');
-  check((await ear.textContent('#ear-score')).endsWith('/ 2'), 'ear: key 1 answered the question');
-  check(await ear.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'ear: no horizontal page scroll at 360 px');
-  // Unlock through L4 with saved progress, then try a "find every note" level.
-  await ear.evaluate(() => {
-    const h = () => ({ history: Array(20).fill(true), correct: 20, total: 20 });
-    localStorage.setItem('jcl-ear-v1', JSON.stringify({ levels: { L1: h(), L2: h(), L3: h(), L4: h() }, streak: 0, best: 0, current: 'L5' }));
-  });
-  await ear.reload();
-  await ear.waitForSelector('#ear[data-ready="true"] .ear-level');
-  check(!(await ear.isDisabled('.ear-level[data-level="L5"]')), 'ear: saved progress unlocks L5');
-  await ear.click('#ear-play');
-  await ear.waitForSelector('#ear-keyboard .key');
-  await ear.click('#ear-keyboard .key[data-midi="60"]');
-  await ear.click('#ear-check');
-  await ear.waitForSelector('#ear-feedback:not([hidden])');
-  const detail = await ear.textContent('#ear-detail');
-  check(/Missing:/.test(detail) || /Correct/.test(await ear.textContent('#ear-result')), `ear: notes feedback names missing notes (${detail})`);
-  check((await ear.$$('#ear-keyboard .key.on.missing')).length > 0, 'ear: missing notes are marked on the keyboard');
-  await ear.screenshot({ path: SCREENSHOT.replace('transcribe', 'ear'), fullPage: true });
-  check(earErrors.length === 0, `ear: no console errors${earErrors.length ? `: ${earErrors.join(' | ')}` : ''}`);
+  /** The band: play, stop, switch players, styles, bars, score. */
+  async band({ base, open, check }) {
+    const page = await open({ context: { viewport: { width: 360, height: 800 } } });
+    await page.goto(`${base}/#band`);
+    await page.waitForSelector('#band[data-ready="true"]:not([hidden]) .bd-bar');
+    check((await page.$$('.bd-bar')).length === 8, 'a bar for each bar typed');
+    const players = () => page.evaluate(async () => {
+      const xml = await (await fetch(document.querySelector('#bd-dl-xml').href)).text();
+      return [...xml.matchAll(/<part-name>(.*?)</g)].map((m) => m[1]).join(' ');
+    });
+    await page.waitForSelector('#bd-dl-xml[href]');
+    check((await players()) === 'Trumpet Saxophone Piano Bass Drums', 'the score has the players that are on');
+    await page.click('#bd-play');
+    await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Stop'), null, { timeout: 20_000 });
+    await page.click('#bd-again');
+    check((await page.$$('.bd-bar.sounding')).length === 0, 'another version while it counts in');
+    const pressed = Date.now();
+    await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
+    check((await page.textContent('#bd-play')).includes('Stop'), 'playing lights the bar that sounds');
+    check(Date.now() - pressed > 1700, 'after a bar of counting in');
+    await page.uncheck('#bd-players input[value="piano"]');
+    await page.check('#bd-players input[value="strings"]');
+    await page.waitForFunction(() => document.querySelector('.bd-bar:nth-child(1)') && [...document.querySelectorAll('.bd-bar')][1].classList.contains('sounding'), null, { timeout: 10_000 });
+    check((await players()) === 'Trumpet Saxophone Strings Bass Drums', 'players switch on and off while the band plays');
+    await page.click('#bd-styles label >> nth=3');
+    await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
+    check((await page.inputValue('#bd-tempo')) === '150', 'a new style brings its tempo and the band goes on');
+    await page.click('.bd-bar >> nth=6');
+    await page.waitForFunction(() => [...document.querySelectorAll('.bd-bar')][6].classList.contains('sounding'), null, { timeout: 10_000 });
+    check(true, 'tapping a bar plays from there');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(300);
+    const [reading, first] = await page.evaluate(() => [window.scrollY, document.querySelector('.bd-bar').getBoundingClientRect().bottom]);
+    await page.waitForFunction(() => document.querySelectorAll('.bd-bar')[0].classList.contains('sounding'), null, { timeout: 10_000 });
+    await page.waitForTimeout(700);
+    check(first < 0 && (await page.evaluate(() => window.scrollY)) === reading, 'the page stays where you read while the band plays');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.click('#bd-play');
+    check((await page.$$('.bd-bar.sounding')).length === 0 && (await page.textContent('#bd-play')).includes('Play'), 'Stop stops');
+    await page.uncheck('#bd-loop');
+    await page.fill('#bd-tempo', '240');
+    await page.press('#bd-tempo', 'Enter');
+    await page.fill('#bd-input', 'Dm7 G7 | C');
+    await page.press('#bd-input', 'Enter');
+    check((await page.$$('.bd-bar')).length === 2 && await page.isHidden('#bd-each-field'), 'chords share a bar');
+    await page.click('#bd-play');
+    await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
+    await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Play'), null, { timeout: 10_000 });
+    check(true, 'without Repeat the band stops at the end');
+    await page.fill('#bd-input', 'C Am xyz F');
+    await page.press('#bd-input', 'Enter');
+    check((await page.textContent('#bd-problem')).includes('xyz') && await page.isVisible('#bd-each'), 'without bars you choose how long a chord lasts, and an unknown chord is named');
+    await page.click('#bd-more summary');
+    await page.waitForSelector('#bd-score svg', { timeout: 20_000 });
+    check(true, 'the score is drawn when it is opened');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll at 360 px');
+    await page.fill('#bd-input', '???');
+    await page.press('#bd-input', 'Enter');
+    check(await page.isHidden('#bd-result'), 'nothing to show without a chord');
+  },
 
-  check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
-} catch (err) {
-  failed = true;
-  console.error(err.message);
-} finally {
-  await browser.close();
-  server.close();
-}
+  /** Vietnamese, and back. */
+  async language({ base, open, check }) {
+    const page = await open({ context: { viewport: { width: 360, height: 800 } } });
+    await page.goto(`${base}/#band`);
+    await page.waitForSelector('#band[data-ready="true"]:not([hidden])');
+    await page.click('#language');
+    check((await page.textContent('#bd-heading')) === 'Phối khí hợp âm của bạn cho ban nhạc' && (await page.getAttribute('html', 'lang')) === 'vi', 'one tap shows the page in Vietnamese');
+    await page.click('#bd-play');
+    await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Dừng'), null, { timeout: 20_000 });
+    check(true, 'texts that come later are Vietnamese too');
+    await page.click('#bd-play');
+    await page.reload();
+    await page.waitForSelector('#band[data-ready="true"]:not([hidden])');
+    check((await page.textContent('#language')).trim() === 'English' && (await page.textContent('#bd-heading')).startsWith('Phối khí'), 'the choice is remembered');
+    for (const tab of ['transcribe', 'jazzier', 'band', 'ear']) {
+      await page.evaluate((t) => (location.hash = `#${t}`), tab);
+      await page.waitForTimeout(200);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll in Vietnamese (${tab})`);
+    }
+    await page.click('#language');
+    check((await page.textContent('#ear-play')) === 'Play' && (await page.getAttribute('html', 'lang')) === 'en', 'and back to English');
+  },
+
+  /** What comes out of the page is measured: on every tab, after another app took the sound, and when the recordings do not arrive. */
+  async sound({ base, open, check }) {
+    const listen = () => {
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (to instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+          if (window.__ctx !== this.context) window.__ear = this.context.createAnalyser(); // one for all that plays
+          window.__ctx = this.context;
+          connect.call(this, window.__ear);
+        }
+        return connect.call(this, to, ...rest);
+      };
+      window.__peak = () => {
+        if (!window.__ear) return 0;
+        const x = new Float32Array(window.__ear.fftSize);
+        window.__ear.getFloatTimeDomainData(x);
+        return Math.max(...x.map(Math.abs));
+      };
+    };
+    const hears = (page) => page.waitForFunction(() => window.__peak() > 0.01, null, { timeout: 4000, polling: 20 }).then(() => true, () => false);
+    const hush = (page) => page.waitForFunction(() => window.__peak() < 0.001, null, { timeout: 8000 });
+    const context = { ...devices['iPhone 13'], defaultBrowserType: undefined };
+    const taps = async (page, how) => {
+      await page.goto(`${base}/#jazzier`);
+      await page.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
+      await page.tap('#jz-play-new');
+      check(await hears(page), `${how}: Jazzier plays`);
+      await page.tap('#jz-play-new');
+      await hush(page);
+      await page.evaluate(() => { location.hash = '#ear'; });
+      await page.tap('#ear-play');
+      check(await hears(page), `${how}: Ear training plays`);
+      await hush(page);
+    };
+    const page = await open({ context });
+    await page.addInitScript(listen);
+    await taps(page, 'normally');
+    await page.evaluate(() => window.__ctx.suspend());
+    await page.tap('#ear-replay');
+    check(await hears(page), 'it plays again after another app took the sound');
+    const slow = await open({ context });
+    await slow.addInitScript(listen);
+    await slow.route(/vendor\/band\/piano/, () => {}); // no answer, ever
+    await taps(slow, 'without the recordings');
+  },
+
+  /** The model never arrives: the quick ear must not wait for it. */
+  async slowline({ base, open, check }) {
+    const page = await open({ model: true });
+    await page.route(/piano-model\/weights\.bin/, () => {}); // no answer, ever
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
+    await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
+    check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+  },
+
+  /** The piano model itself, on a recording made from the piano and bass of the band. Slow without a graphics card. */
+  async piano({ base, open, check, say }) {
+    const page = await open({ model: true });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    // Stopping: the rest of a long recording is not heard first.
+    const stopped = await page.evaluate(async () => {
+      const { hearPiano, pianoReady } = await import('/src/hear/listen.js');
+      const { seconds } = await pianoReady({ engine: 'wasm' });
+      const noise = Float32Array.from({ length: 60 * 22050 }, () => Math.random() * 0.1);
+      const began = performance.now();
+      const { notes } = await hearPiano(noise, { shouldStop: () => performance.now() - began > 500 });
+      const silent = await hearPiano(new Float32Array(20 * 22050));
+      return { notes, pieces: (performance.now() - began) / 1000 / seconds, silent: silent.seconds };
+    });
+    check(stopped.notes === null && stopped.pieces < 2, `it stops when asked (after ${stopped.pieces.toFixed(1)} of 9 pieces)`);
+    check(stopped.silent === 0, 'silence says nothing about how fast it is');
+    await page.evaluate(async () => {
+      const { createMix, loadSounds, strike } = await import('/src/band/player.js');
+      const sr = 44100;
+      const ctx = new OfflineAudioContext(1, 9 * sr, sr);
+      const mix = createMix(ctx);
+      const piano = await loadSounds(ctx, 'piano');
+      const chords = [[50, 53, 57, 60, 64], [55, 59, 64, 65, 69], [48, 55, 59, 62, 64], [48, 55, 59, 62, 64]];
+      const tune = [[77, 76], [74, 71], [72, 74], [76]];
+      chords.forEach((notes, bar) => {
+        for (const midi of notes) strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.4 }, 0.3 + 2 * bar, 1.9);
+        tune[bar].forEach((midi, i) => strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.6 }, 0.3 + 2 * bar + i, 0.95));
+      });
+      const x = (await ctx.startRendering()).getChannelData(0);
+      const view = new DataView(new ArrayBuffer(44 + 2 * x.length));
+      const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+      text(0, 'RIFF'); view.setUint32(4, 36 + 2 * x.length, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sr, true); view.setUint32(28, 2 * sr, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, 2 * x.length, true);
+      x.forEach((v, i) => view.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, v)) * 32767, true));
+      const files = new DataTransfer();
+      files.items.add(new File([view], 'piano.wav', { type: 'audio/wav' }));
+      const input = document.querySelector('#tx-file');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const begin = Date.now();
+    await page.waitForFunction(() => document.querySelector('#tx-score-area')?.dataset.ear === 'close' && document.querySelector('#tx-score svg'), null, { timeout: 2 * TIMEOUT });
+    say(`heard with the piano model in ${Math.round((Date.now() - begin) / 1000)} s`);
+    const heard = await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    check(/^Dm9 G13 Cmaj9$/.test(heard), `the chords are right (${heard})`);
+    const pitches = await page.evaluate(async () => {
+      const xml = await (await fetch(document.querySelector('#tx-dl-xml').href)).text();
+      return [...xml.matchAll(/<voice>1<\/voice>/g)].length;
+    });
+    check(pitches >= 7, `the melody is on the sheet (${pitches} notes)`);
+  },
+
+  /** Ear training, at phone width: play, answer, feedback, shortcuts, locked levels, notes level. */
+  async ear({ base, open, check }) {
+    const ear = await open({ context: { viewport: { width: 360, height: 800 } } });
+    await ear.goto(`${base}/#ear`);
+    await ear.waitForSelector('#ear[data-ready="true"]:not([hidden]) .ear-level');
+    check((await ear.textContent('#ear')).includes('80% of your last 20 unlocks the next level'), 'unlock rule shown');
+    check(await ear.isDisabled('.ear-level[data-level="L2"]'), 'L2 is locked at first');
+    check(!(await ear.isDisabled('.ear-level[data-level="L1"]')), 'L1 is open');
+    await ear.click('#ear-play');
+    await ear.waitForSelector('#ear-choices .ear-choice');
+    check((await ear.$$('#ear-choices .ear-choice')).length === 2, 'L1 shows two answer buttons');
+    await ear.click('#ear-choices .ear-choice >> nth=0');
+    await ear.waitForSelector('#ear-feedback:not([hidden])');
+    const result = await ear.textContent('#ear-result');
+    check(/Correct|Not quite/.test(result), `feedback appears (${result})`);
+    check((await ear.$$('#ear-keyboard .key.on')).length >= 3, 'correct chord shown on the keyboard');
+    check((await ear.textContent('#ear-score')).endsWith('/ 1'), 'score counts the answer');
+    // Next, then keyboard shortcuts: Space replays, 1 answers.
+    await ear.click('#ear-next');
+    await ear.waitForSelector('#ear-choices .ear-choice:not([disabled])');
+    await ear.keyboard.press('Space');
+    await ear.keyboard.press('1');
+    await ear.waitForSelector('#ear-feedback:not([hidden])');
+    check((await ear.textContent('#ear-score')).endsWith('/ 2'), 'key 1 answered the question');
+    check(await ear.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll at 360 px');
+    // Unlock through L4 with saved progress, then try a "find every note" level.
+    await ear.evaluate(() => {
+      const h = () => ({ history: Array(20).fill(true), correct: 20, total: 20 });
+      localStorage.setItem('jcl-ear-v1', JSON.stringify({ levels: { L1: h(), L2: h(), L3: h(), L4: h() }, streak: 0, best: 0, current: 'L5' }));
+    });
+    await ear.reload();
+    await ear.waitForSelector('#ear[data-ready="true"] .ear-level');
+    check(!(await ear.isDisabled('.ear-level[data-level="L5"]')), 'saved progress unlocks L5');
+    await ear.click('#ear-play');
+    await ear.waitForSelector('#ear-keyboard .key');
+    await ear.click('#ear-keyboard .key[data-midi="60"]');
+    await ear.click('#ear-check');
+    await ear.waitForSelector('#ear-feedback:not([hidden])');
+    const detail = await ear.textContent('#ear-detail');
+    check(/Missing:/.test(detail) || /Correct/.test(await ear.textContent('#ear-result')), `notes feedback names missing notes (${detail})`);
+    check((await ear.$$('#ear-keyboard .key.on.missing')).length > 0, 'missing notes are marked on the keyboard');
+    await ear.screenshot({ path: SCREENSHOT.replace('transcribe', 'ear'), fullPage: true });
+  },
+};
+
+const wanted = process.argv.slice(2);
+for (const name of wanted) if (!PARTS[name]) throw new Error(`no part ${name}: ${Object.keys(PARTS).join(', ')}`);
+const names = wanted.length ? wanted : Object.keys(PARTS);
+const server = await serve();
+const base = `http://127.0.0.1:${server.address().port}`;
+const queue = [...names];
+let failed = 0;
+await Promise.all(
+  Array.from({ length: Math.min(3, queue.length) }, async () => {
+    for (let name = queue.shift(); name; name = queue.shift()) {
+      const begin = Date.now();
+      const { lines, ok } = await part(name, base, PARTS[name]);
+      if (!ok) failed++;
+      console.log([...lines, `${ok ? 'passed' : 'FAILED'}: ${name} (${Math.round((Date.now() - begin) / 1000)} s)`].join('\n'));
+    }
+  }),
+);
+server.close();
 process.exit(failed ? 1 : 0);

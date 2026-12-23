@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { keyFromChords } from '../src/music/key.js';
+import { readChords } from '../src/music/read-chords.js';
+import { chooseTempo } from '../src/analysis/tempo-choice.js';
+import { estimateTempo } from '../src/analysis/tempo.js';
+import { arrange } from '../src/arrange/arrange.js';
+import { chordNet } from './chord-net-helper.js';
+import { chord, iiVI, n } from './helpers.js';
+
+const net = chordNet();
+const beats = (bpm, seconds) => Array.from({ length: Math.ceil((seconds * bpm) / 60) + 1 }, (_, i) => (i * 60) / bpm);
+const names = (chords) => chords.map((s) => s.chord.symbol).join(' ');
+/** Chords of two seconds each: bass and voicing. */
+const song = (...list) => list.flatMap(([bass, ...rh], i) => [n(bass, 2 * i, 1.95), ...chord(rh, 2 * i, 1.95)]);
+
+test('readChords: ii-V-I with its colours, in the key of C', () => {
+  const { key, chords } = readChords(iiVI(), beats(120, 6), net);
+  assert.equal(names(chords), 'Dm9 G13 Cmaj9');
+  assert.deepEqual(key, { tonic: 0, mode: 'major' });
+  assert.deepEqual(chords.map((s) => Math.round(s.start)), [0, 2, 4]);
+  assert.ok(chords.every((s) => !s.unsure && s.candidates.length > 1 && s.chord === s.candidates[0]));
+});
+
+test('readChords: the same music in every key gets the same chords, spelled in that key', () => {
+  for (let up = -5; up < 7; up++) {
+    const { chords } = readChords(iiVI().map((x) => ({ ...x, midi: x.midi + up })), beats(120, 6), net);
+    assert.deepEqual(chords.map((s) => (s.chord.root - up + 24) % 12), [2, 7, 0], `up ${up}`);
+    assert.deepEqual(chords.map((s) => s.chord.quality), ['m9', '13', 'maj9'], `up ${up}`);
+  }
+  const flat = readChords(iiVI().map((x) => ({ ...x, midi: x.midi + 3 })), beats(120, 6), net);
+  assert.equal(names(flat.chords), 'Fm9 Bb13 Ebmaj9');
+});
+
+test('readChords: an inversion is named with its bass, a walking bass is not', () => {
+  const inverted = song([36, 60, 64, 67, 72], [40, 60, 67, 72, 76], [41, 60, 65, 69, 72], [43, 59, 62, 65, 67], [36, 60, 64, 67, 72]);
+  assert.match(names(readChords(inverted, beats(120, 10), net).chords), /^C(\/E| C\/E|6?) F G7 C$/);
+  const walking = [...chord([53, 57, 60, 64], 0, 3.9), ...[38, 40, 41, 45, 50, 48, 45, 44].map((m, i) => n(m, i / 2, 0.48)), ...chord([53, 57, 59, 64], 4, 3.9), ...[43, 45, 47, 50, 43, 41, 40, 38].map((m, i) => n(m, 4 + i / 2, 0.48)), ...chord([52, 55, 59, 62], 8, 3.9), n(36, 8, 3.9)];
+  const heard = readChords(walking, beats(120, 12), net).chords;
+  assert.deepEqual(heard.map((s) => s.chord.root), [2, 7, 0], names(heard));
+  assert.ok(heard.every((s) => s.chord.bass === null), names(heard));
+});
+
+test('readChords: spans follow one another from the first note to the last', () => {
+  const notes = song([38, 53, 57, 60], [43, 53, 59, 64], [36, 52, 59, 62]).map((x) => ({ ...x, start: x.start + 1.3, end: x.end + 1.3 }));
+  const { chords } = readChords(notes, beats(120, 8), net);
+  assert.equal(chords[0].start, 1.3);
+  assert.equal(chords.at(-1).end, Math.max(...notes.map((x) => x.end)));
+  chords.slice(1).forEach((s, i) => assert.equal(s.start, chords[i].end));
+});
+
+/** A ballad: a chord each bar, bass on 1 and 3, the melody in quarters and eighths. */
+const ballad = (bpm) => {
+  const b = 60 / bpm;
+  const bars = [[38, 53, 57, 60], [43, 53, 59, 64], [36, 52, 59, 62], [33, 52, 55, 61], [38, 53, 57, 60], [43, 53, 59, 64], [36, 52, 59, 62], [36, 52, 57, 62]];
+  return bars.flatMap(([bass, ...rh], i) => {
+    const t = 4 * i * b;
+    return [n(bass, t, 1.9 * b), n(bass + 7, t + 2 * b, 1.9 * b), ...chord(rh, t, 3.9 * b), n(76, t, 1.4 * b), n(74, t + 1.5 * b, 0.45 * b), n(72, t + 2 * b, 0.95 * b), n(71, t + 3 * b, 0.45 * b), n(69, t + 3.5 * b, 0.45 * b)];
+  });
+};
+
+test('chooseTempo: a slow ballad is not written twice as fast', () => {
+  for (const bpm of [56, 63, 70, 84]) {
+    const notes = ballad(bpm);
+    const starts = Array.from({ length: 8 }, (_, i) => (4 * i * 60) / bpm);
+    for (const heard of [bpm, 2 * bpm]) assert.equal(chooseTempo(notes, heard, starts), bpm, `${bpm} heard as ${heard}`);
+    const arr = arrange(notes, { split: 60, heard: notes, net });
+    assert.ok(Math.abs(arr.bpm / bpm - 1) < 0.03, `${bpm}: the sheet says ${arr.bpm}, the notes alone say ${estimateTempo(notes).bpm}`);
+  }
+});
+
+test('chooseTempo: too few chords to tell leave the tempo alone', () => {
+  assert.equal(chooseTempo(iiVI(), 120, [0, 2]), 120);
+});
+
+test('readChords: a 9th held with the chord is in its name, one passed by in the melody is not', () => {
+  const name = (...melody) => {
+    const notes = [...iiVI().slice(0, 4), ...melody, ...iiVI().slice(5)];
+    return readChords(notes, beats(120, 6), net).chords[0].chord.symbol;
+  };
+  assert.equal(name(n(76, 0, 2)), 'Dm9');
+  assert.equal(name(n(77, 0, 0.5), n(76, 0.5, 0.5), n(74, 1, 1)), 'Dm7');
+});
+
+test('keyFromChords: a blues is in the key of its first chord', () => {
+  const blues = [[0, 'C7'], [5, 'F7'], [0, 'C7'], [7, 'G7'], [5, 'F7'], [0, 'C7'], [7, 'G7']];
+  for (const up of [0, 3, 5, 10]) {
+    const spans = blues.map(([r], i) => ({ start: 2 * i, end: 2 * i + 2, chord: { root: (r + up) % 12, quality: '7', symbol: 'x7' } }));
+    const notes = spans.flatMap((s) => [0, 4, 7, 10].map((k) => n(48 + s.chord.root + k, s.start, 1.9)));
+    const { tonic, mode } = keyFromChords(notes, spans);
+    assert.deepEqual([tonic, mode], [up, 'major']);
+  }
+});

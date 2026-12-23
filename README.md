@@ -38,12 +38,29 @@ Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any mod
 
 ## Make your chords jazzier
 
-Go to **Jazzier chords** and type one chord or a whole song, such as `C Am F G`. You get a jazzier version of each chord (`Cmaj9 Am9 Fmaj9 G13`) that still does the same job in the key.
+Go to **Jazzier** and type one chord or a whole song, such as `C Am F G`. You get a jazzier version of each chord (`Cmaj9 Am9 Fmaj9 G13`) that still does the same job in the key.
 
 - **How jazzy?** Smooth adds 7ths, Jazzy adds 9ths and 13ths, Spicy adds altered notes.
 - **Add passing chords** puts a dominant chord in front of chords that have none.
 - Press a chord to see its notes, hear it next to your original, and pick another version.
 - After transcribing a song, **Make these chords jazzier** sends its chords here.
+
+## Arrange for a band
+
+Go to **Band** and type chords with `|` between the bars, such as `Dm9 | G13 | Cmaj9 A7b9`. A small jazz band plays them: trumpet, saxophone, strings, piano, bass and drums.
+
+- Pick a style (swing, bossa nova, ballad, jazz waltz) and a tempo. **Try another version** writes new parts.
+- Switch your own instrument off and play along. Press a bar to start there.
+- Download the full score as MusicXML, or as MIDI with a track for each player.
+- After transcribing a song, **Arrange it for a band** brings its chords and its melody here; from **Jazzier**, use **Play with a band**.
+
+## Tiếng Việt
+
+The **Tiếng Việt** button at the top shows the whole site in Vietnamese. The translation is part of the site (`src/i18n-vi.js`), not a translation service.
+
+## How it listens
+
+A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes. It needs a graphics card or a fast processor; on slower devices the site first shows a version from a lighter model and replaces it when the exact one is ready. If the recording is not a piano, the lighter model is used. A small neural network then reads the chords from the notes, and the tempo is chosen so that the chords and the bass make sense in bars.
 
 ## What you get
 
@@ -76,29 +93,35 @@ Your score, streak and stats are saved in your browser.
 
 ## Privacy
 
-Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress is stored only in your own browser.
+Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser.
 
 ## For developers
 
 Plain ES modules, no build step, no backend. Node 20 or newer.
 
     npm test                    # unit tests
-    npm run e2e                 # browser smoke test (Playwright Chromium)
+    npm run e2e                 # browser test (Playwright Chromium), all parts
+    node test/e2e/smoke.mjs band # one part of it
     node scripts/vendor.mjs     # refresh the vendored libraries
     python3 -m http.server      # then open http://localhost:8000
 
 Folder map:
 
 - `index.html`, `styles.css`: the page
-- `src/music`: chord naming, key, progressions, voicings, jazzier chords
+- `src/hear`: the piano model: features, network, decoding, worker, live listening
+- `src/music`: the chord network, chord naming, key, progressions, voicings, jazzier chords
+- `src/band`: the band's parts, score, sounds and player
 - `src/analysis`: note clean-up, tempo and beats, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
 - `src/export`: notation layout, MusicXML, MIDI
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/ui`: on-screen keyboard, score, tab wiring
-- `vendor/`: libraries and the note-detection model, copied in by `scripts/vendor.mjs`
+- `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
+- `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
+
+Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network.
 
 Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".

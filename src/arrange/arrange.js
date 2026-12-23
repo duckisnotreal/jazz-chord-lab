@@ -4,8 +4,10 @@ import { pc } from '../music/theory.js';
 import { bassPc, withoutMelodyColour } from '../music/chords.js';
 import { estimateKey, keyFromChords } from '../music/key.js';
 import { smoothChords } from '../music/progression.js';
+import { readChords } from '../music/read-chords.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
+import { chooseTempo } from '../analysis/tempo-choice.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { makeSpans } from '../analysis/spans.js';
 
@@ -349,33 +351,8 @@ function startAtStrikes(chords, notes) {
   return out;
 }
 
-/**
- * Arrange notes for two hands.
- * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[]}} [opts] heard = everything the
- *   model heard, before cleaning: faint chord notes still help to name chords
- * @returns {Arrangement}
- */
-export function arrange(notes, opts = {}) {
-  const split = opts.split ?? DEFAULT_SPLIT;
-  let bpm;
-  let beats;
-  if (opts.bpm) {
-    bpm = opts.bpm;
-    beats = trackBeats(notes, bpm);
-  } else {
-    ({ bpm, beats } = estimateTempo(notes));
-    if (beats.length) beats = trackBeats(notes, bpm);
-  }
-  notes = holdBass(notes, beats);
-  const top = topLine(notes, split);
-  // The chords are named from all that was heard, also what is not written.
-  // Nothing after the last written note, though: that is only ringing.
-  const last = Math.max(0, ...notes.map((x) => x.end));
-  const firstNote = Math.min(...notes.map((x) => x.start));
-  const inside = (opts.heard ?? []).filter((x) => x.start < last && x.start > firstNote - EARLY).map((x) => ({ ...x, end: Math.min(x.end, last) }));
-  const heardAll = inside.length ? holdBass(inside, beats) : notes;
-  const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
+/** Chords by rules: a span where the harmony holds, named from its notes. Used when there is no network. */
+function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
   const spans = makeSpans(heardAll, beats, { top: heardTop, topWeight: TOP_LINE_WEIGHT, hold: true });
   // The chords tell more about the key than the notes alone: name, then name again in that key.
   let key = estimateKey(heardAll);
@@ -390,7 +367,56 @@ export function arrange(notes, opts = {}) {
   });
   // A tune on its own starts no chord: the one before goes on under it.
   const under = notes.filter((x) => !top.has(x));
-  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / bpm), notes);
+  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / opts.bpm), notes);
+  return { key, chords };
+}
+
+/**
+ * Arrange notes for two hands.
+ * @param {Note[]} notes
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any}} [opts] net = the chord network
+ *   (createChordNet), heard = everything the
+ *   model heard, before cleaning: faint chord notes still help to name chords
+ * @returns {Arrangement}
+ */
+export function arrange(notes, opts = {}) {
+  const split = opts.split ?? DEFAULT_SPLIT;
+  let bpm;
+  let beats;
+  let read = null; // {key, chords} from the chord network
+  if (opts.bpm) {
+    bpm = opts.bpm;
+    beats = trackBeats(notes, bpm);
+  } else {
+    ({ bpm, beats } = estimateTempo(notes));
+    if (beats.length) beats = trackBeats(notes, bpm);
+    if (opts.net && beats.length) {
+      // The chords do not depend much on the tempo, and tell which one is right.
+      read = readChords(notes, beats, opts.net);
+      const better = chooseTempo(notes, bpm, read.chords.map((s) => s.start));
+      if (better !== bpm) {
+        bpm = better;
+        beats = trackBeats(notes, bpm);
+        read = null;
+      }
+    }
+  }
+  if (opts.net && beats.length) read ??= readChords(notes, beats, opts.net);
+  notes = holdBass(notes, beats);
+  const top = topLine(notes, split);
+  // The chords are named from all that was heard, also what is not written.
+  // Nothing after the last written note, though: that is only ringing.
+  const last = Math.max(0, ...notes.map((x) => x.end));
+  const firstNote = Math.min(...notes.map((x) => x.start));
+  const inside = (opts.heard ?? []).filter((x) => x.start < last && x.start > firstNote - EARLY).map((x) => ({ ...x, end: Math.min(x.end, last) }));
+  const heardAll = inside.length ? holdBass(inside, beats) : notes;
+  const heardTop = ownMelody(inside.length ? topLine(heardAll, split) : top, heardAll);
+  let key;
+  let chords;
+  if (read) {
+    key = read.key;
+    chords = startAtStrikes(read.chords, notes);
+  } else ({ key, chords } = ruleChords(notes, { ...opts, bpm }, beats, heardAll, heardTop, top));
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);

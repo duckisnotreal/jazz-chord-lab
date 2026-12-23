@@ -31,12 +31,12 @@ const CHORD_SIZE = 4;
 
 /**
  * @param {Note[]} notes
- * @param {{pcm:Float32Array, sr:number}} [recording] to check that each note was really struck
+ * @param {{pcm:Float32Array, sr:number, tune?:number}} [recording] to check that each note was really struck
  * @returns {Note[]} new notes in time order; the input is not changed
  */
 export function cleanNotes(notes, recording) {
   let sorted = notes.map((x) => ({ ...x })).sort((a, b) => a.start - b.start || a.midi - b.midi);
-  if (recording?.pcm?.length) sorted = onlyStruck(sorted, recording.pcm, recording.sr);
+  if (recording?.pcm?.length) sorted = onlyStruck(sorted, recording.pcm, recording.sr, recording.tune);
   if (!sorted.length) return [];
   const len = (x) => x.end - x.start;
 

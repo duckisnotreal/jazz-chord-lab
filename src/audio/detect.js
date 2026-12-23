@@ -93,6 +93,28 @@ export function mergeChunkNotes(chunks, overlap = CHUNK_OVERLAP) {
 }
 
 /**
+ * Play a recording slower (or faster) so that it sounds `tune` times lower:
+ * a recording tuned sharp comes out at A = 440 Hz.
+ * @param {Float32Array} pcm
+ * @param {number} tune
+ * @returns {Float32Array} pcm.length * tune samples (cubic interpolation)
+ */
+export function retune(pcm, tune) {
+  const out = new Float32Array(Math.floor(pcm.length * tune));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / tune;
+    const k = Math.floor(t);
+    const f = t - k;
+    const a = pcm[k - 1] ?? 0;
+    const b = pcm[k] ?? 0;
+    const c = pcm[k + 1] ?? 0;
+    const d = pcm[k + 2] ?? 0;
+    out[i] = b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+  }
+  return out;
+}
+
+/**
  * Resample mono PCM to 22050 Hz (Basic Pitch's rate) with OfflineAudioContext.
  * @param {Float32Array} pcm
  * @param {number} sr
@@ -141,13 +163,16 @@ function aborted() {
  * `opts.shouldStop` is checked before each chunk (and after the model loads);
  * when it returns true, detection rejects with an AbortError. A chunk that has
  * started runs to its end. `opts.engine` replaces the loaded model (tests).
+ * `opts.tune` = pitch of the recording against A = 440 Hz (estimateTuning): the
+ * model only knows notes near the keys of a piano in tune.
  * @param {Float32Array} pcm22k
  * @param {(f:number)=>void} [onProgress] fraction 0..1
- * @param {{shouldStop?:()=>boolean, engine?:any}} [opts]
+ * @param {{shouldStop?:()=>boolean, engine?:any, tune?:number}} [opts]
  * @returns {Promise<Note[]>}
  */
 export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
   const shouldStop = opts.shouldStop ?? (() => false);
+  const tune = opts.tune ?? 1;
   const chunks = planChunks(pcm22k.length / BP_SR, CHUNK_SEC, CHUNK_OVERLAP);
   if (chunks.length === 0) {
     onProgress(1);
@@ -159,7 +184,8 @@ export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
   for (let k = 0; k < chunks.length; k++) {
     if (shouldStop()) throw aborted();
     const { start, end } = chunks[k];
-    const slice = pcm22k.subarray(Math.round(start * BP_SR), Math.round(end * BP_SR));
+    const heard = pcm22k.subarray(Math.round(start * BP_SR), Math.round(end * BP_SR));
+    const slice = tune === 1 ? heard : retune(heard, tune);
     const frames = [];
     const onsets = [];
     // Basic Pitch does not dispose its tensors; scope each chunk so long files don't leak.
@@ -179,7 +205,8 @@ export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
     const events = frames.length
       ? noteFramesToTime(outputToNotesPoly(frames, onsets, ONSET_THRESH, FRAME_THRESH, MIN_NOTE_FRAMES))
       : [];
-    results.push({ offset: start, notes: eventsToNotes(events) });
+    const notes = eventsToNotes(events).map((x) => ({ ...x, start: x.start / tune, end: x.end / tune }));
+    results.push({ offset: start, notes });
     await new Promise((r) => setTimeout(r, 0)); // let the page breathe between chunks
   }
   onProgress(1);

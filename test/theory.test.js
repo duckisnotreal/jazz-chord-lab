@@ -15,7 +15,11 @@ test('spellPc follows the key', () => {
   assert.equal(spellPc(3, { tonic: 3, mode: 'major' }), 'Eb');
   assert.equal(spellPc(8, { tonic: 3, mode: 'major' }), 'Ab');
   assert.equal(spellPc(6, { tonic: 7, mode: 'major' }), 'F#');
-  assert.equal(spellPc(6, { tonic: 6, mode: 'major' }), 'F#');
+  assert.equal(spellPc(6, { tonic: 6, mode: 'major' }), 'Gb');
+  assert.equal(spellPc(11, { tonic: 6, mode: 'major' }), 'Cb');
+  assert.equal(spellPc(11, { tonic: 3, mode: 'minor' }), 'Cb');
+  assert.equal(spellPc(6, { tonic: 6, mode: 'major', sharps: true }), 'F#');
+  assert.equal(spellPc(3, { tonic: 3, mode: 'minor', sharps: true }), 'D#');
   assert.equal(spellPc(1, { tonic: 2, mode: 'major' }), 'C#');
 });
 
@@ -38,8 +42,8 @@ test('C major and A minor spell black keys with the default names', () => {
 });
 
 test('usesFlats: majors and relative-major minors', () => {
-  for (const t of [5, 10, 3, 8, 1]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), true, `maj ${t}`);
-  for (const t of [0, 7, 2, 9, 4, 11, 6]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), false, `maj ${t}`);
+  for (const t of [5, 10, 3, 8, 1, 6]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), true, `maj ${t}`);
+  for (const t of [0, 7, 2, 9, 4, 11]) assert.equal(usesFlats({ tonic: t, mode: 'major' }), false, `maj ${t}`);
   assert.equal(usesFlats({ tonic: 2, mode: 'minor' }), true); // Dm -> F
   assert.equal(usesFlats({ tonic: 7, mode: 'minor' }), true); // Gm -> Bb
   assert.equal(usesFlats({ tonic: 9, mode: 'minor' }), false); // Am -> C

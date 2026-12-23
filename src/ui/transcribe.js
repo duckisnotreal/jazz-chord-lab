@@ -5,17 +5,19 @@ import { canCaptureTabAudio, canUseMicrophone, describeCaptureFailure, describeM
 import { linkIn, sharedLink, youtubePlayer } from '../input/video.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, toBasicPitchRate } from '../audio/detect.js';
+import { estimateTuning } from '../analysis/chroma.js';
+import { LIVE_SECONDS, canFollow, follow, hearClosely, timeFor, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
-import { loadScript } from '../audio/load-script.js';
 import { tapTempo } from '../analysis/tempo.js';
 import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 import { createScore } from './score.js';
+import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
-import { arrangeAndCheck } from './arrange-client.js';
+import { arrangeAndCheck, readLive } from './arrange-client.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -24,8 +26,13 @@ import { arrangeAndCheck } from './arrange-client.js';
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
 const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
+const LIVE_TUNE = 20; // s of audio that tell how the piano is tuned
 const QUIET = 0.003; // peaks under this are a silent room
 const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
+const PATIENCE = 4000; // ms the piano ear may take to get ready before the quick one starts
+const STUCK = 12_000; // ms without progress before a first version is made
+const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
+const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const SPLIT_LOW = 48; // C3
@@ -102,11 +109,9 @@ export function initTranscribe(root) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
-    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'),
+    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
-  // Load Tone.js now (no gesture needed) so the first click plays at once.
-  loadScript(new URL('../../vendor/Tone.js', import.meta.url)).catch(() => {});
   const play = (midis) => piano.playChord(midis).catch(() => {});
 
   const keyboard = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
@@ -121,7 +126,7 @@ export function initTranscribe(root) {
   const state = {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
-    captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveNotes: [], liveChart: [],
+    captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
@@ -208,7 +213,8 @@ export function initTranscribe(root) {
       return li;
     });
     ui.chart.replaceChildren(...items);
-    ui.jazzier.hidden = !spans.length;
+    ui.next.hidden = !spans.length;
+    ui.band.hidden = !state.arr;
     markSelected();
     ui.chart.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
@@ -217,6 +223,12 @@ export function initTranscribe(root) {
   ui.jazzier.addEventListener('click', () => {
     const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
     window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: key() } }));
+  });
+
+  // The finished song, melody included, to the Band tab.
+  ui.band.addEventListener('click', () => {
+    const detail = state.arr && songForBand(state.arr, state.cache?.title);
+    if (detail) window.dispatchEvent(new CustomEvent('band:chords', { detail }));
   });
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
@@ -274,7 +286,7 @@ export function initTranscribe(root) {
     await nextFrame();
     let arr;
     try {
-      arr = await arrangeAndCheck(cache.src, cache.notes, state.split, state.bpm, () => {
+      arr = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });
       });
     } catch (err) {
@@ -304,6 +316,7 @@ export function initTranscribe(root) {
       return;
     }
     if (run !== state.arrangeId) return;
+    $('tx-score-area').dataset.ear = cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
@@ -311,28 +324,90 @@ export function initTranscribe(root) {
 
   const runPipeline = async (pcm, sr, title) => {
     const run = ++state.runId;
+    const stale = () => run !== state.runId; // a newer file or session takes over
     state.arrangeId++;
-    setStatus('Finding notes 0%', { progress: 0 });
+    setStatus('Getting ready', { progress: 0 });
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
-      const notes = await exclusive(() =>
-        detectNotes(
-          pcm22,
-          (f) => {
-            if (run === state.runId) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
-          },
-          { shouldStop: () => run !== state.runId }, // a newer file or session takes over
-        ),
-      );
-      if (run !== state.runId) return;
-      state.cache = { notes, src: { pcm: pcm22, sr: BP_SR }, title };
-    } catch (err) {
-      if (run === state.runId) {
-        setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
+      const tune = estimateTuning(pcm22, BP_SR);
+      const src = { pcm: pcm22, sr: BP_SR, tune };
+      const show = async (notes, close) => {
+        state.cache = { notes, close, src, title };
+        await rearrange();
+      };
+      const quickly = async () => {
+        const notes = await exclusive(() =>
+          detectNotes(
+            pcm22,
+            (f) => {
+              if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+            },
+            { shouldStop: stale, tune },
+          ),
+        );
+        if (!stale()) await show(notes, false);
+      };
+
+      let first = false; // the first version is on the page
+      let loaded = 0;
+      const loading = (f = loaded) => {
+        loaded = f;
+        if (stale() || state.retry) return; // an error with its Try again button stays
+        const percent = `${Math.round(f * 100)}%`;
+        if (first && state.cache?.notes.length) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
+        else if (first || !late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
+      };
+      let late = false;
+      const warm = warmUp(loading).catch(() => null);
+      let speed = await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
+      if (stale()) return;
+      if (speed === undefined) {
+        // Still loading: a first version now.
+        late = true;
+        await quickly();
+        if (stale()) return;
+        first = true;
+        loading();
+        speed = await warm;
+        if (stale()) return;
       }
-      return;
+      const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
+      let slow = first || wait > SOON;
+      // On a slow device: a first version now, and a better one when it is ready.
+      if (slow && !first) await quickly();
+      if (stale()) return;
+      if (wait > TOO_LONG) return setStatus('');
+      const started = performance.now();
+      let moved = false;
+      const progress = (f) => {
+        if (f) moved = true;
+        if (stale() || state.retry) return;
+        const percent = `${Math.round(f * 100)}%`;
+        if (!slow || !state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        const left = f ? ((performance.now() - started) * (1 - f)) / f / 60_000 : wait / 60;
+        setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
+      };
+      progress(0);
+      // Not as fast as it was the last time: a first version after all.
+      let rescue = null;
+      const watch = setTimeout(() => {
+        if (moved || slow || stale()) return;
+        slow = true;
+        rescue = quickly().then(() => progress(0), () => {});
+      }, STUCK);
+      const close = await hearClosely(pcm22, tune, { exclusive, shouldStop: stale, onProgress: progress }).catch((err) => {
+        if (stale()) throw err;
+        return null; // the quick ear is still there
+      });
+      clearTimeout(watch);
+      await rescue;
+      if (stale()) return;
+      if (close) await show(close, true);
+      else if (slow) setStatus('');
+      else await quickly();
+    } catch (err) {
+      if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
     }
-    await rearrange();
   };
 
   // --- File mode ---------------------------------------------------------------
@@ -394,44 +469,90 @@ export function initTranscribe(root) {
     setStatus(`Listening \u00B7 analysing\u2026 ${behind.toFixed(1)} s behind`);
   };
 
+  /** The session of the ear that follows the music; when the ears change, a new one starts after what was heard. */
+  const follower = (ear) => {
+    if (state.follower.ear !== ear) {
+      state.follower = { ear, session: state.follower.session + 1, chart: [] };
+      state.earlyChart = state.liveChart;
+    }
+    return `${state.runId}-${state.follower.session}`;
+  };
+  /** Show the chords so far. The newest ones may correct what was shown before. */
+  const showHeard = ({ keep, chart, current }, end) => {
+    state.follower.chart = [...state.follower.chart.slice(0, keep), ...chart];
+    const from = state.follower.chart[0]?.start ?? Infinity;
+    state.liveChart = [...state.earlyChart.filter((s) => s.start < from - 0.1).map((s) => ({ ...s, end: Math.min(s.end, from) })), ...state.follower.chart];
+    const span = current && current.end > end - LIVE_NOW ? current : null;
+    showEmpty(!span && !state.liveChart.length);
+    setHero(span);
+    if (!span) ui.nowNotes.textContent = '';
+    renderChart(state.liveChart);
+  };
+
+  /** The chords so far, from the quick ear. */
+  const followQuickly = async (cap, end) => {
+    const start = Math.max(0, end - LIVE_WINDOW);
+    const win = state.pcm.tail(Math.round((end - start) * BP_SR)).slice(); // a copy: the buffer keeps growing
+    const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
+    const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture, tune }));
+    if (cap !== state.capture) return;
+    const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
+    const before = state.liveNotes.slice(-LIVE_KEEP);
+    state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
+    const heard = await readLive({ session: follower('quick'), notes, from: start, now: end }).catch(() => null);
+    if (cap !== state.capture) return;
+    if (heard) {
+      showHeard(heard, end);
+      return;
+    }
+    // No chord network: the newest chord of the window by rules, unless it stopped sounding a while ago.
+    const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
+    const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
+    showEmpty(!span && !state.liveChart.length);
+    setHero(span);
+    if (!span) ui.nowNotes.textContent = '';
+    if (span) {
+      const last = state.liveChart.at(-1);
+      if (last && last.chord.symbol === span.chord.symbol) {
+        last.notes.push(...span.notes.filter((x) => x.start >= last.end));
+        last.end = Math.max(last.end, span.end);
+      } else {
+        state.liveChart.push({ ...span, start: Math.max(span.start, last?.end ?? 0), notes: [...span.notes] });
+      }
+      renderChart(state.liveChart);
+    }
+  };
+
+  /** The chords so far, from the close ear. */
+  const followClosely = async (cap, end) => {
+    const pcm = state.pcm.tail(Math.round(LIVE_SECONDS * BP_SR));
+    const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
+    const { seconds, ...heard } = await follow({ session: follower('close'), pcm, now: end, tune });
+    if (cap !== state.capture) return;
+    state.liveHop = Math.min(LIVE_HOP, Math.max(1, 1.5 * seconds));
+    if (seconds > LIVE_WINDOW) state.closeEar = false; // too slow here after all
+    showHeard(heard, end);
+  };
+
   const runLive = async () => {
     const cap = state.capture;
     state.liveBusy = true;
     const end = state.captured;
-    const start = Math.max(0, end - LIVE_WINDOW);
     try {
-      const win = state.pcm.tail(Math.round((end - start) * BP_SR)).slice(); // a copy: the buffer keeps growing
-      const found = await exclusive(() => detectNotes(win, undefined, { shouldStop: () => cap !== state.capture }));
-      if (cap !== state.capture) return;
-      const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
-      const before = state.liveNotes.slice(-LIVE_KEEP);
-      state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
-      // The newest chord of the window, unless it stopped sounding a while ago.
-      const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
-      const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
-      showEmpty(!span && !state.liveChart.length);
-      setHero(span);
-      if (!span) ui.nowNotes.textContent = '';
-      if (span) {
-        const last = state.liveChart.at(-1);
-        if (last && last.chord.symbol === span.chord.symbol) {
-          last.notes.push(...span.notes.filter((x) => x.start >= last.end));
-          last.end = Math.max(last.end, span.end);
-        } else {
-          state.liveChart.push({ ...span, start: Math.max(span.start, last?.end ?? 0), notes: [...span.notes] });
-        }
-        renderChart(state.liveChart);
-      }
-      state.liveDone = end;
-    } catch {
-      if (cap === state.capture) state.liveDone = end; // skip this window; the next one may work
-    } finally {
+      if (state.closeEar && canFollow()) {
+        await followClosely(cap, end).catch((err) => {
+          state.closeEar = false; // the quick ear goes on
+          throw err;
+        });
+      } else await followQuickly(cap, end);
+    } catch { /* skip this window; the next one may work */ } finally {
+      if (cap === state.capture) state.liveDone = end;
       state.liveBusy = false;
     }
     if (cap === state.capture) {
       liveStats();
       // Behind? Jump to the newest window instead of queueing old ones.
-      if (state.captured - state.liveDone >= LIVE_HOP) runLive();
+      if (state.captured - state.liveDone >= state.liveHop) runLive();
     }
   };
 
@@ -442,7 +563,7 @@ export function initTranscribe(root) {
     state.captured = state.pcm.length / BP_SR;
     if (chunk.some((v) => Math.abs(v) > QUIET)) state.loudAt = state.captured;
     liveStats();
-    if (!state.liveBusy && state.captured - state.liveDone >= LIVE_HOP) runLive();
+    if (!state.liveBusy && state.captured - state.liveDone >= state.liveHop) runLive();
   };
 
   const setListening = (on) => {
@@ -525,6 +646,11 @@ export function initTranscribe(root) {
     state.captured = 0;
     state.liveDone = 0;
     state.loudAt = 0;
+    state.liveHop = LIVE_HOP;
+    state.closeEar = true;
+    state.earlyChart = [];
+    state.follower = { ear: '', session: 0, chart: [] };
+    warmUp().catch(() => {}); // ready a little later; until then the quick ear listens
     const run = state.runId;
     ui.listen.disabled = true; // one share box at a time
     const pending = state.mic ? openMicrophone(onPcm) : openAndCapture(url, onPcm);

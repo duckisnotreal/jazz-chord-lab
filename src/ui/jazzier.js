@@ -30,7 +30,7 @@ export function initJazzier(root) {
   const ui = {
     form: $('jz-form'), input: $('jz-input'), problem: $('jz-problem'), levels: $('jz-levels'), key: $('jz-key'),
     passing: $('jz-passing'), result: $('jz-result'), list: $('jz-list'), detail: $('jz-detail'),
-    playNew: $('jz-play-new'), playOld: $('jz-play-old'), copy: $('jz-copy'), copied: $('jz-copied'), hint: $('jz-hint'),
+    playNew: $('jz-play-new'), playOld: $('jz-play-old'), copy: $('jz-copy'), band: $('jz-band'), copied: $('jz-copied'), hint: $('jz-hint'),
   };
   const state = {
     chords: [], steps: [], /** what each step is now: the suggestion or the user's pick */ picks: [],
@@ -91,9 +91,8 @@ export function initJazzier(root) {
     showPlaying(button);
     const { turn } = state;
     const row = voiceChords(symbols).map(all);
-    await piano.ready().catch(() => {});
+    await piano.playSequence(row, BEAT_SEC).catch(() => {});
     if (turn !== state.turn || root.hidden) return;
-    piano.playSequence(row, BEAT_SEC).catch(() => {});
     const light = (n) => ui.list.querySelectorAll('.jz-chord').forEach((b, i) => b.classList.toggle('sounding', i === n));
     cards.forEach((card, i) => state.timers.push(setTimeout(() => light(card), i * BEAT_SEC * 1000)));
     state.timers.push(setTimeout(quiet, cards.length * BEAT_SEC * 1000 + 300));
@@ -259,6 +258,12 @@ export function initJazzier(root) {
     // Pages without https have no clipboard: show the chords to copy by hand.
     const ok = await (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false);
     ui.copied.textContent = ok ? 'Copied' : text;
+  });
+
+  // To the Band tab: a bar for each chord, shared with the passing chord after it.
+  ui.band.addEventListener('click', () => {
+    const text = state.picks.reduce((all, chord, i) => all + (i ? (state.steps[i].added ? ' ' : ' | ') : '') + chord, '');
+    window.dispatchEvent(new CustomEvent('band:chords', { detail: { text } }));
   });
 
   // Chords sent from the Transcribe tab.

@@ -146,6 +146,9 @@ export function keyOfChords(chords) {
       if (score > best.score + 1e-9) best = { tonic, mode, score };
     }
   }
+  // F# or Gb, D#m or Ebm: as it was typed.
+  const typed = (sign) => chords.filter((c) => c.name?.[1] === sign).length;
+  if (relativeMajor(best) === 6 && typed('#') > typed('b')) best.sharps = true;
   return best;
 }
 
@@ -348,8 +351,7 @@ export function voiceChords(symbols) {
 
 /** 'C major', 'F# minor'. */
 export function keyName(key) {
-  const major = { tonic: relativeMajor(key), mode: 'major' };
-  if (key.mode === 'minor' && pc(key.tonic) === 3) return 'Eb minor'; // not D#
+  const major = { tonic: relativeMajor(key), mode: 'major', sharps: key.sharps };
   const name = key.mode === 'minor' && !usesFlats(major) && major.tonic !== 0 ? spellNote(key.tonic, major) : spellRoot(key.tonic, key);
   return `${name} ${key.mode}`;
 }
