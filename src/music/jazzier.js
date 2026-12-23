@@ -25,7 +25,7 @@ const ALIASES = new Map(Object.entries({
   '\u00F8': 'm7b5', '\u00F87': 'm7b5', 'min7b5': 'm7b5', '-7b5': 'm7b5', 'm7(b5)': 'm7b5', '\u00B0': 'dim', o: 'dim', '\u00B07': 'dim7', o7: 'dim7',
   '+': 'aug', '+7': '7#5', '7+': '7#5', aug7: '7#5', sus: 'sus4', '7sus': '7sus4', '9sus': '9sus4', '13sus': '13sus4', sus9: '9sus4',
   '6/9': '69', '6add9': '69', add2: 'add9', 2: 'add9', '7(b9)': '7b9', '7(#9)': '7#9', '7(#11)': '7#11', '7(b13)': '7b13', alt: '7alt', 'm(maj7)': 'mMaj7', mM7: 'mMaj7', mmaj7: 'mMaj7',
-  11: '9sus4', '7b5': '7#11', 5: '', mb5: 'dim', MAJ: '', MIN: 'm', madd9: 'm', 'm6/9': 'm6', m69: 'm6', 'min6/9': 'm6', '-6/9': 'm6',
+  11: '9sus4', '7b5': '7#11', 5: '', mb5: 'dim', 713: '13', 'm7-5': 'm7b5', 'min7-5': 'm7b5', '7-9': '7b9', '7+9': '7#9', '7+11': '7#11', MAJ: '', MIN: 'm', madd9: 'm', 'm6/9': 'm6', m69: 'm6', 'min6/9': 'm6', '-6/9': 'm6',
   'maj7#5': 'maj7#5', 'M7#5': 'maj7#5', 'M7#11': 'maj7#11', '9#5': '7#5', '7#5#9': '7alt', '7#9#5': '7alt', '7b9b13': '7alt', '7#9b13': '7alt', '7b9#5': '7alt', '7b13b9': '7alt', '7b5b9': '7alt', '7b5#9': '7alt',
 }));
 
@@ -68,8 +68,10 @@ export function readChords(text) {
   const chords = [];
   const unknown = [];
   const tokens = text
-    .replace(/\(([^()]*)\)/g, (_, x) => (/^\s*[A-G]/.test(x) ? ` ${x} ` : x.replace(/[\s,]/g, ''))) // (G7), C7(#9, b13)
-    .replace(/\b([A-G][#b\u266D\u266F]?)\s+(major|minor|maj|min)\b\s*(?=(\d*))/g, (_, a, b, d) => a + (/^min/.test(b) ? 'm' : d ? 'maj' : '') + (d ? '' : ' ')) // A minor
+    // C7 (#9, b13) is one chord; (G7) and (x2) stand alone.
+    .replace(/\s*\(([^()]*)\)/g, (_, x) => (/^\s*([#b\u266D\u266F+\d-]|add|maj|sus|alt|no|omit)/.test(x) ? x.replace(/[\s,]/g, '') : ` ${x} `))
+    // A minor, C maj 7, G sus4
+    .replace(/\b([A-G][#b\u266D\u266F]?)\s+(major|minor|maj|min|sus|dim|aug|add)(?![a-z])(?:\s*(\d+))?/g, (_, a, b, d = '') => a + (/^min/.test(b) ? 'm' : /^maj/.test(b) ? (d ? 'maj' : '') : b) + d)
     // 'A- D-' is A minor, D minor; a dash with a space on both sides or on none (C-Am) separates.
     .replace(/(^|\s)-(?=\s*[A-G])|-(?=[A-G])|[\u2013\u2014](?=\s*[A-G])/g, ' ')
     .split(/[\s,|;:>\u2192%]+/);
@@ -99,11 +101,13 @@ const fallsTo = (a, b) => pc(a.root - b.root) === 7;
 const PULLS = ['maj', 'dom', 'sus']; // families that can be a V
 
 // How much says 'this is home', next to 1 for a chord that is in the key. Set by
-// comparing with the known keys of 93 songs and chord loops.
-const HOME_FIRST = 1.5;
-const HOME_AS_II = 0.4; // a minor chord first, but going on to a V: Dm7 G7
-const HOME_LAST = 1.5;
-const HOME_AFTER_V = 1.1;
+// comparing with the known keys of 150 songs and chord loops.
+const HOME_FIRST = 0.5;
+const HOME_AS_II = 0.2; // a minor chord first, but going on to a V: Dm7 G7
+const HOME_LAST = 1; // the song comes home: to its first chord, or from the V
+const HOME_LAST_OPEN = 0.2; // a loop may as well end on its V: F C Dm G
+const HOME_AFTER_V = 0.5;
+const OTHER_DOMINANT = 0.8; // a dominant in the key, but not on its V
 
 /**
  * The key a chord list sounds in.
@@ -121,7 +125,7 @@ export function keyOfChords(chords) {
         const plain = f === 'dom' || f === 'sus' ? 'maj' : f === 'halfdim' ? 'dim' : f;
         const degree = pc(c.root - relativeMajor(key));
         const isV = pc(c.root - tonic) === 7;
-        if (DIATONIC.get(degree) === plain) score += f === 'dom' && !isV ? 0.6 : 1;
+        if (DIATONIC.get(degree) === plain) score += f === 'dom' && !isV ? OTHER_DOMINANT : 1;
         else if (mode === 'minor' && isV && plain === 'maj') score += 1;
         else if (DIATONIC.has(degree)) score += 0.2;
         // Home may also be a dominant, as in a blues.
@@ -131,7 +135,11 @@ export function keyOfChords(chords) {
           const two = mode === 'minor' && after && fallsTo(c, after) && PULLS.includes(family(after.quality));
           score += two ? HOME_AS_II : HOME_FIRST;
         }
-        if (i === chords.length - 1) score += HOME_LAST;
+        if (i === chords.length - 1) {
+          const came = chords.findLast((x) => x.root !== c.root);
+          const arrives = c.root === chords[0].root || (fallsTo(came, c) && PULLS.includes(family(came.quality)));
+          score += arrives ? HOME_LAST : HOME_LAST_OPEN;
+        }
         const before = chords[i - 1];
         if (before && f !== 'dom' && fallsTo(before, c) && PULLS.includes(family(before.quality))) score += HOME_AFTER_V;
       });
@@ -223,9 +231,14 @@ export function jazzier(chords, opts = {}) {
     const after = chords.slice(i + 1).find((c) => c.root !== chords[i].root) ?? chords[0];
     return after.root !== chords[i].root ? after : null;
   };
+  const startsPlain = chords.length > 1 && family(chords[0].quality) === 'maj' && chords.some((c) => c.root === chords[0].root && family(c.quality) === 'dom');
   chords.forEach((c, i) => {
     const next = goesTo(i);
-    const { kind, leads } = role(c, next, key);
+    let { kind, leads } = role(c, next, key);
+    // C and C7 in one song that starts on C: the plain one is home, not a dominant.
+    if (kind.startsWith('dom') && family(c.quality) === 'maj' && startsPlain && c.root === chords[0].root) [kind, leads] = ['maj', null];
+    // C7 for four bars: only the last one pulls.
+    if (kind === 'dom' && chords[i + 1]?.root === c.root) kind = 'domHeld';
     const ideas = IDEAS[kind];
     const fits = (q) => keeps(c.quality, q);
     let quality = c.quality;

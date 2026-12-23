@@ -8,6 +8,7 @@ import { createKeyboard } from './keyboard.js';
 const KB_LOW = 36; // C2
 const KB_HIGH = 84; // C6
 const BEAT_SEC = 1.3; // one chord of the progression
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const LONG = 8; // with more chords than this none is open at first
 
 const el = (tag, cls, text) => {
@@ -122,7 +123,11 @@ export function initJazzier(root) {
           drawList();
           drawDetail();
           playOne(all(voiceChords(state.picks)[i]));
-          ui.list.querySelectorAll('.jz-chord')[i].focus();
+          const card = ui.list.querySelectorAll('.jz-chord')[i];
+          card.focus();
+          // Bring the details into view, but never push the chord itself out.
+          const below = ui.detail.getBoundingClientRect().bottom + 12 - window.innerHeight;
+          if (below > 0) window.scrollBy({ top: Math.min(below, card.getBoundingClientRect().top - 12), behavior: calm.matches ? 'auto' : 'smooth' });
         });
         b.dataset.symbol = to;
         b.setAttribute('aria-pressed', String(i === state.selected));
@@ -176,7 +181,7 @@ export function initJazzier(root) {
       const b = button('btn', prettySymbol(option), () => {
         state.picks[i] = option;
         if (option === step.to) state.mine.delete(place(i));
-        else state.mine.set(place(i), option);
+        else state.mine.set(place(i), { from: state.chords[parseInt(place(i), 10)]?.symbol, to: option });
         ui.copied.textContent = '';
         drawList();
         drawDetail();
@@ -202,7 +207,7 @@ export function initJazzier(root) {
     if (!state.chords.length) return;
     const was = state.selected >= 0 && state.steps[state.selected] ? place(state.selected) : null;
     state.steps = jazzier(state.chords, { level: state.level, key: chosenKey(), passing: ui.passing.checked });
-    state.picks = state.steps.map((s, i) => state.mine.get(place(i)) ?? s.to);
+    state.picks = state.steps.map((s, i) => state.mine.get(place(i))?.to ?? s.to);
     // The same chord stays open; with a new text the first one, or none of a long song.
     if (was !== null) state.selected = Math.max(0, state.steps.findIndex((_, i) => place(i) === was));
     else if (state.selected >= 0) state.selected = state.steps.length > LONG ? -1 : 0;
@@ -215,7 +220,8 @@ export function initJazzier(root) {
     const same = chords.map((c) => c.symbol).join(' ') === state.chords.map((c) => c.symbol).join(' ');
     state.chords = chords;
     if (!same) {
-      state.mine.clear();
+      // A pick stays with its chord when more is typed after it.
+      for (const [k, pick] of state.mine) if (chords[parseInt(k, 10)]?.symbol !== pick.from) state.mine.delete(k);
       state.steps = [];
       state.selected = 0;
     }

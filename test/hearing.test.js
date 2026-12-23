@@ -104,3 +104,19 @@ test('a melody note played again while it rings stays; a fading one does not com
   const held = renderNotes([n(72, 0.5, 1.5, 0.7)], SR, 3);
   assert.equal(cleanNotes(again, { pcm: held, sr: SR }).length, 1);
 });
+
+test('a tune with chord notes close under it is still a tune', () => {
+  const bars = [[36, [60, 64, 67]], [38, [62, 65, 69]], [41, [60, 65, 69]], [43, [59, 62, 67]]];
+  const tune = [[76, 74, 72, 74], [77, 76, 74, 72], [72, 74, 76, 77], [74, 76, 74, 71]];
+  const notes = bars.flatMap(([b, v], i) => [n(b, i * 2, 1.9), ...tune[i].flatMap((m, k) => [n(m, i * 2 + k * 0.5, 0.45, 0.8), ...v.filter((x) => x < m).slice(-2).map((x) => n(x, i * 2 + k * 0.5, 0.45, 0.6))])]);
+  const roots = arrange(notes, { bpm: 120, heard: notes }).chords.map((c) => c.chord.root);
+  assert.deepEqual(roots, [0, 2, 5, 7]);
+});
+
+test('a line on its own gets no chords nobody played', () => {
+  const line = [76, 74, 72, 71, 69, 71, 72, 74, 76, 77, 79, 77].map((m, i) => n(m, 2 + i * 0.5, 0.45, 0.7));
+  const notes = [...chord([36, 52, 55, 59], 0, 2), ...line, ...chord([38, 53, 57, 60], 8, 2), ...chord([43, 53, 59, 62], 10, 2)];
+  const a = arrange(notes, { bpm: 120, heard: notes });
+  assert.deepEqual(a.chords.map((c) => c.chord.root), [0, 2, 7]);
+  assert.equal(a.bass.filter((x) => x.start > 2.5 && x.start < 7.9).length, 0);
+});

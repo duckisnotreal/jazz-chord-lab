@@ -123,3 +123,18 @@ test('a sharp 11 is heard, and a tritone sub is spelled the usual way', () => {
   }
   assert.ok(jazzier(readChords('Bb7 Eb').chords)[0].options.includes('E9'));
 });
+
+test('loops that end on the V, and a home chord typed with and without its 7th', () => {
+  assert.equal(make('Dm G'), 'Dm9 G13');
+  assert.equal(make('F C Dm G'), 'Fmaj9 Cmaj9 Dm9 G13');
+  assert.equal(make('Gm C'), 'Gm9 C13');
+  assert.equal(make('C E7 Am C7 F').split(' ')[0], 'Cmaj9');
+  assert.equal(make('C7 C7 F7 F7 C7', { level: 3 }), 'C13 C13b9 F13#11 F13#11 C13#11');
+});
+
+test('brackets with a space before them belong to the chord', () => {
+  const read = (t) => readChords(t).chords.map((c) => c.symbol).join(' ');
+  assert.equal(read('C7 (b9) F'), 'C7b9 F');
+  assert.equal(read('Am7 (b5) D7 (#9, b13) (G7)'), 'Am7b5 D7alt G7');
+  assert.equal(read('G sus4 C minor7 Dm7-5 C7(13)'), 'Gsus4 Cm7 Dm7b5 C13');
+});
