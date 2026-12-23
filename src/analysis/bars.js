@@ -1,7 +1,7 @@
 // Where the bars start: chords change and the bass plays on beat 1. A player who
 // waits or hurries makes the beat tracker count a beat too many or too few; from
 // there on every barline would be in the wrong place. So the count may slip,
-// where the chords after it clearly say so, and that bar is stretched to fit.
+// where the chords after it clearly say so, and that bar is put right.
 
 import { beatClock } from './rhythm.js';
 
@@ -12,8 +12,11 @@ const WALTZ_CHANGES = 4; // chord changes needed to tell
 const ON_BEAT = 0.3; // of a beat
 const BASS_VOTE = 0.3;
 const HALF_BAR = 0.5; // what beat 3 counts for
-const SLIP = 3.2; // votes that a slip by one beat costs
-const SLIP_TWO = 4.5; // by half a bar
+const SLIP = 2.4; // votes that a slip costs. Fitted on 65 pop performances (bars right: 66% -> 71%); jazz songs stay as they are
+const FEW = 8; // beats that say nothing
+const PER_BAR = 4;
+const LATE = 0.05; // s
+const MOMENT = 0.03; // s
 
 /** @returns {{votes:[number, number][], changes:number}} [beat, weight]; changes = chord changes on a beat */
 function votesFor({ chords, bass }, clock) {
@@ -65,17 +68,15 @@ export function barlines(arr, clock) {
  * The best count (0 = beat 1) for every beat, when it may slip.
  * @param {number[]} weight votes on each beat
  */
-function count(weight, slips) {
-  const N = 4;
-  let score = Array(N).fill(0);
+function count(weight) {
+  let score = Array(PER_BAR).fill(0);
   const from = [];
   for (const w of weight) {
     const back = [];
-    score = Array.from({ length: N }, (_, p) => {
+    score = score.map((_, p) => {
       let best = -Infinity;
-      for (let q = 0; q < N; q++) {
-        const off = (p - q - 1 + 2 * N) % N; // 0: the next beat, as it should be
-        const s = score[q] - slips[off];
+      for (let q = 0; q < PER_BAR; q++) {
+        const s = score[q] - (p === (q + 1) % PER_BAR ? 0 : SLIP);
         if (s > best) [best, back[p]] = [s, q];
       }
       return best + (p === 0 ? w : p === 2 ? w * HALF_BAR : 0);
@@ -91,39 +92,56 @@ function count(weight, slips) {
   return out;
 }
 
+/** A bar with one beat too many: without the beat that has the least to say around it, the latest of those. */
+function dropBeat(bar, next, strikes) {
+  const edge = [...bar, next];
+  const busy = (i) => strikes.filter((t) => t > edge[i - 1] + LATE && t < edge[i + 1] - LATE).length;
+  let best = 1;
+  for (let i = 2; i < bar.length; i++) if (busy(i) <= busy(best)) best = i;
+  return bar.filter((_, i) => i !== best);
+}
+
+/** A bar cut short: its beats stay, the missing ones pass in a moment before the next bar. */
+function fillBar(bar, next) {
+  const missing = PER_BAR - bar.length;
+  const step = Math.min(MOMENT, (next - bar.at(-1)) / (missing + 1));
+  return [...bar, ...Array.from({ length: missing }, (_, i) => next - (missing - i) * step)];
+}
+
 /**
- * The beats, with those bars evened out that the player stretched or cut short:
+ * The beats, with those bars put right that the player stretched or cut short:
  * after it every bar of 4/4 has four beats.
  * @param {number[]} beats
  * @param {number} bpm
  * @param {{chords:any[], bass:any[]}} played
+ * @param {number[]} [strikes] when notes start, in seconds
  * @returns {number[]} the same list when nothing slips
  */
-export function steadyBars(beats, bpm, played, slip = [0, SLIP, SLIP_TWO, SLIP]) {
-  if (beats.length < 8) return beats;
+export function steadyBars(beats, bpm, played, strikes = []) {
+  if (beats.length < FEW) return beats;
   const clock = beatClock(beats, bpm, beats[0]);
-  if (barlines(played, clock).perBar !== 4) return beats;
+  if (barlines(played, clock).perBar !== PER_BAR) return beats;
   const weight = Array(beats.length).fill(0);
   for (const [b, w] of votesFor(played, clock).votes) if (b >= 0 && b < beats.length) weight[b] += w;
-  const place = count(weight, slip);
-  if (place.every((p, i) => !i || p === (place[i - 1] + 1) % 4)) return beats;
+  const place = count(weight);
+  if (place.every((p, i) => !i || p === (place[i - 1] + 1) % PER_BAR)) return beats;
   const ones = place.flatMap((p, i) => (p === 0 ? [i] : []));
-  const out = beats.slice(0, ones[0]);
-  for (let k = 0; k < ones.length; k++) {
-    const a = ones[k];
-    const b = ones[k + 1];
-    if (b === undefined) {
-      out.push(...beats.slice(a));
-      break;
+  // A single beat is no bar: of two beats in a row that could be beat 1, the one with the votes is.
+  const starts = [];
+  for (const b of ones) {
+    if (starts.length && b - starts.at(-1) === 1) {
+      if (weight[b] <= weight[starts.at(-1)]) continue;
+      starts.pop();
     }
-    const long = b - a;
-    const bars = Math.max(1, Math.round(long / 4));
-    if (long === 4 * bars) out.push(...beats.slice(a, b));
-    else for (let i = 0; i < 4 * bars; i++) {
-      const at = a + (i * long) / (4 * bars); // the tracked beats still give the pulse
-      const lo = Math.floor(at);
-      out.push(beats[lo] + (at - lo) * (beats[lo + 1] - beats[lo]));
-    }
+    starts.push(b);
   }
-  return out;
+  const out = beats.slice(0, starts[0]);
+  for (let k = 0; k + 1 < starts.length; k++) {
+    const next = beats[starts[k + 1]];
+    let bar = beats.slice(starts[k], starts[k + 1]);
+    while (bar.length > PER_BAR + 1) out.push(...bar.splice(0, PER_BAR));
+    if (bar.length === 1) bar = [...out.splice(-PER_BAR), ...bar];
+    out.push(...(bar.length > PER_BAR ? dropBeat(bar, next, strikes) : fillBar(bar, next)));
+  }
+  return [...out, ...beats.slice(starts.at(-1))];
 }

@@ -2,7 +2,8 @@
 // on, one rhythm per hand where possible, and rests only where the player
 // really stops. 12 divisions per quarter, in 4/4 or, for a waltz, 3/4.
 
-import { DIVISIONS, beatClock, offbeat, snapper } from '../analysis/rhythm.js';
+import { barlines } from '../analysis/bars.js';
+import { DIVISIONS, beatClock, beatTime, offbeat, snapper } from '../analysis/rhythm.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -14,10 +15,6 @@ const HALF = 2 * DIVISIONS;
 
 const SAME_STRIKE = 0.035; // s, notes this close are one chord
 const LH_REACH = 5; // a chord stays in one hand if it goes at most this far over the split
-const DOWNBEAT_LEAD = 1.15; // how much better another beat 1 must fit to move the barlines
-const WALTZ_LEAD = 1.4; // how much better bars of three must fit than bars of four
-const WALTZ_SHARE = 0.6; // this much of the changes and bass notes must be on beat 1
-const WALTZ_CHANGES = 4; // chord changes needed to tell
 
 /** Starts grouped into strikes: [{pos (beats), notes}] in time order. */
 function strikes(notes, clock) {
@@ -28,46 +25,6 @@ function strikes(notes, clock) {
     else out.push({ t: x.start, pos: clock(x.start), notes: [x] });
   }
   return out;
-}
-
-/**
- * How many beats a bar has (4, or 3 in a waltz) and which beat is the first
- * beat 1: where chords change and the bass plays.
- * @returns {{perBar:number, first:number}}
- */
-function barlines(arr, clock) {
-  const votes = [];
-  let changes = 0;
-  const vote = (t, w) => {
-    const b = Math.round(clock(t));
-    if (Math.abs(clock(t) - b) > 0.3) return false;
-    votes.push([b, w]);
-    return true;
-  };
-  let prev = '';
-  for (const s of arr.chords) {
-    if (s.chord.symbol !== '' && s.chord.symbol !== prev && vote(s.start, 1)) changes++;
-    prev = s.chord.symbol;
-  }
-  for (const x of arr.bass) vote(x.start, 0.3 * Math.min(1, x.end - x.start));
-  // Votes per beat of the bar; `half` is what the beat two later counts for.
-  const fit = (n, half = 0) => {
-    const out = Array(n).fill(0);
-    for (const [b, w] of votes) {
-      for (let k = 0; k < n; k++) {
-        const d = (((b - k) % n) + n) % n;
-        if (d === 0) out[k] += w;
-        else if (d === 2) out[k] += w * half;
-      }
-    }
-    return out;
-  };
-  const three = fit(3);
-  const onOne = Math.max(...three);
-  const waltz = changes >= WALTZ_CHANGES && onOne > WALTZ_LEAD * Math.max(...fit(4)) && onOne >= WALTZ_SHARE * votes.reduce((a, [, w]) => a + w, 0);
-  const beats = waltz ? three : fit(4, 0.5);
-  const k = beats.indexOf(Math.max(...beats));
-  return { perBar: beats.length, first: beats[k] > DOWNBEAT_LEAD * beats[0] ? k : 0 };
 }
 
 /**
@@ -216,13 +173,14 @@ function closeGaps(events) {
  * right hand, 5 = bass and 6 = chords in the left hand. Voices 2 and 6 are
  * only used where the hand really plays two rhythms at once.
  * @param {Arrangement} arr
- * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean}} measure = divisions in a bar; tune = the melody alone
+ * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean, seconds:(div:number)=>number}} measure = divisions in a bar;
+ *   tune = the melody alone; seconds = when a written position was played in the recording
  */
 export function engrave(arr) {
   const all = [...arr.melody, ...arr.voicing, ...arr.bass];
   const named = arr.chords.filter((s) => s.chord.symbol !== '');
   const starts = [...all, ...named].map((x) => x.start);
-  if (!starts.length) return { voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false };
+  if (!starts.length) return { voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, seconds: () => 0 };
   const clock = beatClock(arr.beats, arr.bpm || 120, Math.min(...starts));
 
   const groups = { melody: strikes(arr.melody, clock), voicing: wholeStrikes(strikes(arr.voicing, clock)), bass: strikes(arr.bass, clock) };
@@ -286,9 +244,15 @@ export function engrave(arr) {
   const measures = Math.max(1, Math.ceil(Math.max(0, ...ends, ...chords.map((c) => c.div + 1)) / measure));
 
   const tune = closeGaps(melody.map((e) => ({ ...e }))); // before chords join its voice
+  const time = beatTime(arr.beats, arr.bpm || 120, Math.min(...starts));
+  const seconds = (div) => {
+    const beat = Math.floor((div - shift) / DIVISIONS);
+    const inside = div - shift - beat * DIVISIONS;
+    return time(beat + (inside === DIVISIONS / 2 ? off : inside / DIVISIONS)); // swung eighths are written straight
+  };
   const [v1, v2] = joinVoices(melody, rh, measures, measure);
   const [v5, v6] = joinVoices(bass, lh, measures, measure);
-  return { voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, tune, chords, measures, measure, swing: off > 0.5 };
+  return { voices: { 1: closeGaps(v1), 2: v2, 5: closeGaps(v5), 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
 }
 
 // Longest first: written values that start on a beat, by beat of the bar.

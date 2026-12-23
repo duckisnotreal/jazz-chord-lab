@@ -53,33 +53,42 @@ let playing = new Set();
 let timers = [];
 let playId = 0; // raised by stop(): playback that began earlier checks it and gives up
 
-function strike(ctx, midi, at, dur) {
+/**
+ * One note into `into`, at a time of the audio clock.
+ * @returns {{source:AudioScheduledSourceNode, gain:GainNode, ctx:BaseAudioContext}}
+ */
+function note(ctx, into, midi, at, dur, level = LEVEL) {
   const from = nearest(midi);
   const recorded = sounds.get(from);
   const gain = ctx.createGain();
-  gain.connect(output(ctx));
+  gain.connect(into);
   let source;
   if (recorded) {
     source = ctx.createBufferSource();
     source.buffer = recorded;
     source.playbackRate.value = 2 ** ((midi - from) / 12);
-    gain.gain.setValueAtTime(LEVEL, at);
-    gain.gain.setValueAtTime(LEVEL, at + dur);
+    gain.gain.setValueAtTime(level, at);
+    gain.gain.setValueAtTime(level, at + dur);
   } else {
     source = ctx.createOscillator();
     source.type = 'triangle';
     source.frequency.value = 440 * 2 ** ((midi - 69) / 12);
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(TONE, at + 0.01);
-    gain.gain.linearRampToValueAtTime(TONE * 0.4, at + dur);
+    const tone = (TONE * level) / LEVEL;
+    gain.gain.linearRampToValueAtTime(tone, at + 0.01);
+    gain.gain.linearRampToValueAtTime(tone * 0.4, at + dur);
   }
   gain.gain.setTargetAtTime(0, at + dur, RELEASE);
   source.connect(gain);
   source.start(at);
   source.stop(at + dur + 6 * RELEASE);
-  const note = { source, gain, ctx };
-  playing.add(note);
-  source.onended = () => playing.delete(note);
+  return { source, gain, ctx };
+}
+
+function strike(ctx, midi, at, dur) {
+  const sound = note(ctx, output(ctx), midi, at, dur);
+  playing.add(sound);
+  sound.source.onended = () => playing.delete(sound);
 }
 
 /** Wait for these notes, but not for long. */
@@ -137,4 +146,4 @@ async function playSequence(chords, beatSec = 0.9) {
   return true;
 }
 
-export const piano = { prepare, playChord, playSequence, stop };
+export const piano = { prepare, playChord, playSequence, stop, arrived, note };

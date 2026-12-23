@@ -89,6 +89,15 @@ export const ENTRIES = [
   ["Couldn't arrange the score: {why}", 'Không soạn được bản nhạc: {why}'],
   ["Couldn't draw the score: {why}", 'Không vẽ được bản nhạc: {why}'],
 
+  // Play the sheet and compare
+  ['Listen and compare', 'Nghe và so sánh'],
+  ['▶ Play', '▶ Phát'],
+  ['⏸ Pause', '⏸ Tạm dừng'],
+  ['Sheet', 'Bản nhạc'],
+  ['Recording', 'Bản thu'],
+  ['Place in the song', 'Vị trí trong bài'],
+  ['Switch while it plays to compare the sheet with the recording. Tap a bar to start there.', 'Đổi qua lại khi đang phát để so bản nhạc với bản thu. Chạm vào một ô nhịp để nghe từ đó.'],
+
   // Voicings
   ['Voicings', 'Thế bấm'],
   ['Voicings for {chord}', 'Thế bấm cho {chord}'],

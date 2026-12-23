@@ -6,7 +6,7 @@ import { linkIn, sharedLink, youtubePlayer } from '../input/video.js';
 import { decodeFile } from '../input/file.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { LIVE_SECONDS, canFollow, follow, hearClosely, timeFor, warmUp } from '../hear/ears.js';
+import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, timeFor, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -14,6 +14,7 @@ import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
+import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
@@ -119,7 +120,7 @@ export function initTranscribe(root) {
   const play = (midis) => piano.playChord(midis).catch(() => {});
 
   const keyboard = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
-  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') });
+  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') }, { onBar: (bar) => compare.playBar(bar) });
   const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
 
   for (let m = SPLIT_LOW; m <= SPLIT_HIGH; m++) {
@@ -177,10 +178,18 @@ export function initTranscribe(root) {
     }
   };
 
+  // --- Play the sheet and compare it with the recording ----------------------
+  const compare = createCompare($, {
+    score,
+    onPlay: () => ui.audio.pause(),
+    onTime: (t, written) => state.arr && state.cache && follow(t, written),
+  });
+
   const selectSpan = (span) => {
     state.selected = span;
     panel.show(span, key());
     markSelected();
+    if (span) compare.seek(span.start);
     if (span && state.fileMode && !ui.audio.hidden) {
       ui.audio.currentTime = Math.min(span.start + 0.02, (span.start + span.end) / 2);
       followAudio();
@@ -249,6 +258,7 @@ export function initTranscribe(root) {
     state.liveChart = [];
     renderChart([]);
     panel.show(null);
+    compare.clear();
     score.clear();
     ui.print.disabled = true;
     ui.unsureNote.hidden = true;
@@ -338,6 +348,7 @@ export function initTranscribe(root) {
       return;
     }
     if (run !== state.arrangeId) return;
+    compare.show(arr, cache.src);
     $('tx-score-area').dataset.ear = cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
@@ -437,18 +448,19 @@ export function initTranscribe(root) {
   // --- File mode ---------------------------------------------------------------
   const spanAt = (t) => state.entries.find((s) => s.start <= t && t < s.end) ?? null;
 
-  const followAudio = () => {
-    if (!state.arr || !state.cache) return;
-    const t = ui.audio.currentTime;
+  /** Show the chord and the notes of this place in the song: the written ones, or what was heard. */
+  function follow(t, written = null) {
     const span = spanAt(t);
     if (span !== state.heroSpan) setHero(span, { showNotes: false });
-    keyboard.highlight(state.cache.notes.filter((x) => x.start <= t && t < x.end));
-  };
+    keyboard.highlight(written ?? state.cache.notes.filter((x) => x.start <= t && t < x.end));
+  }
+  const followAudio = () => state.arr && state.cache && follow(ui.audio.currentTime);
   const loop = () => {
     followAudio();
     if (!ui.audio.paused && !ui.audio.ended) state.rafId = requestAnimationFrame(loop);
   };
   ui.audio.addEventListener('play', () => {
+    compare.pause();
     cancelAnimationFrame(state.rafId);
     state.rafId = requestAnimationFrame(loop);
   });
@@ -558,7 +570,7 @@ export function initTranscribe(root) {
   const followClosely = async (cap, end) => {
     const pcm = state.pcm.tail(Math.round(LIVE_SECONDS * BP_SR));
     const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
-    const answer = await within(follow({ session: follower('close'), pcm, now: end, tune }), LIVE_PATIENCE);
+    const answer = await within(followPiano({ session: follower('close'), pcm, now: end, tune }), LIVE_PATIENCE);
     if (!answer) throw new Error('The piano ear does not answer');
     const { seconds, ...heard } = answer;
     if (cap !== state.capture) return;
