@@ -17,7 +17,7 @@
   --on-accent: var(--ink);
   --danger: #e07a6a;
   --lh: #7fb0e6;
-  --new: #3fae84;
+  --new: #259468;
   --key-white: #f6f1e4;
   --key-white-edge: #c9c1ab;
   --key-black: #0b1426;
@@ -371,7 +371,8 @@ input[type="url"], input[type="number"], select {
 
 @media print {
   body { background: #fff; color: #000; }
-  .site-header, .hint, .site-footer, #ear, #jazzier,
+  :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --line: #999; }
+  .site-header, .hint, .site-footer, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
@@ -434,6 +435,7 @@ input[type="url"], input[type="number"], select {
 .jz-chord.sounding { background: var(--surface-2); border-color: var(--accent); }
 .jz-from { color: var(--muted); font-size: 0.95rem; }
 .jz-to { font-size: 1.6rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.jz-open { grid-column: 1 / -1; }
 .jz-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
 .jz-detail h3, .jz-detail p { margin: 0; }
 .jz-detail h3 { font-size: 1.4rem; }
@@ -453,6 +455,10 @@ input[type="url"], input[type="number"], select {
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jz-chord { padding: 0.6rem; }
+}
+
+@media (max-width: 345px) {
+  .tabs a { padding: 0.4rem 0.2rem; font-size: 0.85rem; }
 }
 
 /* ---- Ear training ---- */

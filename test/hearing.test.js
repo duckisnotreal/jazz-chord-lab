@@ -69,3 +69,38 @@ test('one beat of the same notes with no bass of its own is not a new chord', ()
   const notes = [...bar(0, 36, 43, [52, 58, 62, 69]), ...bar(2, 41, 48, [55, 57, 62]), n(81, 3.75, 0.2)];
   assert.equal(arrange(notes, { bpm: 120 }).chords.length, 2);
 });
+
+// Block chords with no melody of their own: the chord's top note is part of the chord.
+const BLOCKS = [[36, [60, 64, 67]], [45, [60, 64, 69]], [41, [60, 65, 69]], [43, [59, 62, 67]]];
+
+test('plain chords change where they are struck, once a bar or on every beat', () => {
+  for (const hits of [1, 4]) {
+    const notes = BLOCKS.flatMap(([b, v], i) => [n(b, i * 2, 1.94), ...Array.from({ length: hits }, (_, k) => chord(v, i * 2 + (k * 2) / hits, 1.8 / hits, 0.6)).flat()]);
+    const a = arrange(notes, { bpm: 120, heard: notes });
+    assert.equal(names(a), 'C Am F G');
+    a.chords.forEach((c, i) => assert.ok(Math.abs(c.start - i * 2) < 0.05, `chord ${i} at ${c.start}`));
+  }
+});
+
+test('a short chord does not reach into the silence around it, and no bass is made up', () => {
+  const notes = [[38, [53, 57, 60]], [43, [53, 59, 62]], [36, [52, 59, 64]], [45, [55, 60, 64]]].flatMap(([b, v], i) => [n(b, i * 2, 0.4), ...chord(v, i * 2, 0.4, 0.6)]);
+  const a = arrange(notes, { bpm: 120, heard: notes });
+  assert.deepEqual(a.chords.filter((c) => c.chord.symbol).map((c) => Math.round(c.start * 10) / 10), [0, 2, 4, 6]);
+  assert.equal(a.bass.length, 4);
+});
+
+test('faint noise before the music is not a chord', () => {
+  const tune = [...chord([36, 52, 55, 59], 6, 2), ...chord([41, 53, 57, 60], 8, 2)];
+  const noise = [n(37, 1, 0.4, 0.2), n(65, 1.1, 0.3, 0.2), n(68, 2, 0.5, 0.25), n(61, 3.2, 0.4, 0.2)];
+  const a = arrange(tune, { bpm: 120, heard: [...noise, ...tune] });
+  assert.ok(a.chords.every((c) => c.start > 5.9 || c.chord.symbol === ''), names(a));
+  assert.ok([...a.bass, ...a.voicing].every((x) => x.start > 5.9));
+});
+
+test('a melody note played again while it rings stays; a fading one does not come back', () => {
+  const again = Array.from({ length: 6 }, (_, i) => n(72, 0.5 + i * 0.25, 0.25, 0.7));
+  const pcm = renderNotes(again, SR, 3);
+  assert.equal(cleanNotes(again, { pcm, sr: SR }).length, 6);
+  const held = renderNotes([n(72, 0.5, 1.5, 0.7)], SR, 3);
+  assert.equal(cleanNotes(again, { pcm: held, sr: SR }).length, 1);
+});

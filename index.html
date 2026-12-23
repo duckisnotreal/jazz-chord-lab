@@ -109,7 +109,7 @@
       <form id="jz-form" class="card jz-form" novalidate>
         <label class="jz-label" for="jz-input">Your chords</label>
         <div class="tx-row">
-          <input id="jz-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600"
+          <input id="jz-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                  value="C Am F G" aria-describedby="jz-help jz-problem">
           <button class="btn primary" type="submit">Make it jazzier</button>
         </div>
@@ -134,6 +134,7 @@
           <button id="jz-copy" class="btn" type="button">Copy chords</button>
           <span id="jz-copied" class="muted" role="status"></span>
         </div>
+        <p id="jz-hint" class="muted small" hidden>Tap a chord to see its notes and other choices.</p>
         <ol id="jz-list" class="jz-list"></ol>
         <div id="jz-detail" class="jz-detail card" aria-live="polite"></div>
       </div>

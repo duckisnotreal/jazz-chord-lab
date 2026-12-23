@@ -8,6 +8,7 @@ import { createKeyboard } from './keyboard.js';
 const KB_LOW = 36; // C2
 const KB_HIGH = 84; // C6
 const BEAT_SEC = 1.3; // one chord of the progression
+const LONG = 8; // with more chords than this none is open at first
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -28,11 +29,12 @@ export function initJazzier(root) {
   const ui = {
     form: $('jz-form'), input: $('jz-input'), problem: $('jz-problem'), levels: $('jz-levels'), key: $('jz-key'),
     passing: $('jz-passing'), result: $('jz-result'), list: $('jz-list'), detail: $('jz-detail'),
-    playNew: $('jz-play-new'), playOld: $('jz-play-old'), copy: $('jz-copy'), copied: $('jz-copied'),
+    playNew: $('jz-play-new'), playOld: $('jz-play-old'), copy: $('jz-copy'), copied: $('jz-copied'), hint: $('jz-hint'),
   };
   const state = {
     chords: [], steps: [], /** what each step is now: the suggestion or the user's pick */ picks: [],
-    level: 2, selected: 0, timers: [],
+    /** the user's own picks, by place(step) */ mine: new Map(),
+    level: 2, /** -1 = no chord is open */ selected: 0, timers: [], turn: 0, playing: null,
   };
 
   // --- Options ---------------------------------------------------------------
@@ -60,10 +62,19 @@ export function initJazzier(root) {
   };
 
   // --- Playing -----------------------------------------------------------------
+  /** Turn the button of the row that plays into a Stop button. */
+  const showPlaying = (button) => {
+    state.playing = button;
+    for (const [b, text] of [[ui.playNew, 'Play jazzier'], [ui.playOld, 'Play original']]) {
+      b.textContent = b === button ? '\u25A0 Stop' : `\u25B6 ${text}`;
+    }
+  };
   const quiet = () => {
+    state.turn++; // a row still loading its sounds gives up
     state.timers.forEach(clearTimeout);
     state.timers = [];
     piano.stop();
+    showPlaying(null);
     ui.list.querySelectorAll('.sounding').forEach((b) => b.classList.remove('sounding'));
   };
   const all = (v) => [...v.lh, ...v.rh];
@@ -72,19 +83,36 @@ export function initJazzier(root) {
     piano.playChord(midis, 2).catch(() => {});
   };
   /** Play chords in a row and light the card of each (`cards` = its place in the list). */
-  const playRow = async (symbols, cards) => {
+  const playRow = async (button, symbols, cards) => {
+    const again = state.playing === button;
     quiet();
-    const turn = (state.turn = (state.turn ?? 0) + 1);
+    if (again) return;
+    showPlaying(button);
+    const { turn } = state;
     const row = voiceChords(symbols).map(all);
     await piano.ready().catch(() => {});
     if (turn !== state.turn || root.hidden) return;
     piano.playSequence(row, BEAT_SEC).catch(() => {});
     const light = (n) => ui.list.querySelectorAll('.jz-chord').forEach((b, i) => b.classList.toggle('sounding', i === n));
     cards.forEach((card, i) => state.timers.push(setTimeout(() => light(card), i * BEAT_SEC * 1000)));
-    state.timers.push(setTimeout(() => light(-1), cards.length * BEAT_SEC * 1000));
+    state.timers.push(setTimeout(quiet, cards.length * BEAT_SEC * 1000 + 300));
   };
 
   // --- Cards -------------------------------------------------------------------
+  // The details open right under the row of the chord that was tapped.
+  const open = el('li', 'jz-open');
+  open.append(ui.detail);
+  const placeDetail = () => {
+    const cards = [...ui.list.children].filter((x) => x !== open);
+    if (state.selected < 0 || !cards.length) return open.remove();
+    const columns = getComputedStyle(ui.list).gridTemplateColumns.split(' ').length;
+    const last = cards[Math.min(cards.length, (Math.floor(state.selected / columns) + 1) * columns) - 1];
+    if (last.nextElementSibling !== open) last.after(open);
+  };
+  new ResizeObserver(placeDetail).observe(ui.list);
+  /** Which chord of the text a step is: the same after an option changes. */
+  const place = (i) => `${state.steps.slice(0, i).filter((s) => !s.added).length}${state.steps[i].added ? '+' : ''}`;
+
   const drawList = () => {
     ui.list.replaceChildren(
       ...state.steps.map((step, i) => {
@@ -104,6 +132,8 @@ export function initJazzier(root) {
         return li;
       }),
     );
+    ui.hint.hidden = state.selected >= 0;
+    placeDetail();
   };
 
   const kbCard = (title, symbol, voicing, isNew) => {
@@ -123,6 +153,7 @@ export function initJazzier(root) {
 
   const drawDetail = () => {
     const i = state.selected;
+    if (i < 0) return;
     const step = state.steps[i];
     const to = state.picks[i];
     const parts = [el('h3', '', step.added ? prettySymbol(to) : `${prettySymbol(step.from)} \u2192 ${prettySymbol(to)}`), el('p', '', prettySymbol(explain(step, to)))];
@@ -141,9 +172,12 @@ export function initJazzier(root) {
     const choices = el('div', 'jz-choices');
     choices.setAttribute('role', 'group');
     choices.setAttribute('aria-label', 'Other choices');
-    for (const option of step.options) {
+    for (const option of new Set([...step.options, to])) {
       const b = button('btn', prettySymbol(option), () => {
         state.picks[i] = option;
+        if (option === step.to) state.mine.delete(place(i));
+        else state.mine.set(place(i), option);
+        ui.copied.textContent = '';
         drawList();
         drawDetail();
         playOne(all(voiceChords(state.picks)[i]));
@@ -166,17 +200,25 @@ export function initJazzier(root) {
     ui.key.options[0].textContent = state.chords.length ? `Find it for me (${keyName(keyOfChords(state.chords))})` : 'Find it for me';
     ui.result.hidden = !state.chords.length;
     if (!state.chords.length) return;
+    const was = state.selected >= 0 && state.steps[state.selected] ? place(state.selected) : null;
     state.steps = jazzier(state.chords, { level: state.level, key: chosenKey(), passing: ui.passing.checked });
-    state.picks = state.steps.map((s) => s.to);
-    state.selected = Math.min(state.selected, state.steps.length - 1);
+    state.picks = state.steps.map((s, i) => state.mine.get(place(i)) ?? s.to);
+    // The same chord stays open; with a new text the first one, or none of a long song.
+    if (was !== null) state.selected = Math.max(0, state.steps.findIndex((_, i) => place(i) === was));
+    else if (state.selected >= 0) state.selected = state.steps.length > LONG ? -1 : 0;
     drawList();
     drawDetail();
   };
 
   const read = () => {
     const { chords, unknown } = readChords(ui.input.value);
+    const same = chords.map((c) => c.symbol).join(' ') === state.chords.map((c) => c.symbol).join(' ');
     state.chords = chords;
-    state.selected = 0;
+    if (!same) {
+      state.mine.clear();
+      state.steps = [];
+      state.selected = 0;
+    }
     const names = unknown.slice(0, 5).join(', ');
     ui.problem.textContent = unknown.length
       ? `I don't know ${names}${unknown.length > 5 ? ' and others' : ''}.${chords.length ? ' I left it out.' : ' Try something like C, Am or G7.'}`
@@ -201,14 +243,15 @@ export function initJazzier(root) {
     suggest();
   });
   ui.passing.addEventListener('change', suggest);
-  ui.playNew.addEventListener('click', () => playRow(state.picks, state.picks.map((_, i) => i)));
+  ui.playNew.addEventListener('click', () => playRow(ui.playNew, state.picks, state.picks.map((_, i) => i)));
   ui.playOld.addEventListener('click', () => {
     const cards = state.steps.flatMap((s, i) => (s.added ? [] : [i]));
-    playRow(cards.map((i) => state.steps[i].from), cards);
+    playRow(ui.playOld, cards.map((i) => state.steps[i].from), cards);
   });
   ui.copy.addEventListener('click', async () => {
     const text = state.picks.join(' ');
-    const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    // Pages without https have no clipboard: show the chords to copy by hand.
+    const ok = await (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false);
     ui.copied.textContent = ok ? 'Copied' : text;
   });
 
@@ -221,8 +264,7 @@ export function initJazzier(root) {
     state.sentKey = Boolean(key);
   });
   window.addEventListener('hashchange', () => {
-    state.turn = (state.turn ?? 0) + 1;
-    if (state.timers.length) quiet();
+    if (state.playing || state.timers.length) quiet();
   });
 
   read();
