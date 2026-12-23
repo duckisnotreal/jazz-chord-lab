@@ -114,7 +114,9 @@ export function segmentChords(notes, bounds, tune = {}) {
       }
       // The first struck bass note counts most, others by how long they are the lowest.
       const struck = bassNotes.filter((b) => !b.early && b.x.amp >= 0.25);
-      const list = struck.length ? struck : bassNotes;
+      // Until a bass is struck, the one that rings on is the bass.
+      const late = struck.length > 0 && Math.min(...struck.map((b) => b.s)) > from + unit / 2;
+      const list = struck.length && !late ? struck : bassNotes;
       let sum = 0;
       for (const b of list) {
         const under = list.some((c) => c.x.midi < b.x.midi && c.s < b.s + TOGETHER && c.e > b.s + 0.1);

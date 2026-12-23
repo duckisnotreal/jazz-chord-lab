@@ -130,7 +130,12 @@ const isChordTop = (x, notes) =>
  */
 export function ownMelody(top, notes) {
   const line = [...top];
-  const inChord = line.map((x) => isChordTop(x, notes));
+  // A top that moves while the left hand holds is a tune, also with chord notes under it.
+  const inChord = line.map((x, i) => {
+    const before = line[i - 1];
+    const newBass = notes.some((y) => y.midi < LEFT_HAND && y.start < x.start + EARLY && y.start > (before?.start ?? -1) + EARLY);
+    return (before?.midi === x.midi || newBass) && isChordTop(x, notes);
+  });
   return new Set(line.filter((_, i) => {
     const near = inChord.slice(Math.max(0, i - BLOCK_AROUND), i + BLOCK_AROUND + 1);
     return near.filter(Boolean).length < BLOCK_SHARE * near.length;
@@ -383,7 +388,9 @@ export function arrange(notes, opts = {}) {
     const under = s.naming ? within(heardAll.filter((x) => !heardTop.has(x) || holds(x, s)), s) : [];
     return { ...s, notes: opts.heard ? within(notes, s) : s.notes, chord: onItsRoot(withoutMelodyColour(s.chord, under), under, s) };
   });
-  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, notes), notes, 60 / bpm), notes);
+  // A tune on its own starts no chord: the one before goes on under it.
+  const under = notes.filter((x) => !top.has(x));
+  chords = startAtStrikes(joinFifths(onlyStruckChords(chords, under.length ? under : notes), notes, 60 / bpm), notes);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);
