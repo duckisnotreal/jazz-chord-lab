@@ -109,6 +109,29 @@ const PARTS = {
     const cards = await page.$$eval('#tx-voicings .voicing-card', (els) => els.length);
     check(cards >= 3, `voicing panel shows As played plus suggestions (${cards} cards)`);
 
+    // Play the sheet, switch to the recording at the same place, start at a bar.
+    const place = () => page.$eval('#tx-cmp-seek', (el) => Number(el.value));
+    const playing = () => page.$eval('#tx-cmp-play', (el) => el.dataset.on === 'true');
+    await page.click('#tx-cmp-play');
+    await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.8, null, { timeout: 15_000 });
+    check(await playing(), 'compare: the sheet plays');
+    check(await page.isVisible('#tx-score .score-mark'), 'compare: the bar that plays is marked');
+    const before = await place();
+    await page.check('input[name="tx-cmp"][value="recording"]', { force: true });
+    await page.waitForTimeout(400);
+    const after = await place();
+    check((await playing()) && after >= before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
+    await page.click('#tx-cmp-play');
+    const stopped = await place();
+    await page.waitForTimeout(400);
+    check(!(await playing()) && (await place()) === stopped, 'compare: Pause keeps the place');
+    const staff = await page.$eval('#tx-score svg', (el) => ({ width: el.getBoundingClientRect().width }));
+    const mark = await page.$eval('#tx-score .score-mark', (el) => el.getBoundingClientRect().toJSON());
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    await page.waitForFunction(() => document.querySelector('#tx-cmp-play').dataset.on === 'true', null, { timeout: 5_000 });
+    check(staff.width > 0 && (await place()) <= stopped + 0.5, 'compare: a tap on a bar plays from there');
+    await page.click('#tx-cmp-play');
+
     // Changing the split re-runs the arrangement without re-detecting.
     await page.selectOption('#tx-split', '55');
     await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.dataset.split === '55', null, {
@@ -240,7 +263,7 @@ const PARTS = {
     check((await jz.textContent('#jz-play-new')).includes('Play'), 'tapping a chord ends the row that plays');
     await jz.click('.jz-choices .btn[data-symbol="Db9"]');
     await jz.uncheck('#jz-passing');
-    await jz.click('.jz-seg label >> nth=2');
+    await jz.click('#jazzier .jz-seg label >> nth=2');
     check((await jzChords()) === 'Dm11 Db9 Cmaj13', 'your own pick stays when an option changes');
     await jz.fill('#jz-input', Array(40).fill('Dm7 G7 Cmaj7 A7').join(' '));
     await jz.click('#jz-form button[type="submit"]');

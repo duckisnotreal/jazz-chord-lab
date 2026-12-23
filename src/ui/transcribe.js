@@ -12,6 +12,7 @@ import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
 import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
+import { keyAt } from '../music/key-changes.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 import { createCompare } from './compare.js';
@@ -153,7 +154,7 @@ export function initTranscribe(root) {
   ui.retry.addEventListener('click', () => state.retry?.());
 
   // --- Hero, chart, panel ---------------------------------------------------
-  const key = () => state.arr?.key ?? (state.liveNotes.length ? estimateKey(state.liveNotes) : undefined);
+  const key = (t = state.heroSpan?.start ?? 0) => (state.arr ? keyAt(state.arr, t) : state.liveNotes.length ? estimateKey(state.liveNotes) : undefined);
 
   const setHero = (span, { showNotes = true } = {}) => {
     state.heroSpan = span;
@@ -187,7 +188,7 @@ export function initTranscribe(root) {
 
   const selectSpan = (span) => {
     state.selected = span;
-    panel.show(span, key());
+    panel.show(span, key(span?.start));
     markSelected();
     if (span) compare.seek(span.start);
     if (span && state.fileMode && !ui.audio.hidden) {
@@ -235,7 +236,7 @@ export function initTranscribe(root) {
   // Hand the chart to the Jazzier tab (the link itself opens it).
   ui.jazzier.addEventListener('click', () => {
     const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
-    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: key() } }));
+    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: state.arr?.key ?? key() } }));
   });
 
   // The finished song, melody included, to the Band tab.
@@ -335,7 +336,7 @@ export function initTranscribe(root) {
     if (state.selected) {
       const t = state.selected.start;
       state.selected = state.entries.find((s) => s.start <= t + 1e-6 && t < s.end) ?? null;
-      panel.show(state.selected, arr.key);
+      panel.show(state.selected, key(t));
       markSelected();
     }
     setStatus('Writing the score', { progress: 96 });

@@ -5,7 +5,8 @@
 /** @typedef {{symbol:string,root:number,quality:string,bass:number|null,tones:number[],score:number}} ChordGuess
  *   symbol is ASCII ('Bb7b9', 'F/A'); display via prettySymbol(); tones = pitch classes */
 /** @typedef {{start:number,end:number,notes:Note[],chord:ChordGuess,candidates:ChordGuess[],unsure:boolean}} ChordSpan */
-/** @typedef {{bpm:number,beats:number[],key:Key,chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number}} Arrangement */
+/** keys = where the song moves to another key, from the start on; key is the one it is in most.
+ * @typedef {{bpm:number,beats:number[],key:Key,keys?:{start:number,key:Key}[],chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number}} Arrangement */
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
