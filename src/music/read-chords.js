@@ -14,6 +14,9 @@ const INTERVALS = new Map(CHORD_TYPES.map((t) => [t.quality, t.intervals]));
 const LEFT_HAND = 55; // G3
 const EARLY = 0.08; // s
 const BASS_HOLDS = 0.6; // share of a chord under which one bass note stays: an inversion
+const HELD = 3; // notes held over the bass: still the same chord
+const NINTH = { m7: 'm9', maj7: 'maj9', 7: '9' };
+const NINTH_HOLDS = 0.8; // share of the chord
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
 
@@ -39,6 +42,32 @@ function slashBass(notes, root, start, end) {
   return until - start >= BASS_HOLDS * (end - start) ? bass : null;
 }
 
+/** @typedef {{from:number, to:number, chord:number, start:number, end:number}} Step a chord of the line */
+
+/** One chord where only the bass walks to another chord tone under notes that are held. */
+function underHeldNotes(line, notes, types) {
+  const upper = notes.filter((x) => x.midi >= LEFT_HAND - 3);
+  return line.reduce((out, s) => {
+    const last = out.at(-1);
+    const held = last && upper.filter((x) => x.start < s.start - EARLY && x.end > s.start + EARLY).length >= HELD;
+    const again = held && upper.filter((x) => x.start > s.start - EARLY && x.start < s.end - EARLY).length >= 2;
+    const tones = last && INTERVALS.get(types[last.chord % types.length]).map((i) => pc(Math.floor(last.chord / types.length) + i));
+    if (held && !again && tones.includes(Math.floor(s.chord / types.length))) out[out.length - 1] = { ...last, to: s.to, end: s.end };
+    else out.push(s);
+    return out;
+  }, []);
+}
+
+/** A 9th that is struck with the chord and held through it belongs to its name. */
+function withNinth(s, notes, types) {
+  const ninth = types.indexOf(NINTH[types[s.chord % types.length]]);
+  if (ninth < 0) return s;
+  const p = pc(Math.floor(s.chord / types.length) + 2);
+  const early = s.start + Math.max(EARLY, 0.1 * (s.end - s.start));
+  const held = notes.some((x) => pc(x.midi) === p && x.midi >= LEFT_HAND - 3 && x.start > s.start - 2 * EARLY && x.start < early && Math.min(x.end, s.end) - x.start >= NINTH_HOLDS * (s.end - s.start));
+  return held ? { ...s, chord: s.chord - (s.chord % types.length) + ninth } : s;
+}
+
 /**
  * @param {Note[]} notes
  * @param {number[]} beats
@@ -51,9 +80,10 @@ export function readChords(notes, beats, net) {
   const heard = net.read(chordPicture(notes, times));
   const K = net.types.length;
   const first = Math.min(...notes.map((x) => x.start));
-  const line = bestLine(heard, K)
+  const spans = bestLine(heard, K)
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
+  const line = underHeldNotes(spans, notes, net.types).map((s) => withNinth(s, notes, net.types));
   if (line.length) [line[0].start, line.at(-1).end] = [first, end];
 
   const write = (key) => line.map(({ from, to, chord, start, end: stop }) => {
@@ -81,5 +111,5 @@ export function readChords(notes, beats, net) {
     key = told;
     chords = write(key);
   }
-  return { key: told, chords };
+  return { key: { tonic: key.tonic, mode: key.mode }, chords };
 }

@@ -71,3 +71,12 @@ test('chooseTempo: a slow ballad is not written twice as fast', () => {
 test('chooseTempo: too few chords to tell leave the tempo alone', () => {
   assert.equal(chooseTempo(iiVI(), 120, [0, 2]), 120);
 });
+
+test('readChords: a 9th held with the chord is in its name, one passed by in the melody is not', () => {
+  const name = (...melody) => {
+    const notes = [...iiVI().slice(0, 4), ...melody, ...iiVI().slice(5)];
+    return readChords(notes, beats(120, 6), net).chords[0].chord.symbol;
+  };
+  assert.equal(name(n(76, 0, 2)), 'Dm9');
+  assert.equal(name(n(77, 0, 0.5), n(76, 0.5, 0.5), n(74, 1, 1)), 'Dm7');
+});
