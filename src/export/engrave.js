@@ -159,8 +159,10 @@ function joinVoices(main, other, bars) {
       const same = p.startDiv === q.startDiv && p.durDiv === q.durDiv;
       return !same && p.startDiv < q.startDiv + q.durDiv && q.startDiv < p.startDiv + p.durDiv;
     }));
+    // A chord that rings into later bars must not meet the main voice there.
+    const ringsOn = y.some((q) => endBar(q) > m && main.some((p) => barOf(p) > m && p.startDiv < q.startDiv + q.durDiv));
     // A note tied in from the last bar must stay in its voice.
-    joined = !clash && !crosses(other, m) && !(y.length && crosses(main, m) && main.some((p) => barOf(p) < m && endBar(p) >= m && y.some((q) => q.startDiv < p.startDiv + p.durDiv)));
+    joined = !clash && !ringsOn && !crosses(other, m) && !(y.length && crosses(main, m) && main.some((p) => barOf(p) < m && endBar(p) >= m && y.some((q) => q.startDiv < p.startDiv + p.durDiv)));
     if (!joined) {
       a.push(...x);
       b.push(...y);
@@ -281,7 +283,7 @@ export function pieces(start, dur) {
     const inBeat = pos % DIVISIONS;
     let take;
     if (inBeat === 0) take = ON_BEAT[pos % MEASURE].find((v) => (v === 18 ? left === v : v <= left)) ?? left;
-    else if (pos % HALF === DIVISIONS / 2 && left >= DIVISIONS) take = left === 18 ? 18 : DIVISIONS;
+    else if (pos % HALF === DIVISIONS / 2 && left >= DIVISIONS && left % 3 === 0) take = left === 18 ? 18 : DIVISIONS;
     else take = Math.min(left, DIVISIONS - inBeat);
     // Within a beat only single values exist: 5, 7, 10 and 11 never come up on the grids above.
     out.push(take);

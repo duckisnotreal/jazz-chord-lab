@@ -73,7 +73,7 @@ Folder map:
 - `src/music`: chord naming, key, progressions, voicings
 - `src/analysis`: note clean-up, tempo and beats, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
-- `src/export`: quantising, MusicXML, MIDI
+- `src/export`: notation layout, MusicXML, MIDI
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/ui`: on-screen keyboard, score, tab wiring

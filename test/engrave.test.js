@@ -8,6 +8,8 @@ import { engrave, pieces, MEASURE } from '../src/export/engrave.js';
 import { toMusicXML } from '../src/export/musicxml.js';
 import { toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
+import { verifyArrangement } from '../src/arrange/verify.js';
+import { currentChord } from '../src/analysis/live.js';
 import { keyFromChords } from '../src/music/key.js';
 import { n } from './helpers.js';
 
@@ -181,4 +183,118 @@ test('keyFromChords: a cadence to F decides for F over C', () => {
   const notes = [0, 2, 4, 5, 7, 9].map((p) => n(60 + p, 0, 1));
   const key = keyFromChords(notes, [span(5, 'maj7'), span(7, 'm7'), span(0, '7'), span(5, 'maj7')]);
   assert.deepEqual([key.tonic, key.mode], [5, 'major']);
+});
+
+// ---- cases found in review ----
+
+/** Measures' voice sums, ties, beams and tuplets of a score. */
+function checkScore(xml) {
+  for (const [, m] of xml.matchAll(/<measure [^>]*>([\s\S]*?)<\/measure>/g)) {
+    const sums = {};
+    for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
+      const v = /<voice>(\d)/.exec(x)[1];
+      if (!x.includes('<chord/>')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
+    }
+    for (const s of Object.values(sums)) assert.equal(s, 48);
+    const count = (re) => (m.match(re) ?? []).length;
+    assert.equal(count(/<beam number="1">begin/g), count(/<beam number="1">end/g));
+    assert.equal(count(/<tuplet type="start"/g), count(/<tuplet type="stop"/g));
+  }
+  assert.equal((xml.match(/<tie type="start"/g) ?? []).length, (xml.match(/<tie type="stop"/g) ?? []).length);
+}
+/** Whether every note-on finds its key up. Reads tracks written without running status. */
+function keysFree(bytes) {
+  const down = new Set();
+  let i = 14;
+  while (i < bytes.length) {
+    const end = i + 8 + ((bytes[i + 4] << 24) | (bytes[i + 5] << 16) | (bytes[i + 6] << 8) | bytes[i + 7]);
+    i += 8;
+    down.clear();
+    while (i < end) {
+      while (bytes[i++] & 0x80);
+      const status = bytes[i++];
+      if (status === 0xff) i += 2 + bytes[i + 1];
+      else {
+        const key = bytes[i];
+        if ((status & 0xf0) === 0x90) {
+          if (down.has(key)) return false;
+          down.add(key);
+        } else down.delete(key);
+        i += 2;
+      }
+    }
+  }
+  return true;
+}
+
+test('a melody with nothing under it gives a score', () => {
+  const arr = arrange([72, 74, 76, 77, 79, 77, 76, 74].map((m, i) => n(m, i * 0.5, 0.45)));
+  assert.equal(arr.melody.length, 8);
+  checkScore(toMusicXML(arr));
+});
+
+test('a pickup right at the start: no times before 0, and the second check works', () => {
+  const notes = [n(67, 0.05, 0.2)];
+  for (let b = 0; b < 16; b++) notes.push(n(72 + (b % 4), 0.3 + b * 0.5, 0.45), ...(b % 4 ? [] : chord([36, 52, 55, 59], 0.3 + b * 0.5, 1.9)));
+  for (const opts of [{}, { bpm: 60 }, { bpm: 120 }]) {
+    const arr = arrange(notes, opts);
+    assert.ok([...arr.chords, ...arr.melody, ...arr.voicing, ...arr.bass].every((x) => x.start >= 0));
+    checkScore(toMusicXML(verifyArrangement(arr, new Float32Array(22050 * 9).map((_, i) => Math.sin(i / 10) * 0.3), 22050, notes)));
+  }
+});
+
+test('pieces: an offbeat note held into a triplet beat stops at the beat first', () => {
+  assert.deepEqual(pieces(6, 14), [6, 8]);
+});
+
+test('a chord held over the barline under a later bass stays in its own voice', () => {
+  const notes = [];
+  [[36, [52, 55, 60]], [41, [53, 57, 60]]].forEach(([b, c], i) => {
+    const o = i * 4;
+    notes.push(...chord(c, o, 3.9), n(b, o + 2, 1.9, 0.7));
+    for (let q = 0; q < 8; q++) notes.push(n(74 + (q % 3), o + q * 0.5, 0.45, 0.6));
+  });
+  checkScore(toMusicXML(arrange(notes, { bpm: 120 })));
+});
+
+test('a new chord whose notes were all in the old one is still a new chord', () => {
+  for (const [a, b, roots] of [
+    [[36, 52, 55, 59], [40, 52, 55, 59], [0, 4]],
+    [[41, 57, 60, 64], [45, 57, 60, 64], [5, 9]],
+    [[38, 53, 57, 60], [41, 53, 57, 60], [2, 5]],
+  ]) {
+    const notes = [];
+    for (let i = 0; i < 6; i++) notes.push(...chord(i % 2 ? b : a, i * 2, 1.9), n(76, i * 2, 1.9, 0.6));
+    assert.deepEqual(arrange(notes, { bpm: 120 }).chords.map((c) => c.chord.root), [0, 1, 0, 1, 0, 1].map((k) => roots[k]));
+  }
+});
+
+test('live chords: Cmaj7 then Em shows Em', () => {
+  const live = currentChord([...chord([36, 52, 55, 59], 0, 1.5), ...chord([40, 52, 55, 59], 1.5, 1.5)]);
+  assert.equal(live.chord.symbol, 'Em');
+});
+
+test('estimateTempo: slow quarter notes are not read at double', () => {
+  for (const bpm of [58, 60, 66]) {
+    const got = estimateTempo(Array.from({ length: 32 }, (_, i) => n(60 + (i % 5), i * (60 / bpm) + (i % 3 - 1) * 0.008, 0.6))).bpm;
+    assert.ok(Math.abs(got - bpm) < 3, `${bpm}: ${got}`);
+  }
+});
+
+test('cleanNotes keeps softer repeats of a whole chord', () => {
+  const notes = [];
+  for (let i = 0; i < 8; i++) notes.push(...chord([48, 52, 55], i * 0.5, 0.5, i % 2 ? 0.45 : 0.65));
+  assert.equal(cleanNotes(notes).length, 24);
+});
+
+test('random pieces: valid scores, and a key is never struck while it is down', () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let round = 0; round < 150; round++) {
+    const step = [0.25, 1 / 6, 0.125, 0.07][round % 4];
+    const notes = Array.from({ length: 2 + Math.floor(rnd() * 50) }, () => n(33 + Math.floor(rnd() * 55), Math.floor(rnd() * 50) * step, step * (0.9 + Math.floor(rnd() * 12)), 0.3 + rnd() * 0.6));
+    const arr = arrange(notes, round % 3 ? { bpm: 40 + Math.floor(rnd() * 200) } : {});
+    checkScore(toMusicXML(arr));
+    assert.ok(keysFree(toMidi(arr)), `round ${round}`);
+  }
 });

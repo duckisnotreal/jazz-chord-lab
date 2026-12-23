@@ -31,6 +31,15 @@ export function cleanNotes(notes) {
   if (!sorted.length) return [];
   const len = (x) => x.end - x.start;
 
+  const near = (x) => sorted.filter((y) => Math.abs(y.start - x.start) < TOGETHER);
+  /** Whether a whole chord is struck again: a softer second strike is then real. */
+  const again = (x, prev) => {
+    const before = near(prev);
+    if (before.length < 3) return false;
+    const now = near(x);
+    return before.every((y) => now.some((z) => z.midi === y.midi));
+  };
+
   // A softer repeat right where the same note ends: the first one is still ringing.
   const last = new Map();
   let out = [];
@@ -38,7 +47,7 @@ export function cleanNotes(notes) {
     const prev = last.get(x.midi);
     // A low note repeated alone and softer is ringing too; higher up it can be a repeated melody note.
     const alone = x.midi < MIDDLE_C && !sorted.some((y) => y !== x && Math.abs(y.start - x.start) < TOGETHER);
-    if (prev && x.start - prev.end < RING_GAP && x.amp < (alone ? ALONE_SHARE : RING_SHARE) * prev.amp) {
+    if (prev && x.start - prev.end < RING_GAP && !again(x, prev) && x.amp < (alone ? ALONE_SHARE : RING_SHARE) * prev.amp) {
       prev.end = Math.max(prev.end, x.end);
       continue;
     }

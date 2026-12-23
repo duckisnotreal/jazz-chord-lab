@@ -84,5 +84,5 @@ export function snapper(positions, off) {
     for (const [p, div] of best.pick) snap.set(p, div);
     total += best.cost;
   }
-  return { snap, cost: total, beats: beats.size };
+  return { snap, cost: total, beats: new Set([...snap.values()].map((d) => Math.floor(d / DIVISIONS))).size };
 }

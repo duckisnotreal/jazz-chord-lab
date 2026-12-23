@@ -8,7 +8,7 @@ import { bassPc } from '../music/chords.js';
 const MERGE_JACCARD = 0.8;
 const MERGE_JACCARD_SAME_BASS = 0.65; // the bass holds: merge more readily
 const THIN = 1; // this few pitch classes under the melody are not a chord
-const BASS_TOP = 48; // a note struck below this is a bass note
+const BASS_TOP = 50; // a note struck below this is a bass note
 const EARLY = 0.05; // s, a chord struck this much before the beat belongs to it
 const FALLBACK_WINDOW = 0.5; // seconds, used when there are no beats
 const SLIVER = 0.04; // a piece of a longer note shorter than this is ignored
@@ -59,7 +59,10 @@ function median(xs) {
  * `opts.topWeight` (default 0.3) for chord naming.
  * @param {Note[]} notes
  * @param {number[]} beats
- * @param {{top?:Set<Note>, topWeight?:number}} [opts]
+ * With `opts.hold` as well (whole songs, not live), a chord goes on until
+ * another is struck: fading notes, a bass on its own or a thinner restrike do
+ * not start a span.
+ * @param {{top?:Set<Note>, topWeight?:number, hold?:boolean}} [opts]
  * @returns {{start:number,end:number,notes:Note[],naming?:Note[]}[]}
  */
 export function makeSpans(notes, beats, opts = {}) {
@@ -88,17 +91,20 @@ export function makeSpans(notes, beats, opts = {}) {
   const minEdge = Math.max(MIN_EDGE, beatLen / 2);
   if (bounds.length > 1 && last - bounds.at(-1) < minEdge) bounds.pop();
   if (bounds.length > 1 && bounds[1] - bounds[0] < minEdge) bounds.splice(1, 1);
+  bounds[0] = Math.max(0, bounds[0]); // a pickup can put the first beat before the recording
   bounds.push(last);
 
   const beatsHeard = [];
   for (let i = 0; i + 1 < bounds.length; i++) {
     const here = clip(under, bounds[i], bounds[i + 1]);
-    beatsHeard.push({ start: bounds[i], end: bounds[i + 1], pcs: new Set(here.map((x) => pc(x.midi))), bass: bassPc(here), ownBass: under.some((x) => x.midi < BASS_TOP && x.start >= bounds[i] - EARLY && x.start < bounds[i + 1] - EARLY), fresh: new Set(under.filter((x) => x.start >= bounds[i] - EARLY && x.start < bounds[i + 1] - EARLY).map((x) => pc(x.midi))) });
+    const struck = under.filter((x) => x.start >= bounds[i] - EARLY && x.start < bounds[i + 1] - EARLY);
+    beatsHeard.push({ start: bounds[i], end: bounds[i + 1], pcs: new Set(here.map((x) => pc(x.midi))), bass: bassPc(here), ownBass: struck.some((x) => x.midi < BASS_TOP), fresh: new Set(struck.map((x) => pc(x.midi))) });
   }
 
+  const hold = top && opts.hold;
   const spans = [];
   let cur = null;
-  beatsHeard.forEach(({ start, end, pcs, bass, fresh }, i) => {
+  beatsHeard.forEach(({ start, end, pcs, bass, ownBass, fresh }, i) => {
     // The easier merge is for a thinner restrike of the same chord. A new note
     // over the same bass can be a chord change (Cmaj9 to C9), so it is not eased.
     const nothingNew = cur && [...pcs].every((p) => cur.pcs.has(p));
@@ -110,16 +116,18 @@ export function makeSpans(notes, beats, opts = {}) {
     // belongs to the chord struck on the next beat, unless that has its own bass
     // or is this same chord going on.
     let join = cur && (melodyOnly || jaccard(cur.pcs, pcs) >= need);
+    // A chord struck over a new bass is a new chord, even with no new notes (Cmaj7 to Em).
+    const moved = ownBass && fresh.size > THIN && bass !== cur?.bass;
     // A chord changes only where one is struck: notes that fade out are the same chord.
     // One note added to a held chord completes it.
-    if (top && cur && fresh.size <= 2 && [...fresh].every((p) => cur.pcs.has(p))) join = true;
-    if (top && cur && fresh.size === 1 && bass === cur.bass && [...cur.pcs].every((p) => pcs.has(p))) join = true;
-    if (top && cur && !join) {
+    if (hold && cur && !moved && fresh.size <= 2 && [...fresh].every((p) => cur.pcs.has(p))) join = true;
+    if (hold && cur && fresh.size === 1 && bass === cur.bass && [...cur.pcs].every((p) => pcs.has(p))) join = true;
+    if (hold && cur && !join) {
       if (cur.pcs.size <= THIN) join = pcs.size > THIN && cur.beats === 1;
       else if (pcs.size <= THIN) {
         const next = beatsHeard[i + 1];
         join = !next || next.pcs.size <= THIN || next.ownBass || nothingNew || same(next.pcs, cur.pcs);
-      } else join = nothingNew && pcs.size > THIN && pcs.size + 1 >= cur.pcs.size;
+      } else join = !moved && nothingNew && pcs.size > THIN && pcs.size + 1 >= cur.pcs.size;
     }
     if (join) {
       cur.end = end;

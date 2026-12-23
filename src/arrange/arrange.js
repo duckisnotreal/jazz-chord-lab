@@ -246,20 +246,21 @@ export function voiceChord(span, chord, slices, melody, pool, ringing = new Map(
  */
 function joinFifths(chords) {
   const out = [];
+  const heardIn = (s) => s.naming ?? s.notes; // a line on its own has no naming notes
   for (const s of chords) {
     const prev = out.at(-1);
     if (prev && prev.chord.symbol !== '' && s.chord.symbol !== '') {
       const { root, tones } = prev.chord;
       const third = tones.find((p) => [3, 4].includes(pc(p - root)));
-      const bass = bassPc(s.naming);
-      const pcs = new Set(s.naming.filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
-      const known = new Set([...tones, ...prev.naming.map((x) => pc(x.midi)), pc(root + 7)]);
+      const bass = bassPc(heardIn(s));
+      const pcs = new Set(heardIn(s).filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
+      const known = new Set([...tones, ...heardIn(prev).map((x) => pc(x.midi)), pc(root + 7)]);
       if (bass === pc(root + 7) && third !== undefined && pcs.has(third) && [...pcs].every((p) => known.has(p))) {
         prev.end = s.end;
         prev.notes = [...prev.notes, ...s.notes];
         continue;
       }
-      if (prev.chord.symbol === s.chord.symbol && out.length && bass === bassPc(prev.naming)) {
+      if (prev.chord.symbol === s.chord.symbol && out.length && bass === bassPc(heardIn(prev))) {
         prev.end = s.end;
         prev.notes = [...prev.notes, ...s.notes];
         continue;
@@ -289,7 +290,7 @@ export function arrange(notes, opts = {}) {
   }
   notes = holdBass(notes, beats);
   const top = topLine(notes, split);
-  const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT });
+  const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT, hold: true });
   // The chords tell more about the key than the notes alone: name, then name again in that key.
   let key = estimateKey(notes);
   let chords = smoothChords(spans, key);

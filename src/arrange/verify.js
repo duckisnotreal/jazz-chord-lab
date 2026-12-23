@@ -23,7 +23,7 @@ const overlaps = (x, s) => Math.min(x.end, s.end) > Math.max(x.start, s.start);
 function spanChroma(frames, span, sr) {
   const m = new Array(12).fill(0);
   if (!frames.length) return m;
-  const first = Math.ceil((span.start * sr) / HOP);
+  const first = Math.max(0, Math.ceil((span.start * sr) / HOP));
   const last = Math.min(frames.length - 1, Math.ceil((span.end * sr) / HOP) - 1);
   let lo = first;
   let hi = last;

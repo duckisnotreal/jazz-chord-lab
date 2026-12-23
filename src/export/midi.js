@@ -41,9 +41,23 @@ function noteTrack(name, events, ch, swing) {
   const evs = [];
   // Swung eighths are written straight but played long-short.
   const tick = (div) => (swing && div % DIVISIONS === DIVISIONS / 2 ? div + 2 : div) * TICKS_PER_DIV;
-  for (const x of events.flatMap((e) => e.notes.map((n) => ({ ...e, ...n })))) {
-    const on = tick(x.startDiv);
-    const off = tick(x.startDiv + x.durDiv);
+  const notes = events
+    .flatMap((e) => e.notes.map((n) => ({ midi: n.midi, amp: n.amp, on: tick(e.startDiv), off: tick(e.startDiv + e.durDiv) })))
+    .sort((a, b) => a.on - b.on);
+  // One hand plays a key once at a time, even when it is written in two voices.
+  const last = new Map();
+  const played = [];
+  for (const x of notes) {
+    const prev = last.get(x.midi);
+    if (prev?.on === x.on) {
+      prev.off = Math.max(prev.off, x.off);
+      continue;
+    }
+    if (prev) prev.off = Math.min(prev.off, x.on);
+    last.set(x.midi, x);
+    played.push(x);
+  }
+  for (const { on, off, ...x } of played) {
     evs.push({ tick: on, order: 1, bytes: [0x90 | ch, x.midi, velocity(x.amp)] });
     evs.push({ tick: off, order: 0, bytes: [0x80 | ch, x.midi, 0] });
   }
