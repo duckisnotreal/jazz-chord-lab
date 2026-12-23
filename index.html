@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Jazz Chord Lab</title>
   <meta name="description" content="Listen to a piano recording, see jazz chord names and voicings, get a clean piano score, and train your ear.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -38,16 +38,25 @@
   <p class="hint">Best results: solo or jazz piano recordings. Full band songs work, but less accurately.</p>
 
   <main>
-    <section id="transcribe" aria-labelledby="tx-heading">
+    <section id="transcribe" aria-labelledby="tx-heading" data-stage="start">
       <h2 id="tx-heading" class="visually-hidden">Transcribe</h2>
 
       <div class="tx-input card">
+        <div class="tx-pick" id="tx-pick">
+          <input id="tx-file" class="visually-hidden" type="file">
+          <label class="btn primary tx-choose" for="tx-file">
+            <span class="tx-choose-main">Upload a song or video</span>
+            <span class="tx-choose-sub">MP3, M4A, WAV, MP4 or MOV</span>
+            <span class="tx-choose-sub tx-choose-drop">You can also drop a file here.</span>
+          </label>
+          <button id="tx-record" class="btn" type="button" hidden>Record with the microphone</button>
+        </div>
         <form id="tx-listen-form" class="tx-row" novalidate>
-          <label class="visually-hidden" for="tx-link">Video link</label>
+          <label class="tx-or" for="tx-link">Or paste a video link</label>
           <input id="tx-link" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                 placeholder="Paste a video link (YouTube or any site)">
+                 placeholder="YouTube or any site">
           <button id="tx-paste" class="btn" type="button" hidden>Paste</button>
-          <button id="tx-listen" class="btn primary" type="submit">Listen</button>
+          <button id="tx-listen" class="btn" type="submit">Listen</button>
           <button id="tx-stop" class="btn danger" type="button" hidden>Stop</button>
         </form>
         <ol id="tx-steps" class="tx-steps">
@@ -62,16 +71,20 @@
         </ol>
         <div id="tx-player" class="tx-player" hidden></div>
         <p id="tx-player-help" class="tx-player-help muted" hidden></p>
-        <div class="tx-row tx-upload-row">
-          <label class="btn" for="tx-file">Upload file</label>
-          <input id="tx-file" class="visually-hidden" type="file">
-          <span class="muted">MP3, WAV, MP4 and other audio or video files.</span>
+        <div id="tx-song" class="tx-song">
+          <div class="tx-song-text">
+            <p id="tx-song-name" class="tx-song-name"></p>
+            <p id="tx-song-length" class="muted small"></p>
+          </div>
+          <button id="tx-cancel" class="btn small" type="button">Cancel</button>
+          <button id="tx-new" class="btn small" type="button">New song</button>
         </div>
         <div id="tx-status" class="tx-status" role="status" aria-live="polite" hidden>
           <span id="tx-status-text"></span>
           <progress id="tx-progress" max="100" value="0" hidden></progress>
           <button id="tx-retry" class="btn small" type="button" hidden>Retry</button>
         </div>
+        <p id="tx-stay" class="tx-stay muted small">Keep this page open until it is done.</p>
       </div>
 
       <div class="tx-hero">
@@ -80,15 +93,13 @@
           <span id="tx-now-symbol">&mdash;</span>
           <span id="tx-now-badge" class="badge unsure" hidden>unsure</span>
         </button>
-        <p id="tx-now-notes" class="tx-now-notes muted">Paste a link or upload a recording to begin.</p>
+        <p id="tx-now-notes" class="tx-now-notes muted"></p>
         <p id="tx-empty" class="tx-empty" hidden>No notes heard yet</p>
       </div>
 
       <div class="kb-wrap full" id="tx-keyboard"></div>
 
-      <audio id="tx-audio" class="tx-audio" controls hidden></audio>
-
-      <div class="tx-chart-wrap" aria-label="Chord chart">
+      <div id="tx-chart-wrap" class="tx-chart-wrap" aria-label="Chord chart">
         <ol id="tx-chart" class="tx-chart" data-empty="Chords appear here as they are heard."></ol>
       </div>
       <p id="tx-next" class="tx-next" hidden>
@@ -101,32 +112,36 @@
       <section class="tx-score card" id="tx-score-area" aria-labelledby="tx-score-heading">
         <div class="tx-score-head">
           <h3 id="tx-score-heading">Piano score</h3>
-          <div class="tx-controls">
-            <label class="field">Tempo
-              <input id="tx-tempo" type="number" min="40" max="240" step="1" inputmode="numeric" placeholder="auto">
-            </label>
-            <button id="tx-tap" class="btn" type="button">Tap tempo</button>
-            <label class="field">Split
-              <select id="tx-split"></select>
-            </label>
-            <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
-            <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
-            <button id="tx-print" class="btn" type="button" disabled>Print</button>
-          </div>
-        </div>
-        <div id="tx-compare" class="tx-compare" role="group" aria-label="Listen and compare" hidden>
-          <button id="tx-cmp-play" class="btn primary" type="button">&#9654; Play</button>
-          <div class="jz-seg">
-            <label><input class="visually-hidden" type="radio" name="tx-cmp" value="sheet" checked> Sheet</label>
-            <label><input class="visually-hidden" type="radio" name="tx-cmp" value="recording"> Recording</label>
-          </div>
-          <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">
-          <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>
+          <details id="tx-tools" class="tx-tools">
+            <summary>Tempo and downloads</summary>
+            <div class="tx-controls">
+              <label class="field">Tempo
+                <input id="tx-tempo" type="number" min="40" max="240" step="1" inputmode="numeric" placeholder="auto">
+              </label>
+              <button id="tx-tap" class="btn" type="button">Tap tempo</button>
+              <label class="field">Split
+                <select id="tx-split"></select>
+              </label>
+              <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
+              <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
+              <button id="tx-print" class="btn" type="button" disabled>Print</button>
+            </div>
+          </details>
         </div>
         <p id="tx-cmp-help" class="tx-cmp-help muted small" hidden>Switch while it plays to compare the sheet with the recording. Tap a bar to start there.</p>
         <div id="tx-score" class="tx-score-paper"><p class="muted">The score appears here when listening stops or a file is analysed.</p></div>
         <p id="tx-unsure-note" class="muted small" hidden>Bars marked unsure didn't match the recording after a second check — check them by ear.</p>
       </section>
+
+      <div id="tx-compare" class="tx-compare" role="group" aria-label="Listen and compare" hidden>
+        <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">
+        <button id="tx-cmp-play" class="btn primary" type="button" data-on="false">Play</button>
+        <div class="jz-seg">
+          <label><input class="visually-hidden" type="radio" name="tx-cmp" value="sheet" checked> Sheet</label>
+          <label><input class="visually-hidden" type="radio" name="tx-cmp" value="recording"> Recording</label>
+        </div>
+        <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>
+      </div>
     </section>
 
     <section id="jazzier" hidden aria-labelledby="jz-heading">

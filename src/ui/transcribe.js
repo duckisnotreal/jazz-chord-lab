@@ -4,6 +4,7 @@
 import { canCaptureTabAudio, canUseMicrophone, describeCaptureFailure, describeMicFailure, openAndCapture, openMicrophone, retryUrl } from '../input/capture.js';
 import { linkIn, sharedLink, youtubePlayer } from '../input/video.js';
 import { decodeFile } from '../input/file.js';
+import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
 import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, timeFor, warmUp } from '../hear/ears.js';
@@ -50,10 +51,6 @@ const MIN_BPM = 40;
 const MAX_BPM = 240;
 
 const overlaps = (x, a, b) => Math.min(x.end, b) > Math.max(x.start, a);
-const fmtTime = (t) => {
-  const s = Math.round(t);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 /** Text with **bold** parts as DOM nodes. */
@@ -113,7 +110,8 @@ export function initTranscribe(root) {
     steps: $('tx-steps'), micSteps: $('tx-mic-steps'), player: $('tx-player'), playerHelp: $('tx-player-help'), file: $('tx-file'),
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
-    empty: $('tx-empty'), audio: $('tx-audio'), chart: $('tx-chart'),
+    empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
+    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
@@ -137,8 +135,22 @@ export function initTranscribe(root) {
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
-    fileMode: false, audioUrl: '', rafId: 0, retry: null,
+    retry: null, /** a recording is being worked on */ working: false,
     split: DEFAULT_SPLIT, bpm: /** @type {number|undefined} */ (undefined), taps: [], tapTimer: 0,
+  };
+
+  // --- What the page is about now --------------------------------------------
+  // start: choose a song; busy: it is worked on; done. `results`: there is something to show.
+  const setStage = (stage) => {
+    root.dataset.stage = stage;
+    ui.cancel.textContent = state.arr ? 'Keep this version' : 'Cancel';
+  };
+  const showResults = (on) => {
+    root.dataset.results = String(on);
+  };
+  const setSong = (name, seconds = 0) => {
+    ui.songName.textContent = name;
+    ui.songLength.textContent = seconds ? clock(Math.round(seconds)) : '';
   };
 
   // --- Status line ---------------------------------------------------------
@@ -182,7 +194,6 @@ export function initTranscribe(root) {
   // --- Play the sheet and compare it with the recording ----------------------
   const compare = createCompare($, {
     score,
-    onPlay: () => ui.audio.pause(),
     onTime: (t, written) => state.arr && state.cache && follow(t, written),
   });
 
@@ -191,10 +202,6 @@ export function initTranscribe(root) {
     panel.show(span, key(span?.start));
     markSelected();
     if (span) compare.seek(span.start);
-    if (span && state.fileMode && !ui.audio.hidden) {
-      ui.audio.currentTime = Math.min(span.start + 0.02, (span.start + span.end) / 2);
-      followAudio();
-    }
   };
 
   /** @param {ChordSpan[]} spans chart entries (each with a chord) */
@@ -212,7 +219,7 @@ export function initTranscribe(root) {
       name.textContent = prettySymbol(s.chord.symbol);
       const time = document.createElement('span');
       time.className = 'chart-time';
-      time.textContent = fmtTime(s.start);
+      time.textContent = clock(s.start);
       b.append(name);
       if (s.unsure) {
         const badge = document.createElement('span');
@@ -221,7 +228,7 @@ export function initTranscribe(root) {
         b.append(badge);
       }
       b.append(time);
-      b.setAttribute('aria-label', `${prettySymbol(s.chord.symbol)}${s.unsure ? ', unsure' : ''}, at ${fmtTime(s.start)}`);
+      b.setAttribute('aria-label', `${prettySymbol(s.chord.symbol)}${s.unsure ? ', unsure' : ''}, at ${clock(s.start)}`);
       b.addEventListener('click', () => selectSpan(s));
       li.append(b);
       return li;
@@ -230,7 +237,22 @@ export function initTranscribe(root) {
     ui.next.hidden = !spans.length;
     ui.band.hidden = !state.arr;
     markSelected();
-    ui.chart.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    state.sounding = null;
+    // The newest chord while listening, the first one of a finished song.
+    ui.chartWrap.scrollLeft = state.capture ? ui.chartWrap.scrollWidth : 0;
+  };
+
+  /** Mark the chord that sounds and keep it in sight, without moving the page. */
+  const markSounding = (span) => {
+    if (span === state.sounding) return;
+    state.sounding = span;
+    for (const b of ui.chart.querySelectorAll('.chart-chord')) {
+      b.classList.toggle('sounding', b._span === span);
+      if (b._span !== span) continue;
+      const box = ui.chartWrap.getBoundingClientRect();
+      const own = b.getBoundingClientRect();
+      if (own.left < box.left || own.right > box.right - own.width) ui.chartWrap.scrollBy({ left: own.left - box.left - own.width / 2, behavior: 'smooth' });
+    }
   };
 
   // Hand the chart to the Jazzier tab (the link itself opens it).
@@ -250,6 +272,7 @@ export function initTranscribe(root) {
   // --- Reset between sessions -------------------------------------------------
   const resetResults = () => {
     state.runId++;
+    state.working = false;
     state.arrangeId++;
     state.cache = null;
     state.arr = null;
@@ -264,18 +287,9 @@ export function initTranscribe(root) {
     ui.print.disabled = true;
     ui.unsureNote.hidden = true;
     showEmpty(false);
+    showResults(false);
     setHero(null);
     ui.nowNotes.textContent = '';
-  };
-
-  const stopAudio = () => {
-    cancelAnimationFrame(state.rafId);
-    ui.audio.pause();
-    ui.audio.hidden = true;
-    ui.audio.removeAttribute('src');
-    if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
-    state.audioUrl = '';
-    state.fileMode = false;
   };
 
   // --- Loading --------------------------------------------------------------
@@ -317,6 +331,7 @@ export function initTranscribe(root) {
       ui.print.disabled = true;
       ui.unsureNote.hidden = true;
       setStatus('');
+      showResults(true);
       showEmpty(true);
       setHero(null);
       ui.nowNotes.textContent = '';
@@ -336,10 +351,11 @@ export function initTranscribe(root) {
     if (run !== state.arrangeId) return;
     state.arr = arr;
     state.entries = chartEntries(arr.chords);
+    showResults(true);
+    setStage(root.dataset.stage);
     ui.tempo.placeholder = `${Math.round(arr.bpm)} auto`;
     renderChart(state.entries);
-    const first = state.fileMode ? (spanAt(ui.audio.currentTime) ?? state.entries[0]) : state.entries.at(-1);
-    setHero(first ?? null);
+    setHero(state.entries[0] ?? null);
     if (state.selected) {
       const t = state.selected.start;
       state.selected = state.entries.find((s) => s.start <= t + 1e-6 && t < s.end) ?? null;
@@ -366,6 +382,18 @@ export function initTranscribe(root) {
   };
 
   const runPipeline = async (pcm, sr, title) => {
+    setSong(title || 'Your recording', pcm.length / sr);
+    setStage('busy');
+    state.working = true;
+    stayAwake();
+    const run = await work(pcm, sr, title);
+    if (run !== state.runId) return; // a newer song, or cancelled
+    state.working = false;
+    stayAwake();
+    setStage('done');
+  };
+
+  const work = async (pcm, sr, title) => {
     const run = ++state.runId;
     const stale = () => run !== state.runId; // a newer file or session takes over
     state.arrangeId++;
@@ -403,24 +431,27 @@ export function initTranscribe(root) {
       let late = false;
       const warm = prepare().then(() => warmUp(loading)).catch(() => null);
       let speed = await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
-      if (stale()) return;
+      if (stale()) return run;
       if (speed === undefined) {
         // Still loading: a first version now.
         late = true;
         await quickly();
-        if (stale()) return;
+        if (stale()) return run;
         first = true;
         loading();
         speed = await warm;
-        if (stale()) return;
+        if (stale()) return run;
       }
       const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
       let slow = first || wait > SOON;
       // On a slow device: a first version now, and a better one when it is ready.
       if (slow && !first) await quickly();
-      if (stale()) return;
+      if (stale()) return run;
       const finish = () => state.retry || setStatus(''); // an error of the first version stays
-      if (wait > TOO_LONG) return finish();
+      if (wait > TOO_LONG) {
+        finish();
+        return run;
+      }
       const started = performance.now();
       let moved = false;
       const progress = (f) => {
@@ -445,13 +476,14 @@ export function initTranscribe(root) {
       });
       clearTimeout(watch);
       await rescue;
-      if (stale()) return;
+      if (stale()) return run;
       if (close) await show(close, true);
       else if (slow) finish();
       else await quickly();
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
     }
+    return run;
   };
 
   // --- File mode ---------------------------------------------------------------
@@ -461,44 +493,64 @@ export function initTranscribe(root) {
   function follow(t, written = null) {
     const span = spanAt(t);
     if (span !== state.heroSpan) setHero(span, { showNotes: false });
+    markSounding(span);
     keyboard.highlight(written ?? state.cache.notes.filter((x) => x.start <= t && t < x.end));
   }
-  const followAudio = () => state.arr && state.cache && follow(ui.audio.currentTime);
-  const loop = () => {
-    followAudio();
-    if (!ui.audio.paused && !ui.audio.ended) state.rafId = requestAnimationFrame(loop);
-  };
-  ui.audio.addEventListener('play', () => {
-    compare.pause();
-    cancelAnimationFrame(state.rafId);
-    state.rafId = requestAnimationFrame(loop);
-  });
-  ui.audio.addEventListener('seeked', followAudio);
 
   // Only with a mouse: iPhones grey out MP3 files when asked for audio and video.
   if (!matchMedia('(any-pointer: coarse)').matches) ui.file.accept = 'audio/*,video/*';
-  ui.file.addEventListener('change', async () => {
-    const file = ui.file.files?.[0];
-    ui.file.value = '';
-    if (!file) return;
+  const takeFile = async (file) => {
     stopListening({ discard: true });
-    stopAudio();
     resetResults();
     const run = state.runId;
-    setStatus(`Reading ${file.name}\u2026`, { progress: 0 });
+    const title = file.name.replace(/\.[^.]+$/, '');
+    setSong(title);
+    setStage('busy');
+    setStatus('Reading the file', { progress: 0 });
     let decoded;
     try {
       decoded = await decodeFile(file);
     } catch {
-      if (run === state.runId) setStatus("Couldn't read that file. Try an MP3, WAV or MP4 file.", { error: true });
+      if (run !== state.runId) return;
+      setStage('start');
+      setStatus("Couldn't read that file. Try an MP3, M4A, WAV or MP4 file.", { error: true });
       return;
     }
-    if (run !== state.runId) return;
-    state.fileMode = true;
-    state.audioUrl = URL.createObjectURL(file);
-    ui.audio.src = state.audioUrl;
-    ui.audio.hidden = false;
-    await runPipeline(decoded.pcm, decoded.sr, file.name.replace(/\.[^.]+$/, ''));
+    if (run === state.runId) await runPipeline(decoded.pcm, decoded.sr, title);
+  };
+  ui.file.addEventListener('change', () => {
+    const file = ui.file.files?.[0];
+    ui.file.value = '';
+    if (file) takeFile(file);
+  });
+  root.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    root.classList.add('dropping');
+  });
+  root.addEventListener('dragleave', (e) => root.contains(/** @type {Node} */ (e.relatedTarget)) || root.classList.remove('dropping'));
+  root.addEventListener('drop', (e) => {
+    root.classList.remove('dropping');
+    const file = e.dataTransfer?.files[0];
+    if (!file) return;
+    e.preventDefault();
+    takeFile(file);
+  });
+  // Stop working on it. A first version that is already there stays.
+  ui.cancel.addEventListener('click', () => {
+    state.runId++;
+    state.arrangeId++;
+    state.working = false;
+    stayAwake();
+    setStatus('');
+    if (state.arr) return setStage('done');
+    resetResults();
+    setStage('start');
+  });
+  ui.fresh.addEventListener('click', () => {
+    compare.pause();
+    setStage('start');
+    root.scrollIntoView();
   });
 
   // --- Live mode -----------------------------------------------------------------
@@ -629,7 +681,6 @@ export function initTranscribe(root) {
     ui.link.disabled = on;
     ui.paste.disabled = on;
     root.classList.toggle('listening', on);
-    if (state.mic) ui.micSteps.hidden = on;
   };
 
   // --- Phones: the video plays in the page and the microphone listens ---------
@@ -656,22 +707,23 @@ export function initTranscribe(root) {
     ui.player.hidden = true;
     ui.playerHelp.hidden = true;
   };
-  let awake = null; // keeps the screen on: a sleeping phone stops listening
-  const keepAwake = async (on) => {
-    if (!on) {
+  // Keeps the screen on: a sleeping phone stops listening, and stops working.
+  let awake = null;
+  const stayAwake = async () => {
+    const wanted = () => state.working || Boolean(state.mic && state.capture);
+    if (!wanted()) {
       awake?.release().catch(() => {});
       awake = null;
       return;
     }
+    if (awake && !awake.released) return;
     try {
       const lock = await navigator.wakeLock?.request('screen');
-      if (state.capture) awake = lock;
+      if (wanted() && (!awake || awake.released)) awake = lock;
       else lock?.release();
     } catch { /* not allowed now, e.g. low battery */ }
   };
-  document.addEventListener('visibilitychange', () => {
-    if (state.mic && state.capture && document.visibilityState === 'visible') keepAwake(true);
-  });
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && stayAwake());
 
   function stopListening({ discard = false } = {}) {
     const cap = state.capture;
@@ -679,10 +731,8 @@ export function initTranscribe(root) {
     state.capture = null;
     cap.stop();
     setListening(false);
-    if (state.mic) {
-      hidePlayer();
-      keepAwake(false);
-    }
+    if (state.mic) hidePlayer();
+    stayAwake();
     if (state.resampler) state.pcm.append(state.resampler.flush());
     state.resampler = null;
     const pcm = state.pcm.take();
@@ -698,8 +748,8 @@ export function initTranscribe(root) {
 
   // Must run inside the click: the tab and the audio context open before awaiting.
   const startListening = (url) => {
-    stopAudio();
     resetResults();
+    setStage('start');
     state.captured = 0;
     state.liveDone = 0;
     state.loudAt = 0;
@@ -721,12 +771,13 @@ export function initTranscribe(root) {
         if (run !== state.runId) return cap.stop(); // a file was picked meanwhile
         state.capture = cap;
         setListening(true);
+        showResults(true);
         setHero(null);
         ui.nowNotes.textContent = '';
         if (state.mic) {
           // Only now: a video that already plays can be paused by the microphone.
           showPlayer(url);
-          keepAwake(true);
+          stayAwake();
         }
         liveStats();
         cap.ended.then(() => {
@@ -745,6 +796,9 @@ export function initTranscribe(root) {
   state.mic = !canCaptureTabAudio();
   ui.steps.hidden = state.mic;
   ui.micSteps.hidden = !state.mic;
+  ui.record.hidden = !(state.mic && canUseMicrophone());
+  ui.record.addEventListener('click', () => startListening(''));
+  ui.tools.open = matchMedia('(min-width: 48rem)').matches;
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
     const url = normalizeUrl(ui.link.value);

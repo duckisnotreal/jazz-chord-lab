@@ -1,16 +1,15 @@
-// The bar above the sheet: play it, switch between the sheet and the recording,
+// The bar at the bottom of the page: play the sheet, switch between it and the recording,
 // go to any place.
 import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
-
-const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+import { clock } from './clock.js';
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
- * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onPlay:()=>void}} on
+ * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void}} on
  *   onTime: the place in the song and the written notes that sound there (null while the recording is heard)
  */
-export function createCompare($, { score, onTime, onPlay }) {
+export function createCompare($, { score, onTime }) {
   const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help') };
   let bars = [];
   let notes = [];
@@ -28,7 +27,7 @@ export function createCompare($, { score, onTime, onPlay }) {
       onTime(t, hear === 'sheet' ? notes.filter((x) => x.start <= t && t < x.end) : null);
     },
     onState(on) {
-      ui.play.textContent = on ? '\u23F8 Pause' : '\u25B6 Play';
+      ui.play.textContent = on ? 'Pause' : 'Play';
       ui.play.dataset.on = String(on);
     },
   });
@@ -36,7 +35,6 @@ export function createCompare($, { score, onTime, onPlay }) {
 
   ui.play.addEventListener('click', () => {
     if (isOn()) return player.pause();
-    onPlay();
     player.play();
   });
   for (const radio of ui.box.querySelectorAll('input[name="tx-cmp"]')) {
@@ -69,10 +67,7 @@ export function createCompare($, { score, onTime, onPlay }) {
     playBar(bar) {
       if (!bars.length) return;
       player.seek(Math.max(0, bars[bar]));
-      if (!isOn()) {
-        onPlay();
-        player.play();
-      }
+      if (!isOn()) player.play();
     },
     seek: (t) => bars.length && player.seek(t),
     pause: () => isOn() && player.pause(),
