@@ -22,21 +22,57 @@ function correlation(a, b) {
   return da > 0 && db > 0 ? num / Math.sqrt(da * db) : 0;
 }
 
+const MAJOR_HOME = new Set(['', '6', '69', 'maj7', 'maj9', 'add9', 'maj13', 'maj7#11', 'maj7#5']);
+const DOMINANT = /^(7|9|13)/;
+const MINOR_HOME = /^m(?!aj)/;
+const HOME_START = 0.08; // the first chord is the key's own
+const HOME_END = 0.2; // the last one is
+const CADENCE = 0.3; // times the share of chord changes that are V7 - I in the key
+
+/** All 24 keys with their profile correlation. */
+function keyScores(notes) {
+  const w = pcWeights(notes);
+  if (!w.some((x) => x > 0)) return [];
+  const out = [];
+  for (const [mode, profile] of [['major', KK_MAJOR], ['minor', KK_MINOR]]) {
+    for (let tonic = 0; tonic < 12; tonic++) out.push({ tonic, mode, score: correlation(w, w.map((_, p) => profile[pc(p - tonic)])) });
+  }
+  return out;
+}
+
+const top = (keys) => keys.reduce((a, b) => (b.score > a.score ? b : a), { tonic: 0, mode: 'major', score: keys.length ? -Infinity : 0 });
+
 /**
  * Best of the 24 keys by Pearson correlation with the notes' pitch-class weights.
  * @param {Note[]} notes
  * @returns {Key}
  */
 export function estimateKey(notes) {
-  const w = pcWeights(notes);
-  if (!w.some((x) => x > 0)) return { tonic: 0, mode: 'major', score: 0 };
-  let best = { tonic: 0, mode: 'major', score: -Infinity };
-  for (const [mode, profile] of [['major', KK_MAJOR], ['minor', KK_MINOR]]) {
-    for (let tonic = 0; tonic < 12; tonic++) {
-      const rotated = w.map((_, p) => profile[pc(p - tonic)]);
-      const score = correlation(w, rotated);
-      if (score > best.score) best = { tonic, mode, score };
-    }
-  }
-  return best;
+  return top(keyScores(notes));
+}
+
+/**
+ * The key once the chords are known: the notes, plus where the music starts,
+ * where it ends and which chord the dominants lead to. A dominant can be the
+ * home chord too (blues).
+ * @param {Note[]} notes
+ * @param {import('./theory.js').ChordSpan[]} spans
+ * @returns {Key}
+ */
+export function keyFromChords(notes, spans) {
+  const chords = spans.map((s) => s.chord).filter((c) => c.symbol !== '');
+  const isHome = (c, k) =>
+    c.root === k.tonic && (k.mode === 'minor' ? MINOR_HOME.test(c.quality) : MAJOR_HOME.has(c.quality) || DOMINANT.test(c.quality));
+  return top(
+    keyScores(notes).map((k) => {
+      if (!chords.length) return k;
+      let cadences = 0;
+      chords.forEach((c, i) => {
+        if (i && isHome(c, k) && DOMINANT.test(chords[i - 1].quality) && pc(chords[i - 1].root - c.root) === 7) cadences++;
+      });
+      const bonus =
+        (isHome(chords[0], k) ? HOME_START : 0) + (isHome(chords.at(-1), k) ? HOME_END : 0) + (CADENCE * cadences) / Math.max(1, chords.length - 1);
+      return { ...k, score: k.score + bonus };
+    }),
+  );
 }

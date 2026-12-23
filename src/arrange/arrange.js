@@ -1,10 +1,12 @@
 // Clean piano arrangement: melody on top (right hand), the chord voicing
 // under it, and the bass note in the left hand.
 import { pc } from '../music/theory.js';
-import { estimateKey } from '../music/key.js';
+import { bassPc } from '../music/chords.js';
+import { estimateKey, keyFromChords } from '../music/key.js';
 import { smoothChords } from '../music/progression.js';
 import { suggestVoicings } from '../music/voicings.js';
 import { estimateTempo } from '../analysis/tempo.js';
+import { holdBass, trackBeats } from '../analysis/beats.js';
 import { makeSpans } from '../analysis/spans.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -15,10 +17,16 @@ import { makeSpans } from '../analysis/spans.js';
 const DEFAULT_SPLIT = 60;
 const BASS_MIN_AMP = 0.3;
 const FALLBACK_BASS_FLOOR = 36; // chord root in octave 2
+const COMP_FLOOR = 48; // from here up, a note struck with others over a lower bass is a chord note
 const MELODY_MIN_DUR = 0.08;
 const MELODY_HIGH = 96;
 const PASSING_MAX_DUR = 0.25;
 const ONSET_MERGE = 0.03; // notes starting this close together share an onset
+const LEGATO = 0.15; // s, how long a melody note may ring into the next
+const LEGATO_SHARE = 0.9; // and the next is about as loud
+const AROUND = 4; // melody notes looked at on each side
+const FAR_BELOW = 9; // semitones
+const CHORD_REACH = 9; // semitones
 const TENSIONS = [2, 5, 9]; // 9, 11, 13 above the root
 const ALTERED = [1, 3, 6, 8]; // b9, #9 (the blue note), #11, b13: melody tones over a dominant
 const MAX_VOICING = 4;
@@ -44,8 +52,10 @@ function spanAt(spans, t) {
 /**
  * Skyline: at each onset the highest note, unless a higher melody note is
  * still sounding. Returns the source notes of the line, in time order.
+ * @param {Note[]} notes the melody's range
+ * @param {Note[]} all every note, to tell chord tops from melody
  */
-function skyline(notes) {
+function skyline(notes, all) {
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const line = [];
   for (let i = 0; i < sorted.length; ) {
@@ -58,10 +68,27 @@ function skyline(notes) {
     }
     i = j;
     const prev = line.at(-1);
-    if (prev && prev.end > top.start + ONSET_MERGE && prev.midi > top.midi) continue;
+    if (prev && prev.end > top.start + ONSET_MERGE && prev.midi > top.midi) {
+      // A legato player lets go of a note just after the next one: still the melody.
+      const over = prev.end - top.start;
+      if (over > LEGATO || over > (top.end - top.start) / 3 || top.amp < LEGATO_SHARE * prev.amp) continue;
+    }
     line.push(top);
   }
-  return line;
+  return withoutChordTops(line, all);
+}
+
+/**
+ * Where the melody rests, the top of an accompanying chord is not the melody:
+ * a note struck with others right under it, far below the line around it.
+ */
+function withoutChordTops(line, all) {
+  return line.filter((x, i) => {
+    const around = line.slice(Math.max(0, i - AROUND), i + AROUND + 1).map((m) => m.midi).sort((a, b) => a - b);
+    // The upper quarter: with busy chords, chord tops can be half of the line.
+    if (around[Math.floor(around.length * 0.75)] - x.midi < FAR_BELOW) return true;
+    return !all.some((y) => y !== x && Math.abs(y.start - x.start) < ONSET_MERGE && x.midi > y.midi && x.midi - y.midi <= CHORD_REACH);
+  });
 }
 
 const isStep = (a, b) => {
@@ -73,7 +100,7 @@ const melodyPool = (notes, split) =>
   notes.filter((x) => x.midi >= split && x.midi <= MELODY_HIGH && x.end - x.start >= MELODY_MIN_DUR);
 
 /** The top line before chords are known: the skyline of the melody range. */
-export const topLine = (notes, split = DEFAULT_SPLIT) => new Set(skyline(melodyPool(notes, split)));
+export const topLine = (notes, split = DEFAULT_SPLIT) => new Set(skyline(melodyPool(notes, split), notes));
 
 /**
  * Melody: one line in key, a chord tone or tension, or a passing tone.
@@ -84,7 +111,7 @@ function buildMelody(notes, spans, key, split) {
   const removed = new Set();
   let line = [];
   for (;;) {
-    line = skyline(pool.filter((x) => !removed.has(x)));
+    line = skyline(pool.filter((x) => !removed.has(x)), notes);
     const bad = line.filter((x, i) => {
       if (inKey(x.midi, key)) return false;
       const { chord } = spanAt(spans, x.start);
@@ -214,6 +241,36 @@ export function voiceChord(span, chord, slices, melody, pool, ringing = new Map(
 }
 
 /**
+ * A bass that moves to the fifth and back (two-feel, stride) does not change
+ * the chord: Dm7 then Dm7/A is one Dm7.
+ */
+function joinFifths(chords) {
+  const out = [];
+  for (const s of chords) {
+    const prev = out.at(-1);
+    if (prev && prev.chord.symbol !== '' && s.chord.symbol !== '') {
+      const { root, tones } = prev.chord;
+      const third = tones.find((p) => [3, 4].includes(pc(p - root)));
+      const bass = bassPc(s.naming);
+      const pcs = new Set(s.naming.filter((x) => x.amp >= BASS_MIN_AMP).map((x) => pc(x.midi)));
+      const known = new Set([...tones, ...prev.naming.map((x) => pc(x.midi)), pc(root + 7)]);
+      if (bass === pc(root + 7) && third !== undefined && pcs.has(third) && [...pcs].every((p) => known.has(p))) {
+        prev.end = s.end;
+        prev.notes = [...prev.notes, ...s.notes];
+        continue;
+      }
+      if (prev.chord.symbol === s.chord.symbol && out.length && bass === bassPc(prev.naming)) {
+        prev.end = s.end;
+        prev.notes = [...prev.notes, ...s.notes];
+        continue;
+      }
+    }
+    out.push({ ...s });
+  }
+  return out.map(({ naming, ...s }) => s);
+}
+
+/**
  * Arrange notes for two hands.
  * @param {Note[]} notes
  * @param {{split?:number, bpm?:number}} [opts]
@@ -225,18 +282,21 @@ export function arrange(notes, opts = {}) {
   let beats;
   if (opts.bpm) {
     bpm = opts.bpm;
-    beats = [];
-    if (notes.length) {
-      const first = Math.min(...notes.map((x) => x.start));
-      const last = Math.max(...notes.map((x) => x.end));
-      for (let t = first; t < last; t += 60 / bpm) beats.push(t);
-    }
+    beats = trackBeats(notes, bpm);
   } else {
     ({ bpm, beats } = estimateTempo(notes));
+    if (beats.length) beats = trackBeats(notes, bpm);
   }
-  const key = estimateKey(notes);
+  notes = holdBass(notes, beats);
   const top = topLine(notes, split);
-  const chords = smoothChords(makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT }), key);
+  const spans = makeSpans(notes, beats, { top, topWeight: TOP_LINE_WEIGHT });
+  // The chords tell more about the key than the notes alone: name, then name again in that key.
+  let key = estimateKey(notes);
+  let chords = smoothChords(spans, key);
+  const heard = keyFromChords(notes, chords);
+  if (heard.tonic !== key.tonic || heard.mode !== key.mode) chords = smoothChords(spans, heard);
+  key = heard;
+  chords = joinFifths(chords);
   if (!chords.length) return { bpm, beats, key, chords, melody: [], voicing: [], bass: [], split };
 
   const { melody, sources: melodySources } = buildMelody(notes, chords, key, split);
@@ -254,9 +314,12 @@ export function arrange(notes, opts = {}) {
     // Bass of each strike: the lowest strong note below the split. The first
     // strike prefers notes that start in it; later ones also keep a bass that
     // is still held, so a restruck chord does not take over from it.
+    let lastBass = null;
     const slices = strikeSlices(c, notes, top).map((s, i) => {
       const low = heard.filter((x) => overlaps(x, s) && x.amp >= BASS_MIN_AMP && x.midi < split);
-      const starting = low.filter((x) => x.start >= s.start);
+      const chordNote = (x) =>
+        i > 0 && lastBass !== null && x.midi >= COMP_FLOOR && x.midi > lastBass + 7 && heard.some((y) => y !== x && Math.abs(y.start - x.start) < ONSET_MERGE);
+      const starting = low.filter((x) => x.start >= s.start && !chordNote(x));
       const held = i > 0 ? low.filter((x) => usedBass.has(x) && x.end >= (s.start + s.end) / 2) : [];
       const from = i > 0 || starting.length ? [...starting, ...held] : low;
       const pick = from.reduce((a, b) => (a === null || b.midi < a.midi ? b : a), null);
@@ -264,6 +327,7 @@ export function arrange(notes, opts = {}) {
         usedBass.add(pick);
         bass.push(copy(pick));
       }
+      if (pick) lastBass = pick.midi;
       return { ...s, pick };
     });
     // The chord's own bass is written when none is heard in the whole span, or

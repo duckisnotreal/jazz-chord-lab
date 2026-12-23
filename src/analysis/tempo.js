@@ -1,5 +1,8 @@
 // Tempo and beat estimate from note onsets, and tap tempo.
 
+import { trackBeats } from './beats.js';
+import { beatClock, offbeat, snapper } from './rhythm.js';
+
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const MIN_BPM = 60;
@@ -12,13 +15,15 @@ const KERNEL = 0.02; // seconds, timing tolerance of the autocorrelation
 // Mild preference for tempi near 120 bpm, so eighth notes at 100 bpm read as 100, not 200.
 const PRIOR_CENTER = 120;
 const PRIOR_OCTAVES = 1;
-// Double time wins when its autocorrelation is at least this share of the
-// best tempo's, and either its own beats are subdivided (swing at 160 with
-// comping on 1 and 3 is not 80) or the prior favours it (a quarter-note line
-// at 132 with a chord every other beat is not 66). A bare line of eighths at
-// 100 meets neither, so it is not read as quarters at 200.
-const DOUBLE_SHARE = 0.6;
-const DOUBLE_SUBDIVISION = 0.25;
+// Among a tempo, its half and its double, the one whose rhythm is plainest to
+// write wins: no swing eighths as sixteenths (too slow), no page of empty
+// beats (too fast).
+const EMPTY_BEAT = 0.35; // cost of a beat with nothing struck
+const FAR_TEMPO = 0.3; // cost per beat and octave away from PRIOR_CENTER
+// Too few strikes for autocorrelation: the usual gap between them is read as
+// a whole number of beats.
+const SPARSE = 6;
+const SPARSE_BEATS = [1, 2, 4, 8];
 
 /**
  * Merged onsets {t, w}. t is the amp-weighted mean start: the earliest note
@@ -56,11 +61,14 @@ function acfAt(on, lag) {
   return acf;
 }
 
-/** Whether beats of this period are subdivided: onsets a half, third or two thirds of a beat apart. */
-function subdivided(on, period) {
-  const base = acfAt(on, period);
-  const sub = Math.max(acfAt(on, period / 2), acfAt(on, period / 3), acfAt(on, (2 * period) / 3));
-  return base > 0 && sub / base >= DOUBLE_SUBDIVISION;
+/** How hard the notes are to read when written at this tempo. */
+function readingCost(notes, bpm) {
+  const beats = trackBeats(notes, bpm);
+  const clock = beatClock(beats, bpm, 0);
+  const pos = onsets(notes).map((o) => clock(o.t));
+  const { cost, beats: used } = snapper(pos, offbeat(pos));
+  const count = Math.max(used, Math.ceil(pos.at(-1) - pos[0]) + 1);
+  return cost + EMPTY_BEAT * (count - used) + FAR_TEMPO * count * Math.abs(Math.log2(bpm / PRIOR_CENTER));
 }
 
 /**
@@ -73,23 +81,28 @@ export function estimateTempo(notes) {
   const on = onsets(notes);
   if (on.length < MIN_ONSETS) return { bpm: DEFAULT, beats: [] };
 
-  let best = { bpm: DEFAULT, score: 0, acf: 0 };
-  for (let bpm = MIN_BPM; bpm <= MAX_BPM; bpm += BPM_STEP) {
-    const acf = acfAt(on, 60 / bpm);
-    const score = acf * prior(bpm);
-    if (score > best.score) best = { bpm, score, acf };
-  }
-  if (best.score === 0) return { bpm: DEFAULT, beats: [] };
-  const double = best.bpm * 2;
-  if (
-    double <= MAX_BPM &&
-    acfAt(on, 60 / double) >= DOUBLE_SHARE * best.acf &&
-    (prior(double) > prior(best.bpm) || subdivided(on, 60 / double))
-  ) {
-    best = { ...best, bpm: double };
+  const strongest = Math.max(...on.map((o) => o.w));
+  const strong = on.filter((o) => o.w >= strongest / 2);
+  let bpm;
+  if (strong.length >= 2 && strong.length < SPARSE) {
+    const gaps = strong.slice(1).map((o, i) => o.t - strong[i].t).sort((a, b) => a - b);
+    const gap = gaps[gaps.length >> 1];
+    const far = (v) => Math.abs(Math.log2(v / PRIOR_CENTER));
+    bpm = SPARSE_BEATS.map((n) => (60 * n) / gap).reduce((a, b) => (far(b) < far(a) ? b : a));
+    bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
+  } else {
+    let best = 0;
+    for (let v = MIN_BPM; v <= MAX_BPM; v += BPM_STEP) {
+      const score = acfAt(on, 60 / v) * prior(v);
+      if (score > best) [best, bpm] = [score, v];
+    }
+    if (!bpm) return { bpm: DEFAULT, beats: [] };
+    const options = [bpm, bpm / 2, bpm * 2, bpm * 1.5, bpm / 1.5].filter((v) => v >= MIN_BPM && v <= MAX_BPM);
+    const costs = options.map((v) => readingCost(notes, v));
+    bpm = options[costs.indexOf(Math.min(...costs))];
   }
 
-  const period = 60 / best.bpm;
+  const period = 60 / bpm;
   // Phase: the onset whose grid catches the most onset weight.
   let phase = on[0].t;
   let phaseScore = -1;
@@ -109,7 +122,7 @@ export function estimateTempo(notes) {
   let t = phase - Math.floor((phase - first + KERNEL) / period) * period;
   const beats = [];
   for (; t < end; t += period) beats.push(t);
-  return { bpm: best.bpm, beats };
+  return { bpm, beats };
 }
 
 /**

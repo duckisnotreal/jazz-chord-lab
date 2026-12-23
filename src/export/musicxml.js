@@ -1,8 +1,8 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
-// Staff 1 (treble): voice 1 = melody, voice 2 = right-hand voicing.
-// Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand voicing.
+// Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
+// Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
 import { octaveOf, pc, spellNote, spellRoot } from '../music/theory.js';
-import { DIVISIONS, MEASURE, arrangementGrid } from './quantize.js';
+import { DIVISIONS, MEASURE, engrave, pieces } from './engrave.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -54,38 +54,19 @@ const KINDS = {
   '13b9': { kind: 'dominant-13th', degrees: [alter(9, -1)] },
 };
 
-// Written note values: duration in divisions -> type, dots, triplet.
-// Cost prefers plain values, then dotted, then triplets.
-const VALUES = [
-  { dur: 48, type: 'whole' },
-  { dur: 36, type: 'half', dot: true },
-  { dur: 24, type: 'half' },
-  { dur: 18, type: 'quarter', dot: true },
-  { dur: 16, type: 'half', triplet: true },
-  { dur: 12, type: 'quarter' },
-  { dur: 9, type: 'eighth', dot: true },
-  { dur: 8, type: 'quarter', triplet: true },
-  { dur: 6, type: 'eighth' },
-  { dur: 4, type: 'eighth', triplet: true },
-  { dur: 3, type: '16th' },
-  { dur: 2, type: '16th', triplet: true },
-  { dur: 1, type: '32nd', triplet: true },
-].map((v) => ({ ...v, cost: v.triplet ? 2 : v.dot ? 1.2 : 1 }));
-
-/** Split a duration (1..48) into written values, fewest/cheapest first, longest first. */
-const SPLITS = (() => {
-  const best = [{ cost: 0, parts: [] }];
-  for (let d = 1; d <= MEASURE; d++) {
-    let pick = null;
-    for (const v of VALUES) {
-      if (v.dur > d) continue;
-      const cost = best[d - v.dur].cost + v.cost;
-      if (!pick || cost < pick.cost - 1e-9) pick = { cost, parts: [v, ...best[d - v.dur].parts] };
-    }
-    best[d] = { cost: pick.cost, parts: [...pick.parts].sort((a, b) => b.dur - a.dur) };
-  }
-  return best.map((b) => b.parts);
-})();
+// Written note values: duration in divisions -> type, dot, triplet.
+const VALUES = {
+  48: { type: 'whole' },
+  36: { type: 'half', dot: true },
+  24: { type: 'half' },
+  18: { type: 'quarter', dot: true },
+  12: { type: 'quarter' },
+  9: { type: 'eighth', dot: true },
+  8: { type: 'quarter', triplet: true },
+  6: { type: 'eighth' },
+  4: { type: 'eighth', triplet: true },
+  3: { type: '16th' },
+};
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -138,78 +119,108 @@ function unsureXml(offset) {
   );
 }
 
-/** Overlapping notes of the same pitch in one voice become one note. */
-function mergeSamePitch(notes) {
+/**
+ * One voice of one bar as written pieces: notes and the rests between them.
+ * @returns {{pos:number,dur:number,notes:{midi:number}[],from:number,tieStop:boolean,tieStart:boolean}[]}
+ */
+function written(events, lo) {
+  const hi = lo + MEASURE;
   const out = [];
-  for (const x of [...notes].sort((a, b) => a.midi - b.midi || a.startDiv - b.startDiv)) {
-    const prev = out.at(-1);
-    if (prev && prev.midi === x.midi && x.startDiv < prev.startDiv + prev.durDiv) {
-      prev.durDiv = Math.max(prev.durDiv, x.startDiv + x.durDiv - prev.startDiv);
-    } else out.push({ ...x });
+  let pos = lo;
+  const put = (start, end, event) => {
+    let at = start;
+    for (const dur of pieces(start - lo, end - start)) {
+      out.push({
+        pos: at,
+        dur,
+        notes: event?.notes ?? [],
+        from: event?.startDiv ?? at,
+        tieStop: Boolean(event) && event.startDiv < at,
+        tieStart: Boolean(event) && event.startDiv + event.durDiv > at + dur,
+      });
+      at += dur;
+    }
+  };
+  for (const e of events) {
+    const start = Math.max(lo, e.startDiv);
+    const end = Math.min(hi, e.startDiv + e.durDiv);
+    if (end <= start) continue;
+    if (start > pos) put(pos, start, null);
+    put(start, end, e);
+    pos = end;
+  }
+  if (pos === lo) return []; // nothing in this bar
+  if (pos < hi) put(pos, hi, null);
+  return out;
+}
+
+const flags = (dur) => (dur === 3 ? 2 : dur < DIVISIONS && dur !== 8 ? 1 : 0);
+
+/** <beam> elements per piece: short notes of one beat are joined. */
+function beams(list) {
+  const out = list.map(() => '');
+  for (let i = 0; i < list.length; ) {
+    const beat = Math.floor(list[i].pos / DIVISIONS);
+    let j = i;
+    while (j < list.length && list[j].notes.length && flags(list[j].dur) && Math.floor(list[j].pos / DIVISIONS) === beat) j++;
+    if (j - i >= 2) {
+      for (let k = i; k < j; k++) {
+        out[k] += `<beam number="1">${k === i ? 'begin' : k === j - 1 ? 'end' : 'continue'}</beam>`;
+        if (flags(list[k].dur) < 2) continue;
+        const before = k > i && flags(list[k - 1].dur) === 2;
+        const after = k < j - 1 && flags(list[k + 1].dur) === 2;
+        out[k] += `<beam number="2">${before && after ? 'continue' : before ? 'end' : after ? 'begin' : k > i ? 'backward hook' : 'forward hook'}</beam>`;
+      }
+    }
+    i = Math.max(j, i + 1);
   }
   return out;
 }
 
-/**
- * One voice cut into segments: wherever the set of sounding notes changes,
- * and at every barline. Each segment is a rest (empty) or a chord of pitches.
- * @returns {{start:number,end:number,notes:{midi:number,startDiv:number,durDiv:number}[]}[]}
- */
-function segments(input, total) {
-  const notes = mergeSamePitch(input);
-  const cuts = new Set([0, total]);
-  for (let m = MEASURE; m < total; m += MEASURE) cuts.add(m);
-  for (const x of notes) {
-    cuts.add(x.startDiv);
-    cuts.add(Math.min(total, x.startDiv + x.durDiv));
-  }
-  const sorted = [...cuts].sort((a, b) => a - b);
-  const segs = [];
-  for (let i = 0; i + 1 < sorted.length; i++) {
-    const [a, b] = [sorted[i], sorted[i + 1]];
-    const byPitch = new Map();
-    for (const x of notes) if (x.startDiv <= a && x.startDiv + x.durDiv >= b) byPitch.set(x.midi, x);
-    const here = [...byPitch.values()].sort((p, q) => p.midi - q.midi);
-    const prev = segs.at(-1);
-    // consecutive rests in one measure are merged
-    if (!here.length && prev && !prev.notes.length && Math.floor(prev.start / MEASURE) === Math.floor(a / MEASURE)) prev.end = b;
-    else segs.push({ start: a, end: b, notes: here });
-  }
-  return segs;
+/** Tuplet bracket ends: a triplet always fills one beat. */
+function tuplet(piece) {
+  if (!VALUES[piece.dur].triplet) return '';
+  const inBeat = piece.pos % DIVISIONS;
+  return (inBeat === 0 ? '<tuplet type="start" bracket="yes"/>' : '') + (inBeat + piece.dur === DIVISIONS ? '<tuplet type="stop"/>' : '');
 }
 
 /**
  * The XML of one voice in one measure, plus the measure-level marks
  * (harmony, unsure) placed before the first note at each position.
- * spell(note) gives a note's name.
+ * spell(midi, div) gives a note's name; stem is '' where the hand has one voice. A hand's second voice has no visible rests.
  */
-function voiceXml(segs, voice, staff, spell, marks) {
-  const stem = voice === 1 || voice === 5 ? 'up' : 'down';
-  let out = '';
-  for (const seg of segs) {
-    let pos = seg.start;
-    const full = seg.end - seg.start === MEASURE && !seg.notes.length;
-    for (const v of full ? [VALUES[0]] : SPLITS[seg.end - seg.start]) {
-      for (const m of marks.filter((m) => m.div >= pos && m.div < pos + v.dur)) out += m.xml(m.div - pos);
-      if (!seg.notes.length) {
-        const rest = full ? '<rest measure="yes"/>' : '<rest/>';
-        out += `<note>${rest}<duration>${v.dur}</duration><voice>${voice}</voice>${full ? '' : valueXml(v)}${full ? '<type>whole</type>' : ''}<staff>${staff}</staff></note>`;
-      } else {
-        seg.notes.forEach((x, i) => {
-          const tieStop = x.startDiv < pos;
-          const tieStart = x.startDiv + x.durDiv > pos + v.dur;
-          const ties = (tieStop ? '<tie type="stop"/>' : '') + (tieStart ? '<tie type="start"/>' : '');
-          const tied = (tieStop ? '<tied type="stop"/>' : '') + (tieStart ? '<tied type="start"/>' : '');
-          out +=
-            `<note>${i ? '<chord/>' : ''}${pitchXml(x.midi, spell(x))}<duration>${v.dur}</duration>${ties}` +
-            `<voice>${voice}</voice>${valueXml(v)}${v.type === 'whole' ? '' : `<stem>${stem}</stem>`}<staff>${staff}</staff>` +
-            (tied ? `<notations>${tied}</notations>` : '') +
-            '</note>';
-        });
-      }
-      pos += v.dur;
-    }
+function voiceXml(events, lo, voice, spell, stem, marks = []) {
+  const staff = voice < 5 ? 1 : 2;
+  const second = voice === 2 || voice === 6;
+  const list = written(events, lo);
+  if (!list.length) {
+    return (
+      marks.map((m) => m.xml(m.div - lo)).join('') +
+      `<note><rest measure="yes"/><duration>${MEASURE}</duration><voice>${voice}</voice><type>whole</type><staff>${staff}</staff></note>`
+    );
   }
+  const beam = beams(list);
+  let out = '';
+  list.forEach((p, i) => {
+    const v = VALUES[p.dur];
+    for (const m of marks.filter((m) => m.div >= p.pos && m.div < p.pos + p.dur)) out += m.xml(m.div - p.pos);
+    const bracket = tuplet(p);
+    if (!p.notes.length) {
+      out +=
+        `<note${second ? ' print-object="no"' : ''}><rest/><duration>${p.dur}</duration><voice>${voice}</voice>${valueXml(v)}<staff>${staff}</staff>` +
+        `${bracket ? `<notations>${bracket}</notations>` : ''}</note>`;
+      return;
+    }
+    p.notes.forEach((x, k) => {
+      const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
+      const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket);
+      out +=
+        `<note>${k ? '<chord/>' : ''}${pitchXml(x.midi, spell(x.midi, p.from))}<duration>${p.dur}</duration>${ties}` +
+        `<voice>${voice}</voice>${valueXml(v)}${stem && v.type !== 'whole' ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff>${k ? '' : beam[i]}` +
+        (marksHere ? `<notations>${marksHere}</notations>` : '') +
+        '</note>';
+    });
+  });
   return out;
 }
 
@@ -226,10 +237,7 @@ function keyXml(key) {
  */
 export function toMusicXML(arr, meta = {}) {
   const key = arr.key ?? { tonic: 0, mode: 'major' };
-  const { voices, chords } = arrangementGrid(arr);
-  const ends = Object.values(voices).flat().map((x) => x.startDiv + x.durDiv);
-  const last = Math.max(0, ...ends, ...chords.map((c) => c.div + 1));
-  const measures = Math.max(1, Math.ceil(last / MEASURE));
+  const { voices, chords, measures, swing } = engrave(arr);
   const total = measures * MEASURE;
 
   // Marks attached to voice 1: one harmony per position (the later span wins), unsure words.
@@ -243,15 +251,13 @@ export function toMusicXML(arr, meta = {}) {
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.
   const inOrder = [...chords].sort((a, b) => a.div - b.div);
-  const spell = (x) => spellNote(x.midi, key, inOrder.findLast((c) => c.div <= x.startDiv)?.span.chord);
+  const spell = (midi, div) => spellNote(midi, key, inOrder.findLast((c) => c.div <= div)?.span.chord);
 
-  const segs = Object.fromEntries(Object.entries(voices).map(([v, notes]) => [v, segments(notes, total)]));
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
   for (let m = 0; m < measures; m++) {
     const [lo, hi] = [m * MEASURE, (m + 1) * MEASURE];
-    const inBar = (v) => segs[v].filter((s) => s.start >= lo && s.end <= hi);
-    const has = (v) => inBar(v).some((s) => s.notes.length);
+    const has = (v) => voices[v].some((e) => e.startDiv < hi && e.startDiv + e.durDiv > lo);
     let xml = `<measure number="${m + 1}">`;
     if (m === 0) {
       xml +=
@@ -259,12 +265,10 @@ export function toMusicXML(arr, meta = {}) {
         '<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>' +
         '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
         '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
-        `<per-minute>${bpm}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${bpm}"/></direction>`;
+        `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
     }
-    const parts = [voiceXml(inBar(1), 1, 1, spell, marks.filter((k) => k.div >= lo && k.div < hi))];
-    if (has(2)) parts.push(voiceXml(inBar(2), 2, 1, spell, []));
-    parts.push(voiceXml(inBar(5), 5, 2, spell, []));
-    if (has(6)) parts.push(voiceXml(inBar(6), 6, 2, spell, []));
+    const parts = [voiceXml(voices[1], lo, 1, spell, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
+    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, v, spell, v !== 5 ? 'down' : has(6) ? 'up' : ''));
     xml += parts.join(`<backup><duration>${MEASURE}</duration></backup>`);
     body += `${xml}</measure>`;
   }

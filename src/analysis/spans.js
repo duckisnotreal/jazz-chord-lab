@@ -7,6 +7,9 @@ import { bassPc } from '../music/chords.js';
 
 const MERGE_JACCARD = 0.8;
 const MERGE_JACCARD_SAME_BASS = 0.65; // the bass holds: merge more readily
+const THIN = 1; // this few pitch classes under the melody are not a chord
+const BASS_TOP = 48; // a note struck below this is a bass note
+const EARLY = 0.05; // s, a chord struck this much before the beat belongs to it
 const FALLBACK_WINDOW = 0.5; // seconds, used when there are no beats
 const SLIVER = 0.04; // a piece of a longer note shorter than this is ignored
 const MIN_EDGE = 0.1; // a first or last interval shorter than this (or half a beat) joins its neighbour
@@ -33,6 +36,9 @@ function clip(notes, start, end, ampOf = (x) => x.amp) {
   }
   return out;
 }
+
+/** Whether a chord goes on: all its notes were already there. */
+const same = (next, cur) => [...next].filter((p) => !cur.has(p)).length === 0;
 
 function median(xs) {
   const v = [...xs].sort((a, b) => a - b);
@@ -84,28 +90,46 @@ export function makeSpans(notes, beats, opts = {}) {
   if (bounds.length > 1 && bounds[1] - bounds[0] < minEdge) bounds.splice(1, 1);
   bounds.push(last);
 
+  const beatsHeard = [];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const here = clip(under, bounds[i], bounds[i + 1]);
+    beatsHeard.push({ start: bounds[i], end: bounds[i + 1], pcs: new Set(here.map((x) => pc(x.midi))), bass: bassPc(here), ownBass: under.some((x) => x.midi < BASS_TOP && x.start >= bounds[i] - EARLY && x.start < bounds[i + 1] - EARLY), fresh: new Set(under.filter((x) => x.start >= bounds[i] - EARLY && x.start < bounds[i + 1] - EARLY).map((x) => pc(x.midi))) });
+  }
+
   const spans = [];
   let cur = null;
-  for (let i = 0; i + 1 < bounds.length; i++) {
-    const start = bounds[i];
-    const end = bounds[i + 1];
-    const here = clip(under, start, end);
-    const pcs = new Set(here.map((x) => pc(x.midi)));
-    const bass = bassPc(here);
+  beatsHeard.forEach(({ start, end, pcs, bass, fresh }, i) => {
     // The easier merge is for a thinner restrike of the same chord. A new note
     // over the same bass can be a chord change (Cmaj9 to C9), so it is not eased.
-    const thinner = cur && bass !== null && bass === cur.bass && [...pcs].every((p) => cur.pcs.has(p));
+    const nothingNew = cur && [...pcs].every((p) => cur.pcs.has(p));
+    const thinner = nothingNew && bass !== null && bass === cur.bass;
     const need = thinner ? MERGE_JACCARD_SAME_BASS : MERGE_JACCARD;
     // Only the top line sounds here (with a top line given): the harmony holds.
     const melodyOnly = top && cur && !pcs.size;
-    if (cur && (melodyOnly || jaccard(cur.pcs, pcs) >= need)) {
+    // A bass note on its own (stride, two-feel, walking) is not a chord yet: it
+    // belongs to the chord struck on the next beat, unless that has its own bass
+    // or is this same chord going on.
+    let join = cur && (melodyOnly || jaccard(cur.pcs, pcs) >= need);
+    // A chord changes only where one is struck: notes that fade out are the same chord.
+    // One note added to a held chord completes it.
+    if (top && cur && fresh.size <= 2 && [...fresh].every((p) => cur.pcs.has(p))) join = true;
+    if (top && cur && fresh.size === 1 && bass === cur.bass && [...cur.pcs].every((p) => pcs.has(p))) join = true;
+    if (top && cur && !join) {
+      if (cur.pcs.size <= THIN) join = pcs.size > THIN && cur.beats === 1;
+      else if (pcs.size <= THIN) {
+        const next = beatsHeard[i + 1];
+        join = !next || next.pcs.size <= THIN || next.ownBass || nothingNew || same(next.pcs, cur.pcs);
+      } else join = nothingNew && pcs.size > THIN && pcs.size + 1 >= cur.pcs.size;
+    }
+    if (join) {
       cur.end = end;
+      cur.beats++;
       for (const p of pcs) cur.pcs.add(p);
     } else {
-      cur = { start, end, pcs, bass };
+      cur = { start, end, pcs: new Set(pcs), bass, beats: 1 };
       spans.push(cur);
     }
-  }
+  });
   return spans.map(({ start, end }) => {
     const span = { start, end, notes: clip(notes, start, end) };
     if (top) span.naming = clip(notes, start, end, (x) => (top.has(x) ? x.amp * topWeight : x.amp));

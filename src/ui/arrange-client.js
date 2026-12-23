@@ -1,5 +1,6 @@
 // Arrange + verify for the Transcribe tab, in a module worker when the
 // browser allows (long files keep the page responsive), else on this thread.
+import { cleanNotes } from '../analysis/clean.js';
 import { arrange } from '../arrange/arrange.js';
 import { verifyArrangement } from '../arrange/verify.js';
 
@@ -23,7 +24,8 @@ function getWorker() {
 // constructor throws) or the worker fails to start (its 'error' event). It runs
 // the same arrange + verify on the main thread, so the page blocks while it
 // works (a few seconds on a 10-minute file) but the result is the same.
-function arrangeInline(src, notes, split, bpm, onCheck) {
+function arrangeInline(src, heard, split, bpm, onCheck) {
+  const notes = cleanNotes(heard);
   const arr = arrange(notes, { split, bpm });
   onCheck();
   return verifyArrangement(arr, src.pcm, src.sr, notes);

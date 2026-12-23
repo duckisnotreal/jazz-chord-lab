@@ -89,6 +89,7 @@ export function smoothChords(spans, key = estimateKey(spans.flatMap((s) => s.not
     start: s.start,
     end: s.end,
     notes: s.notes,
+    ...(s.naming && { naming: s.naming }),
     chord: options[i][picks[i]],
     candidates: cands[i],
     unsure: false,
