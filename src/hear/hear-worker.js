@@ -123,8 +123,7 @@ const jobs = {
     const t = performance.now();
     const heard = await withEngine(post, engine, (listener) => listener.listenNow(pcm));
     const notes = heard.map((x) => ({ ...x, start: from + x.start / tune, end: from + x.end / tune }));
-    const { chart, current } = live.chart.hear(notes, from, now);
-    return { chart, now: current, seconds: (performance.now() - t) / 1000 };
+    return { ...live.chart.hear(notes, from, now), seconds: (performance.now() - t) / 1000 };
   },
 };
 

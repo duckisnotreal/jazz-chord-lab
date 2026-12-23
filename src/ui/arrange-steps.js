@@ -3,6 +3,7 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { arrange } from '../arrange/arrange.js';
 import { verifyArrangement } from '../arrange/verify.js';
+import { createLive } from '../hear/live.js';
 import { loadChordNet } from '../music/chord-model.js';
 
 /** @typedef {{pcm:Float32Array, sr:number, tune?:number}} Source */
@@ -13,6 +14,7 @@ import { loadChordNet } from '../music/chord-model.js';
  */
 export function createSteps() {
   let clean = null; // {id, notes}
+  let live = null; // {session, chart}
   return {
     /**
      * @param {Source} src
@@ -27,6 +29,11 @@ export function createSteps() {
       const arr = arrange(notes, { split, bpm, heard, net });
       onCheck();
       return verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net });
+    },
+    /** The chords so far while listening with the quick ear. @returns {Promise<import('../hear/live.js').Heard>} */
+    async live({ session, notes, from, now }) {
+      if (live?.session !== session) live = { session, chart: createLive(await loadChordNet()) };
+      return live.chart.hear(cleanNotes(notes), from, now);
     },
   };
 }

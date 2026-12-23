@@ -29,10 +29,10 @@ function getWorker() {
  * the result is the same.
  */
 function ask(src, type, job, onCheck) {
-  const here = async () => (type === 'match' ? inline.match(src, job) : inline.arrange(src, job, onCheck));
+  const here = async () => (type === 'live' ? inline.live(job) : inline.arrange(src, job, onCheck));
   const w = getWorker();
   if (!w) return here();
-  if (src.sentTo !== w) {
+  if (src && src.sentTo !== w) {
     w.postMessage({ type: 'source', pcm: src.pcm, sr: src.sr, tune: src.tune });
     src.sentTo = w;
   }
@@ -75,3 +75,11 @@ export function arrangeAndCheck(src, { notes, close = false }, split, bpm, onChe
   if (!ids.has(notes)) ids.set(notes, ++jobs);
   return ask(src, 'run', { notes, notesId: ids.get(notes), close, split, bpm }, onCheck);
 }
+
+/**
+ * The chords so far while listening, from the notes of the newest window.
+ * @param {{session:string, notes:Note[], from:number, now:number}} heard from, now: the window, in seconds;
+ *   session: a new one starts a new chart
+ * @returns {Promise<import('../hear/live.js').Heard>} rejects when the chord network does not load
+ */
+export const readLive = (heard) => ask(null, 'live', heard, () => {});

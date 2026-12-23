@@ -1,5 +1,6 @@
 // Module worker: arrange + verify off the main thread, so long files keep the
-// page responsive. The source PCM is sent once and kept for re-runs.
+// page responsive; also reads the chords while listening. The source PCM is sent
+// once and kept for re-runs.
 import { createSteps } from './arrange-steps.js';
 
 const steps = createSteps();
@@ -13,7 +14,7 @@ self.onmessage = async ({ data }) => {
   }
   const src = source; // a newer song may arrive while this one is worked on
   try {
-    if (type === 'match') self.postMessage({ id, result: steps.match(src, data) });
+    if (type === 'live') self.postMessage({ id, result: await steps.live(data) });
     else self.postMessage({ id, result: await steps.arrange(src, data, () => self.postMessage({ id, stage: 'check' })) });
   } catch (err) {
     self.postMessage({ id, error: String(err?.message ?? err) });

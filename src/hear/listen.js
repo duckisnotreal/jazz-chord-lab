@@ -61,8 +61,8 @@ export function hearPiano(pcm, { engine, ...on } = {}) {
 
 /**
  * The newest seconds while the music plays.
- * @param {{session:number, pcm:Float32Array, from:number, now:number, tune:number, engine?:string}} window
+ * @param {{session:string, pcm:Float32Array, from:number, now:number, tune:number, engine?:string}} window
  *   pcm: at most 16 s, already tuned (its buffer is taken over); from, now: where it is in the recording
- * @returns {Promise<{chart:import('../music/theory.js').ChordSpan[], now:import('../music/theory.js').ChordSpan|null, seconds:number}>}
+ * @returns {Promise<import('./live.js').Heard & {seconds:number}>} seconds = how long it took
  */
 export const hearLive = (window) => ask({ type: 'live', ...window }, [window.pcm.buffer]);

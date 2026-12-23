@@ -118,16 +118,20 @@ test('agreement: what the quick ear is sure of, the close one should have', () =
 const chord = (start, end, midis) => midis.map((midi) => ({ start, end, midi, amp: 0.6 }));
 const TWO_FIVE_ONE = [...chord(0, 2, [38, 53, 57, 60, 64]), ...chord(2, 4, [43, 53, 57, 59, 64]), ...chord(4, 8, [36, 52, 55, 59, 62])];
 
-/** Listen as the page does: every second the newest 16 s, cut off at now. */
-function listenTo(notes, until) {
+/** Listen as the page does: every second the newest seconds, cut off at now; only what changed is replaced. */
+function listenTo(notes, until, seconds = 16) {
   const live = createLive(chordNet());
-  let last;
+  let chart = [];
+  let current;
   for (let now = 1; now <= until; now++) {
-    const from = Math.max(0, now - 16);
+    const from = Math.max(0, now - seconds);
     const window = notes.filter((x) => x.start < now - 0.05 && x.end > from).map((x) => ({ ...x, start: Math.max(from, x.start), end: Math.min(now, x.end) }));
-    last = live.hear(window, from, now);
+    const heard = live.hear(window, from, now);
+    assert.ok(heard.keep <= chart.length);
+    chart = [...chart.slice(0, heard.keep), ...heard.chart];
+    current = heard.current;
   }
-  return last;
+  return { chart, current, notes: live.notes };
 }
 
 test('live: names the chord that sounds now and keeps the chart', () => {
@@ -139,15 +143,17 @@ test('live: names the chord that sounds now and keeps the chart', () => {
 
 test('live: a long song keeps its first chords, in order and without gaps', () => {
   const song = Array.from({ length: 6 }, (_, k) => TWO_FIVE_ONE.map((x) => ({ ...x, start: x.start + 8 * k, end: x.end + 8 * k }))).flat();
-  const { chart, notes } = listenTo(song, 47);
-  assert.equal(notes.length, song.length, 'no note twice, none lost');
-  assert.equal(chart.map((s) => s.chord.symbol).join(' '), Array(6).fill('Dm9 G13 Cmaj9').join(' '));
-  for (let i = 1; i < chart.length; i++) assert.ok(chart[i].start >= chart[i - 1].end - 1e-6 && chart[i].start - chart[i - 1].end < 0.3);
+  for (const seconds of [16, 4]) { // the close ear, the quick ear
+    const { chart, notes } = listenTo(song, 47, seconds);
+    assert.equal(notes.length, song.length, 'no note twice, none lost');
+    assert.equal(chart.map((s) => s.chord.symbol).join(' '), Array(6).fill('Dm9 G13 Cmaj9').join(' '));
+    for (let i = 1; i < chart.length; i++) assert.ok(chart[i].start >= chart[i - 1].end - 1e-6 && chart[i].start - chart[i - 1].end < 0.3);
+  }
 });
 
 test('live: silence has no chord', () => {
   const live = createLive(chordNet());
-  assert.deepEqual(live.hear([], 0, 2), { notes: [], chart: [], current: null });
+  assert.deepEqual(live.hear([], 0, 2), { keep: 0, chart: [], current: null });
 });
 
 test('the piano ear rests after it crashed this tab, not because another tab uses it', () => {

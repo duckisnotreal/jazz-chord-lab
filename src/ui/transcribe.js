@@ -18,7 +18,7 @@ import { createKeyboard } from './keyboard.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
-import { arrangeAndCheck } from './arrange-client.js';
+import { arrangeAndCheck, readLive } from './arrange-client.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -127,7 +127,7 @@ export function initTranscribe(root) {
   const state = {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
-    captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** @type {ChordSpan[]|null} */ earlyChart: null, liveNotes: [], liveChart: [],
+    captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
@@ -439,7 +439,27 @@ export function initTranscribe(root) {
     setStatus(`Listening \u00B7 analysing\u2026 ${behind.toFixed(1)} s behind`);
   };
 
-  /** The newest chord, from the quick ear. */
+  /** The session of the ear that follows the music; when the ears change, a new one starts after what was heard. */
+  const follower = (ear) => {
+    if (state.follower.ear !== ear) {
+      state.follower = { ear, session: state.follower.session + 1, chart: [] };
+      state.earlyChart = state.liveChart;
+    }
+    return `${state.runId}-${state.follower.session}`;
+  };
+  /** Show the chords so far. The newest ones may correct what was shown before. */
+  const showHeard = ({ keep, chart, current }, end) => {
+    state.follower.chart = [...state.follower.chart.slice(0, keep), ...chart];
+    const from = state.follower.chart[0]?.start ?? Infinity;
+    state.liveChart = [...state.earlyChart.filter((s) => s.start < from - 0.1).map((s) => ({ ...s, end: Math.min(s.end, from) })), ...state.follower.chart];
+    const span = current && current.end > end - LIVE_NOW ? current : null;
+    showEmpty(!span && !state.liveChart.length);
+    setHero(span);
+    if (!span) ui.nowNotes.textContent = '';
+    renderChart(state.liveChart);
+  };
+
+  /** The chords so far, from the quick ear. */
   const followQuickly = async (cap, end) => {
     const start = Math.max(0, end - LIVE_WINDOW);
     const win = state.pcm.tail(Math.round((end - start) * BP_SR)).slice(); // a copy: the buffer keeps growing
@@ -449,7 +469,13 @@ export function initTranscribe(root) {
     const notes = found.map((x) => ({ ...x, start: x.start + start, end: x.end + start }));
     const before = state.liveNotes.slice(-LIVE_KEEP);
     state.liveNotes.push(...notes.filter((x) => x.start >= state.liveDone - 0.05 || state.liveDone === 0));
-    // The newest chord of the window, unless it stopped sounding a while ago.
+    const heard = await readLive({ session: follower('quick'), notes, from: start, now: end }).catch(() => null);
+    if (cap !== state.capture) return;
+    if (heard) {
+      showHeard(heard, end);
+      return;
+    }
+    // No chord network: the newest chord of the window by rules, unless it stopped sounding a while ago.
     const cur = currentChord(withMemory(before, notes, start, start - LIVE_MEMORY), key(), state.split);
     const span = cur?.chord.symbol && cur.end > end - LIVE_NOW ? cur : null;
     showEmpty(!span && !state.liveChart.length);
@@ -467,22 +493,15 @@ export function initTranscribe(root) {
     }
   };
 
-  /** The chart so far, from the close ear: it also corrects what it said before. */
+  /** The chords so far, from the close ear. */
   const followClosely = async (cap, end) => {
     const pcm = state.pcm.tail(Math.round(LIVE_SECONDS * BP_SR));
     const tune = estimateTuning(state.pcm.tail(LIVE_TUNE * BP_SR), BP_SR);
-    const { chart, now, seconds } = await follow({ session: state.runId, pcm, now: end, tune });
+    const { seconds, ...heard } = await follow({ session: follower('close'), pcm, now: end, tune });
     if (cap !== state.capture) return;
     state.liveHop = Math.min(LIVE_HOP, Math.max(1, 1.5 * seconds));
     if (seconds > LIVE_WINDOW) state.closeEar = false; // too slow here after all
-    // What the quick ear heard before the close one was ready stays in front.
-    state.earlyChart ??= state.liveChart;
-    const from = chart[0]?.start ?? Infinity;
-    state.liveChart = [...state.earlyChart.filter((s) => s.start < from - 0.1).map((s) => ({ ...s, end: Math.min(s.end, from) })), ...chart];
-    const span = now && now.end > end - LIVE_NOW ? now : null;
-    showEmpty(!span && !state.liveChart.length);
-    setHero(span);
-    renderChart(state.liveChart);
+    showHeard(heard, end);
   };
 
   const runLive = async () => {
@@ -599,7 +618,8 @@ export function initTranscribe(root) {
     state.loudAt = 0;
     state.liveHop = LIVE_HOP;
     state.closeEar = true;
-    state.earlyChart = null;
+    state.earlyChart = [];
+    state.follower = { ear: '', session: 0, chart: [] };
     warmUp().catch(() => {}); // ready a little later; until then the quick ear listens
     const run = state.runId;
     ui.listen.disabled = true; // one share box at a time
