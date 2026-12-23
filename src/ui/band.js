@@ -1,6 +1,6 @@
 // Band tab (browser): chords in, a small jazz band out. Hear it, switch players
 // off and play along, take the full score with you.
-import { arrangeBand, layOut, PLAYERS, STYLES } from '../band/parts.js';
+import { arrangeBand, arrangeRounds, layOut, PLAYERS, STYLES } from '../band/parts.js';
 import { readBars } from '../band/read-bars.js';
 import { createBand } from '../band/player.js';
 import { bandToMidi, bandToMusicXML } from '../band/score.js';
@@ -12,6 +12,7 @@ import { createScore } from './score.js';
 const MIN_BPM = 40;
 const MAX_BPM = 240;
 const DRAW_MS = 250; // the score follows once the changes stop
+const DRAW_AHEAD = 0.5; // s of music kept ready while the score is drawn, plus twice what the last one took
 const VOLUME = 0.8;
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -32,9 +33,9 @@ export function initBand(root) {
   };
   const state = {
     /** chords sent from the Transcribe tab with their places and the melody */ sent: null,
-    song: null, parts: null, style: STYLES[0], seed: 1, bpm: STYLES[0].bpm, /** the tempo was set by hand */ ownTempo: false,
+    song: null, /** as written */ parts: null, /** as played, with or without another round */ rounds: null, /** the typed chords it was made from */ typed: '', style: STYLES[0], seed: 1, bpm: STYLES[0].bpm, /** the tempo was set by hand */ ownTempo: false,
     off: new Set(['strings']), volume: Object.fromEntries(PLAYERS.map((p) => [p.id, VOLUME])),
-    timer: 0, /** the drawn score is out of date */ dirty: true, bar: -1, loading: false,
+    timer: 0, /** the drawn score is out of date */ dirty: true, /** s the last drawing took */ drawing: 0, /** the bar that sounds */ bar: -1, /** the bar playing began at */ from: 0, loading: false,
   };
   const swing = () => state.style.swing;
   const heard = () => Object.fromEntries(Object.entries(state.parts).filter(([id]) => !state.off.has(id)));
@@ -48,14 +49,19 @@ export function initBand(root) {
   const showPlaying = () => {
     ui.play.textContent = state.loading ? 'Loading the band…' : band.playing ? '\u25A0 Stop' : '\u25B6 Play the band';
   };
+  const inView = (e) => {
+    const { top, bottom } = e.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  };
   const light = (bar) => {
     if (bar === state.bar) return;
+    // Follow the bars only for someone who is looking at them.
+    const before = ui.bars.children[state.bar];
+    const follow = !before || inView(before);
     state.bar = bar;
     ui.bars.querySelectorAll('.bd-bar').forEach((b, i) => b.classList.toggle('sounding', i === bar));
     const now = ui.bars.children[bar];
-    if (!now) return;
-    const { top, bottom } = now.getBoundingClientRect();
-    if (top < 0 || bottom > window.innerHeight) now.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+    if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
   };
   const band = createBand({
     onBeat: (beat) => light(Math.floor(beat / state.song.per)),
@@ -74,11 +80,12 @@ export function initBand(root) {
     if (!state.song) return;
     ui.status.textContent = '';
     state.loading = true;
+    state.from = Math.floor(from / state.song.per);
     showPlaying();
     try {
       // All parts, so a player can be switched on while the band plays.
       const { song } = state;
-      const on = await band.play(state.parts, { bpm: state.bpm, beats: song.total / DIVISIONS, swing: swing(), loop: ui.loop.checked, from, countIn });
+      const on = await band.play(state.rounds, { bpm: state.bpm, beats: song.total / DIVISIONS, swing: swing(), loop: ui.loop.checked, from, countIn });
       if (!on) return;
     } catch {
       ui.status.textContent = "Couldn't load the instruments. Check your connection and try again.";
@@ -86,7 +93,12 @@ export function initBand(root) {
     state.loading = false;
     showPlaying();
   };
-  ui.play.addEventListener('click', () => (band.playing || state.loading ? quiet() : start(0, ui.count.checked ? state.song.per : 0)));
+  const countIn = () => (ui.count.checked ? state.song.per : 0);
+  ui.play.addEventListener('click', () => {
+    if (band.playing || state.loading) return quiet();
+    if (!state.sent && ui.input.value !== state.typed) compose(); // chords typed since the last time
+    if (state.song) start(0, countIn());
+  });
   ui.loop.addEventListener('change', () => band.set({ loop: ui.loop.checked }));
 
   // --- The chart -----------------------------------------------------------------
@@ -116,40 +128,51 @@ export function initBand(root) {
   };
 
   // --- The score -----------------------------------------------------------------
+  /** Draw it now, if its panel is open; the downloads are always fresh. */
+  const paint = async () => {
+    clearTimeout(state.timer);
+    if (!state.song) return;
+    const parts = heard();
+    ui.print.disabled = false;
+    state.dirty = !ui.more.open;
+    if (state.dirty) return void score.write(parts, state.song.title);
+    const began = performance.now();
+    band.getAhead(DRAW_AHEAD + 2 * state.drawing);
+    try {
+      await score.render(parts, state.song.title);
+      state.drawing = (performance.now() - began) / 1000;
+    } catch {
+      ui.status.textContent = "Couldn't draw the score. The downloads still work.";
+    }
+  };
   const drawScore = () => {
     clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
-      if (!state.song) return;
-      const parts = heard();
-      if (!ui.more.open) {
-        state.dirty = true;
-        score.write(parts, state.song.title);
-        return;
-      }
-      state.dirty = false;
-      score.render(parts, state.song.title).then(
-        (done) => {
-          if (done) ui.print.disabled = false;
-        },
-        () => (ui.status.textContent = "Couldn't draw the score. The downloads still work."),
-      );
-    }, DRAW_MS);
+    state.timer = setTimeout(paint, DRAW_MS);
   };
   ui.more.addEventListener('toggle', () => ui.more.open && state.dirty && drawScore());
-  ui.print.addEventListener('click', () => window.print());
+  ui.print.addEventListener('click', async () => {
+    ui.more.open = true;
+    if (state.dirty) await paint();
+    window.print();
+  });
 
   // --- Arranging -----------------------------------------------------------------
   /** Write the parts again; a band that plays goes on with the new ones. */
   const arrange = () => {
-    const was = band.playing ? state.bar : -1;
+    const going = band.playing || state.loading;
+    const counting = state.bar < 0;
+    const was = counting ? state.from : state.bar;
     quiet();
     ui.result.hidden = !state.song;
     if (!state.song) return score.clear();
     state.song.bpm = state.bpm;
-    state.parts = arrangeBand(state.song, { style: state.style.id, seed: state.seed, lead: ui.lead.value });
+    const how = { style: state.style.id, seed: state.seed, lead: ui.lead.value };
+    state.parts = arrangeBand(state.song, how);
+    state.rounds = arrangeRounds(state.song, how);
     drawBars();
     drawScore();
-    if (was >= 0) start(was * state.song.per);
+    const { per, total } = state.song;
+    if (going) start(was * per * DIVISIONS < total ? was * per : 0, counting ? countIn() : 0);
   };
 
   const setTempo = (bpm) => {
@@ -162,16 +185,18 @@ export function initBand(root) {
   const compose = () => {
     const { per } = state.style;
     const sent = state.sent;
+    state.typed = ui.input.value;
     if (sent) state.song = { ...sent.song };
     else {
-      const { bars, unknown, chords, barred } = readBars(ui.input.value);
-      ui.eachField.hidden = barred;
+      const { bars, unknown, chords, barred, slashed } = readBars(ui.input.value);
+      ui.eachField.hidden = barred || slashed;
       const names = unknown.slice(0, 5).join(', ');
       ui.problem.textContent = unknown.length
         ? `I don't know ${names}${unknown.length > 5 ? ' and others' : ''}.${chords.length ? ' I left it out.' : ' Try something like C, Am or G7.'}`
-        : chords.length ? '' : 'Type at least one chord, like C.';
+        : !chords.length ? 'Type at least one chord, like C.'
+          : barred && bars.some((b) => b.length > per) ? `A bar has room for ${per} chords. The rest went into a bar of its own.` : '';
       ui.input.setAttribute('aria-invalid', String(!chords.length || unknown.length > 0));
-      const each = { bar: per, half: per === 3 ? 3 : 2, two: 2 * per }[ui.each.value];
+      const each = slashed ? 1 : { bar: per, half: per === 3 ? 3 : 2, two: 2 * per }[ui.each.value];
       state.song = chords.length ? { ...layOut(bars, per, barred ? undefined : each), per, key: keyOfChords(chords), bpm: state.bpm } : null;
     }
     ui.problem.hidden = sent || !ui.problem.textContent;

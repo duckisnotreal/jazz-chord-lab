@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { keyFromChords } from '../src/music/key.js';
 import { readChords } from '../src/music/read-chords.js';
 import { chooseTempo } from '../src/analysis/tempo-choice.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
@@ -79,4 +80,14 @@ test('readChords: a 9th held with the chord is in its name, one passed by in the
   };
   assert.equal(name(n(76, 0, 2)), 'Dm9');
   assert.equal(name(n(77, 0, 0.5), n(76, 0.5, 0.5), n(74, 1, 1)), 'Dm7');
+});
+
+test('keyFromChords: a blues is in the key of its first chord', () => {
+  const blues = [[0, 'C7'], [5, 'F7'], [0, 'C7'], [7, 'G7'], [5, 'F7'], [0, 'C7'], [7, 'G7']];
+  for (const up of [0, 3, 5, 10]) {
+    const spans = blues.map(([r], i) => ({ start: 2 * i, end: 2 * i + 2, chord: { root: (r + up) % 12, quality: '7', symbol: 'x7' } }));
+    const notes = spans.flatMap((s) => [0, 4, 7, 10].map((k) => n(48 + s.chord.root + k, s.start, 1.9)));
+    const { tonic, mode } = keyFromChords(notes, spans);
+    assert.deepEqual([tonic, mode], [up, 'major']);
+  }
 });

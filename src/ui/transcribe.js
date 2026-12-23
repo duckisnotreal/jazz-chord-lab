@@ -30,6 +30,7 @@ const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
 const LIVE_TUNE = 20; // s of audio that tell how the piano is tuned
 const QUIET = 0.003; // peaks under this are a silent room
 const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
+const PATIENCE = 4000; // ms the piano ear may take to get ready before the quick one starts
 const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
 const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
@@ -349,15 +350,35 @@ export function initTranscribe(root) {
         if (!stale()) await show(notes, false);
       };
 
-      const speed = await warmUp((f) => {
-        if (!stale()) setStatus(`Loading the piano ear ${Math.round(f * 100)}% (only the first time)`, { progress: f * 10 });
-      }).catch(() => null);
+      let first = false; // the first version is on the page
+      let loaded = 0;
+      const loading = (f = loaded) => {
+        loaded = f;
+        if (stale()) return;
+        const percent = `${Math.round(f * 100)}%`;
+        if (first) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
+        else if (!late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
+      };
+      let late = false;
+      const warm = warmUp(loading).catch(() => null);
+      let speed = await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
       if (stale()) return;
+      if (speed === undefined) {
+        // Still loading: a first version now.
+        late = true;
+        await quickly();
+        if (stale()) return;
+        first = true;
+        loading();
+        speed = await warm;
+        if (stale()) return;
+      }
       const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
-      const slow = wait > SOON;
+      const slow = first || wait > SOON;
       // On a slow device: a first version now, and a better one when it is ready.
-      if (slow) await quickly();
-      if (stale() || wait > TOO_LONG) return;
+      if (slow && !first) await quickly();
+      if (stale()) return;
+      if (wait > TOO_LONG) return setStatus('');
       const started = performance.now();
       const progress = (f) => {
         if (stale()) return;

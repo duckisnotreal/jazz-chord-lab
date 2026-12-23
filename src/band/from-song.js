@@ -7,7 +7,7 @@ import { DIVISIONS, engrave } from '../export/engrave.js';
  * @returns {{text:string, song:import('./parts.js').Song & {title?:string}}|null} text = the chords as typed, by bar
  */
 export function songForBand(arr, title) {
-  const { voices, chords, measures, measure } = engrave(arr);
+  const { tune, chords, measures, measure } = engrave(arr);
   if (!chords.length) return null;
   const total = measures * measure;
   const list = chords
@@ -21,6 +21,6 @@ export function songForBand(arr, title) {
   while (bars[0] === '%') bars.shift(); // a pickup has no chord
   return {
     text: bars.join(' | '),
-    song: { chords: list, total, per: measure / DIVISIONS, bpm: Math.round(arr.bpm || 120), key: arr.key, melody: voices[1], title },
+    song: { chords: list, total, per: measure / DIVISIONS, bpm: Math.round(arr.bpm || 120), key: arr.key, melody: tune, title },
   };
 }

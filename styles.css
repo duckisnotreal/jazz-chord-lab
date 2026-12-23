@@ -396,7 +396,12 @@ input[type="url"], input[type="number"], select {
   .tx-score-head, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; }
+  .tx-score-paper { width: auto !important; overflow: visible; }
+  .tx-score-paper > div { break-inside: avoid; }
+  .tx-score-paper > div + div { break-before: page; }
+  .tx-score-paper svg { display: block; width: 100%; height: auto; max-height: 100vh; }
 }
+@page { margin: 10mm; }
 
 /* ---- Jazzier chords ---- */
 .jz-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-bottom: 1.25rem; }

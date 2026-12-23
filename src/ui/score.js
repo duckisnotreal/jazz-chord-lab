@@ -9,6 +9,9 @@ import { toMidi } from '../export/midi.js';
 
 const NARROW = 500; // px: on a phone the notes are smaller, so that two bars fit on a line
 const SMALL = 0.7;
+const PAPER = 1000; // px across a printed page, at these sizes of the notes:
+const PAPER_PIANO = 1.25;
+const PAPER_BAND = 0.85;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
 let osmdLib; // Promise<opensheetmusicdisplay namespace>
@@ -51,10 +54,11 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
   let loaded = false; // a score is loaded and may be drawn
   let drawnWidth = 0; // 0 while the loaded score is not drawn yet
   let resizeTimer = 0;
+  let printing = false;
   /** Draw the loaded score at the current width. Width 0 means the tab is hidden: showing it draws. */
   const draw = () => {
     const width = el.clientWidth;
-    if (!loaded || !width || width === drawnWidth) return;
+    if (!loaded || printing || !width || width === drawnWidth) return;
     drawnWidth = width;
     osmd.Zoom = width < NARROW ? SMALL : 1;
     osmd.render();
@@ -65,6 +69,25 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
       draw();
     }, RESIZE_MS);
   }).observe(el);
+
+  // Paper gets a drawing of its own, in pages, with every system on one page.
+  const redraw = (paper) => {
+    printing = paper;
+    el.style.width = paper ? `${PAPER}px` : '';
+    osmd.setPageFormat(paper ? 'A4_P' : 'Endless');
+    osmd.EngravingRules.RenderTitle = paper;
+    if (paper) {
+      osmd.Zoom = names ? PAPER_BAND : PAPER_PIANO;
+      osmd.render();
+    } else {
+      drawnWidth = 0;
+      draw();
+    }
+  };
+  window.addEventListener('beforeprint', () => {
+    if (loaded && drawnWidth && el.clientWidth && !printing) redraw(true);
+  });
+  window.addEventListener('afterprint', () => printing && redraw(false));
 
   const setLink = (a, blob, name) => {
     const url = URL.createObjectURL(blob);

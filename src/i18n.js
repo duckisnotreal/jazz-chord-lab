@@ -22,8 +22,9 @@ for (const [en, vi] of ENTRIES) {
     names.push(name);
     return '(.+?)';
   });
-  patterns.push({ test: new RegExp(`^${source}$`), names, vi });
+  patterns.push({ test: new RegExp(`^${source}$`), names, vi, fixed: en.replace(/\{\w+\}/g, '').length });
 }
+patterns.sort((a, b) => b.fixed - a.fixed); // the entry that says the most about a text wins
 
 /**
  * A text in Vietnamese; null when the dictionary does not have it (a chord

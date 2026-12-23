@@ -47,6 +47,22 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => working && put(tab, '')); // closed by the person, not by a crash
 }
 
+// How fast the model is here, so that the next visit need not measure it again.
+const SPEED = 'piano-speed';
+const FRESH = 7 * 24 * 3600 * 1000; // ms
+function knownSpeed() {
+  try {
+    const known = JSON.parse(localStorage.getItem(SPEED));
+    return Date.now() - known?.at < FRESH ? known : null;
+  } catch {
+    return null;
+  }
+}
+function keepSpeed(value) {
+  speed = value;
+  try { localStorage.setItem(SPEED, JSON.stringify({ ...value, at: Date.now() })); } catch { /* private window */ }
+}
+
 let ready = null; // Promise<{engine, seconds}>
 let speed = null; // what it gave
 const loading = new Set(); // told how far the download is
@@ -56,7 +72,10 @@ export function warmUp(onLoading = () => {}) {
   if (tooMuch()) return Promise.reject(new Error('The piano ear is too much for this device'));
   loading.add(onLoading);
   const phone = matchMedia('(pointer: coarse)').matches;
-  ready ??= guarded(() => pianoReady({ phone, onLoading: (f) => loading.forEach((fn) => fn(f)) })).then((r) => (speed = r));
+  ready ??= guarded(() => pianoReady({ phone, known: knownSpeed(), onLoading: (f) => loading.forEach((fn) => fn(f)) })).then(({ engine, seconds }) => {
+    keepSpeed({ engine, seconds });
+    return speed;
+  });
   ready.catch(() => (ready = null)).finally(() => loading.clear());
   return ready;
 }
@@ -80,8 +99,11 @@ export function agreement(quick, close) {
  *   a piano to it (then the quick ear is better)
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
-  const { notes } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop }));
+  const started = performance.now();
+  const { notes, engine } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop }));
   if (!notes || shouldStop()) return null;
+  const pieces = timeFor(pcm.length / BP_SR, { seconds: 1 });
+  keepSpeed({ engine, seconds: (performance.now() - started) / 1000 / pieces }); // what it really took
   const close = notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune }));
   const from = Math.max(0, Math.floor(pcm.length / 2 - (SAMPLE / 2) * BP_SR));
   const part = pcm.slice(from, from + SAMPLE * BP_SR);

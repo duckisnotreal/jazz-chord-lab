@@ -42,11 +42,11 @@ function ask(message, transfer = [], { onProgress = () => {}, onLoading = () => 
 
 /**
  * Load the model and see how fast it is here.
- * @param {{onLoading?:(f:number)=>void, phone?:boolean, engine?:string}} [opts] onLoading: the model is
- *   being fetched, 0..1; phone: go easy on the memory
+ * @param {{onLoading?:(f:number)=>void, phone?:boolean, engine?:string, known?:{engine:string, seconds:number}|null}} [opts]
+ *   onLoading: the model is being fetched, 0..1; phone: go easy on the memory; known: the result of an earlier visit
  * @returns {Promise<{engine:string, seconds:number}>} seconds one piece of 16 s takes
  */
-export const pianoReady = ({ engine, phone, ...on } = {}) => ask({ type: 'ready', engine, phone }, [], on);
+export const pianoReady = ({ engine, phone, known, ...on } = {}) => ask({ type: 'ready', engine, phone, known }, [], on);
 
 /**
  * All notes of a recording.

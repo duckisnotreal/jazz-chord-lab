@@ -6,7 +6,7 @@ import { chordTones, parseSymbol } from '../music/chords.js';
 import { voiceChords } from '../music/jazzier.js';
 import { pc } from '../music/theory.js';
 
-/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number, amp:number}[]}} Event */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number, amp:number}[], only?:'end'|'more'}} Event only: see arrangeRounds */
 /** @typedef {{symbol:string, start:number, len:number}} BandChord start and len in divisions */
 /** @typedef {{chords:BandChord[], per:number, total:number, bpm:number, key:any, melody?:Event[]}} Song per = beats in a bar */
 
@@ -64,7 +64,8 @@ function inside(symbol) {
   const fifth = has(7) ?? has(6) ?? has(8) ?? root;
   const seventh = has(10) ?? has(11) ?? (/dim7/.test(quality) || /6/.test(quality) ? has(9) : undefined);
   const colour = has(2) ?? has(1) ?? has(9) ?? undefined;
-  return { root, bass: bass ?? root, tones, third, fifth, seventh, colour };
+  const second = has(7) ?? has(6) ?? bass ?? root; // what a two-beat bass goes to: a sharp fifth would sound like another chord
+  return { root, bass: bass ?? root, tones, third, fifth, seventh, colour, second };
 }
 
 /** The scale of the key, bent to fit the chord: every chord tone replaces its neighbour. */
@@ -116,14 +117,14 @@ function walk(chord, at, next, prev, key, r) {
   return line.map((midi, b) => event(at + b * Q, Q, [midi], b ? 0.62 : 0.72));
 }
 
-function bassPart({ chords, per, key }, style, r) {
+function bassPart({ chords, per, key }, style, r, ending) {
   const out = [];
   let prev = { midi: null, same: false };
   chords.forEach((c, i) => {
-    const next = chords[i + 1];
-    const { bass, fifth } = inside(c.symbol);
+    const next = chords[i + 1] ?? (ending ? undefined : chords[0]);
+    const { bass, second } = inside(c.symbol);
     const root = nearest(bass, prev.midi ?? 38, range.bass);
-    const low = nearest(fifth, root - 3, range.bass);
+    const low = nearest(second, root - 3, range.bass);
     let here;
     if (!next) here = [event(c.start, c.len, [root], 0.7)];
     else if (style === 'bossa') {
@@ -166,7 +167,7 @@ const COMPS = {
   waltz: [[[1, 2], [4, 1]], [[2, 2], [4, 2]], [[2, 4]], [[0, 3], [3, 2]]],
 };
 
-function pianoPart({ chords, per, total }, style, r) {
+function pianoPart({ chords, per, total }, style, r, ending) {
   const voicings = voiceChords(chords.map((c) => c.symbol)).map((v) => v.rh);
   const at = (t) => chords.findIndex((c) => t >= c.start && t < c.start + c.len);
   const out = [];
@@ -174,7 +175,7 @@ function pianoPart({ chords, per, total }, style, r) {
   const last = chords.at(-1);
   for (let lo = 0; lo < total; lo += bar) {
     let hits = from(r, COMPS[style]).map(([s, d]) => [s * E, d * E]).filter(([s]) => s < bar);
-    if (lo + bar >= total) hits = [[0, bar]]; // the last bar rings
+    if (ending && lo + bar >= total) hits = [[0, bar]]; // the last bar rings
     // A chord that starts where the piano rests is struck too.
     for (const c of chords) {
       const s = c.start - lo;
@@ -187,6 +188,7 @@ function pianoPart({ chords, per, total }, style, r) {
       if (i < 0) return;
       // An eighth before a new chord already plays that chord.
       if (s % Q && chords[i + 1]?.start === start + E && chords[i].start < start) i++;
+      else if (!ending && s % Q && start + E === total) i = 0;
       const end = Math.min(total, start + d, lo + (hits[k + 1]?.[0] ?? Infinity), i === at(start) ? chords[i].start + chords[i].len : Infinity);
       if (end > start) out.push(event(start, end - start, voicings[i], (style === 'ballad' ? 0.36 : 0.42) + r() * 0.08));
     });
@@ -260,7 +262,7 @@ const PHRASES = {
 };
 
 /** The inner melody of the chords, thirds and sevenths, in phrases of four chords: an idea, an answer, the idea again and a long note. */
-function saxPart({ chords, per, key }, style, r) {
+function saxPart({ chords, per, key }, style, r, ending) {
   const targets = [];
   let prev = 62;
   const places = (c) => {
@@ -279,7 +281,7 @@ function saxPart({ chords, per, key }, style, r) {
   chords.forEach((c, i) => {
     const turn = i % 4;
     if (turn === 0) ideas = [Math.floor(r() * 97), Math.floor(r() * 97)];
-    const next = targets[i + 1];
+    const next = targets[i + 1] ?? (ending ? undefined : targets[0]);
     const eighths = c.len / E;
     const size = [8, 6, 4].find((n) => n <= eighths && (per === 3 ? n === 6 : n !== 6));
     const lead = eighths - (size ?? 0); // what a long chord holds before its phrase
@@ -311,14 +313,14 @@ const RIFFS = {
 };
 
 /** Short answers at the end of every second bar: the same rhythm each time, so it sounds like a tune. */
-function trumpetPart({ chords, per, total }, style, r) {
+function trumpetPart({ chords, per, total }, style, r, ending) {
   const bar = per * Q;
   const riff = from(r, RIFFS[style]);
   const other = from(r, RIFFS[style]);
   const out = [];
   let prev = 69;
   for (let lo = total > bar ? bar : 0, n = 0; lo < total; lo += 2 * bar, n++) {
-    const last = lo + bar >= total;
+    const last = ending && lo + bar >= total;
     const hits = last ? [[0, per * 2]] : n % 4 === 3 ? other : riff;
     for (const [s, d] of hits) {
       const start = lo + s * E;
@@ -336,7 +338,7 @@ function trumpetPart({ chords, per, total }, style, r) {
 
 // ---- drums ----
 
-function drumPart({ per, total }, style, r) {
+function drumPart({ per, total }, style, r, ending) {
   const bar = per * Q;
   const hits = new Map(); // div -> notes
   const hit = (div, midi, amp) => {
@@ -347,8 +349,8 @@ function drumPart({ per, total }, style, r) {
   const bars = Math.round(total / bar);
   for (let b = 0; b < bars; b++) {
     const lo = b * bar;
-    const fill = b % 8 === 7 && b < bars - 1;
-    if (b === bars - 1) {
+    const fill = b % 8 === 7;
+    if (ending && b === bars - 1) {
       hit(lo, DRUM.crash, 0.45);
       hit(lo, DRUM.kick, 0.5);
       continue;
@@ -394,21 +396,39 @@ function sung(melody, { low, high }) {
 /**
  * Write the parts.
  * @param {Song} song
- * @param {{style:string, seed?:number, lead?:string}} opts lead = who plays the melody, when there is one
+ * @param {{style:string, seed?:number, lead?:string, ending?:boolean}} opts lead = who plays the melody, when
+ *   there is one; ending: the last chord is held (or else the last bar leads back to the first)
  * @returns {Record<string, Event[]>} by player
  */
-export function arrangeBand(song, { style, seed = 1, lead = 'sax' }) {
+export function arrangeBand(song, { style, seed = 1, lead = 'sax', ending = true }) {
   const r = (n) => random(seed * 31 + n);
   const parts = {
-    trumpet: trumpetPart(song, style, r(1)),
-    sax: saxPart(song, style, r(2)),
+    trumpet: trumpetPart(song, style, r(1), ending),
+    sax: saxPart(song, style, r(2), ending),
     strings: stringsPart(song),
-    piano: pianoPart(song, style, r(3)),
-    bass: bassPart(song, style, r(4)),
-    drums: drumPart(song, style, r(5)),
+    piano: pianoPart(song, style, r(3), ending),
+    bass: bassPart(song, style, r(4), ending),
+    drums: drumPart(song, style, r(5), ending),
   };
   if (song.melody?.length && parts[lead]) parts[lead] = sung(song.melody, range[lead]);
   return parts;
+}
+
+/**
+ * The parts to play when the song may repeat: the groove goes on until the last
+ * round. What differs is marked: only 'end' = the last round, 'more' = the rounds before.
+ * @param {Song} song
+ * @param {{style:string, seed?:number, lead?:string}} opts
+ * @returns {Record<string, Event[]>}
+ */
+export function arrangeRounds(song, opts) {
+  const last = arrangeBand(song, { ...opts, ending: true });
+  const more = arrangeBand(song, { ...opts, ending: false });
+  const cut = Math.min(song.total - song.per * Q, song.chords.at(-1).start);
+  const after = (events, only) => events.filter((e) => e.startDiv >= cut).map((e) => ({ ...e, only }));
+  return Object.fromEntries(
+    Object.keys(last).map((id) => [id, [...last[id].filter((e) => e.startDiv < cut), ...after(last[id], 'end'), ...after(more[id], 'more')]]),
+  );
 }
 
 /** n chords over `beats` beats: whole beats each, the first ones longer when it does not divide. */
@@ -416,7 +436,7 @@ const share = (beats, n) => Array.from({ length: n }, (_, i) => Math.floor(beats
 
 /**
  * Where typed chords go. With bars the chords of a bar share it; without, each lasts `each` beats.
- * @param {string[][]} bars chord symbols
+ * @param {string[][]} bars chord symbols; '/' = the chord before goes on
  * @param {number} per beats in a bar
  * @param {number} [each] beats of a chord when no bars were typed
  * @returns {{chords:BandChord[], total:number}}
@@ -433,7 +453,9 @@ export function layOut(bars, per, each) {
   const chords = [];
   let at = 0;
   for (const [symbol, beats] of list) {
-    chords.push({ symbol, start: at * Q, len: beats * Q });
+    if (symbol !== '/') chords.push({ symbol, start: at * Q, len: beats * Q });
+    else if (chords.length) chords.at(-1).len += beats * Q;
+    else continue;
     at += beats;
   }
   const total = Math.ceil(at / per) * per * Q;

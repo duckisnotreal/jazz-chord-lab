@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { arrangeBand, DRUM, layOut, PLAYERS, STYLES } from '../src/band/parts.js';
+import { arrangeBand, arrangeRounds, DRUM, layOut, PLAYERS, STYLES } from '../src/band/parts.js';
 import { bandToMidi, bandToMusicXML } from '../src/band/score.js';
 import { drumSound } from '../src/band/drum-sounds.js';
 import { inOrder, played, swingAt } from '../src/band/player.js';
@@ -110,6 +110,11 @@ test('band: chords fill the bars they were typed in', () => {
   assert.equal(lens('C Am F', 4, 4), 'C:0+4 Am:4+4 F:8+4');
   assert.equal(lens('C Am F', 4, 2), 'C:0+2 Am:2+2 F:4+4');
   assert.equal(lens('| C | % | G |', 4), 'C:0+4 C:4+4 G:8+4');
+  assert.equal(lens('C | | F', 4), 'C:0+4 C:4+4 F:8+4', 'an empty bar repeats');
+  assert.equal(lens('|: C | F || G :|', 4), 'C:0+4 F:4+4 G:8+4', 'double lines and repeat signs are no bars');
+  assert.equal(lens('Dm7 / G7 / | Cmaj7', 4), 'Dm7:0+2 G7:2+2 Cmaj7:4+4', 'a slash is a beat more');
+  assert.equal(lens('C | N.C. | F', 4), 'C:0+8 F:8+4', 'a bar I cannot read keeps its place');
+  assert.deepEqual(readBars('Dm7 / G7 /').unknown, []);
   assert.deepEqual(readBars('C | H7 | G').unknown, ['H7']);
   assert.equal(readBars('C G').barred, false);
   assert.equal(readBars('C\nG').barred, true);
@@ -200,4 +205,42 @@ test('a transcribed song goes to the band with its bars, chords and melody', () 
   const parts = arrangeBand(song, { style: 'swing', lead: 'sax' });
   assert.deepEqual(parts.sax.map((e) => pc(e.notes[0].midi)), [5, 2, 11, 0]);
   assert.equal(songForBand({ ...arr, chords: [] }), null);
+});
+
+test('band: while it repeats the groove goes on, and only the last round ends', () => {
+  for (const style of STYLES) for (const text of ['Dm7 | G7', 'C7', 'Dm7 G7 | Cmaj7 | A7 | D7']) {
+    const song = songOf(text, style);
+    const opts = { style: style.id, seed: 3 };
+    const rounds = arrangeRounds(song, opts);
+    const written = arrangeBand(song, opts);
+    const bar = style.per * Q;
+    for (const id of Object.keys(written)) {
+      const { more, end } = { more: rounds[id].filter((e) => e.only !== 'end'), end: rounds[id].filter((e) => e.only !== 'more') };
+      assert.deepEqual(end.map(({ only, ...e }) => e), written[id], `${style.id} ${id}: the last round is the written one`);
+      const inOrderNow = [...more].sort((a, b) => a.startDiv - b.startDiv);
+      inOrderNow.slice(1).forEach((e, i) => assert.ok(inOrderNow[i].startDiv + inOrderNow[i].durDiv <= e.startDiv, `${style.id} ${id}: no overlap`));
+      assert.ok(more.every((e) => e.startDiv + e.durDiv <= song.total), `${style.id} ${id}: inside the round`);
+    }
+    const lastBar = (list) => list.filter((e) => e.only === 'more' && e.startDiv >= song.total - bar);
+    assert.ok(lastBar(rounds.drums).length >= 3, `${style.id}: the drums play on in the last bar`);
+    if (style.id === 'swing') assert.equal(lastBar(rounds.bass).length, 4, 'the bass walks back to the start');
+  }
+});
+
+test('band: the melody is the tune alone, without the chords under its rests', () => {
+  const b = 0.5;
+  const notes = [];
+  [[38, 53, 57, 60], [43, 53, 59, 64], [36, 52, 55, 59], [36, 52, 55, 59]].forEach((c, i) => c.forEach((midi) => notes.push({ midi, start: 4 * i * b, end: 4 * (i + 1) * b - 0.05, amp: 0.5 })));
+  const melody = [72, 74, 76, 79].map((midi, i) => ({ midi, start: i * b, end: (i + 1) * b - 0.02, amp: 0.8 }));
+  const voicing = [59, 62, 64, 67].flatMap((midi) => [8, 10].map((q) => ({ midi, start: q * b, end: (q + 1.8) * b, amp: 0.5 })));
+  const arr = { melody, voicing: [...notes.filter((x) => x.midi > 50), ...voicing], bass: notes.filter((x) => x.midi <= 50), chords: ['Dm7', 'G7', 'Cmaj9', 'Cmaj9'].map((symbol, i) => ({ start: 4 * i * b, end: 4 * (i + 1) * b, chord: { symbol } })), beats: Array.from({ length: 17 }, (_, i) => i * b), bpm: 120, split: 60, key: C };
+  assert.deepEqual(songForBand(arr).song.melody.map((e) => e.notes.map((n) => n.midi)), [[72], [74], [76], [79]]);
+});
+
+test('band: a two-beat bass answers an altered chord with its root, not its sharp fifth', () => {
+  for (const style of ['bossa', 'ballad']) {
+    const song = songOf('G7#5 | C', STYLES.find((s) => s.id === style));
+    const first = arrangeBand(song, { style, seed: 1 }).bass.filter((e) => e.startDiv < 3 * Q).map((e) => pc(e.notes[0].midi));
+    assert.ok(!first.includes(3), `${style}: ${first}`);
+  }
 });

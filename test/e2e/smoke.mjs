@@ -267,8 +267,11 @@ const PARTS = {
     });
     await page.waitForSelector('#bd-dl-xml[href]');
     check((await players()) === 'Trumpet Saxophone Piano Bass Drums', 'the score has the players that are on');
-    const pressed = Date.now();
     await page.click('#bd-play');
+    await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Stop'), null, { timeout: 20_000 });
+    await page.click('#bd-again');
+    check((await page.$$('.bd-bar.sounding')).length === 0, 'another version while it counts in');
+    const pressed = Date.now();
     await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
     check((await page.textContent('#bd-play')).includes('Stop'), 'playing lights the bar that sounds');
     check(Date.now() - pressed > 1700, 'after a bar of counting in');
@@ -282,6 +285,13 @@ const PARTS = {
     await page.click('.bd-bar >> nth=6');
     await page.waitForFunction(() => [...document.querySelectorAll('.bd-bar')][6].classList.contains('sounding'), null, { timeout: 10_000 });
     check(true, 'tapping a bar plays from there');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(300);
+    const [reading, first] = await page.evaluate(() => [window.scrollY, document.querySelector('.bd-bar').getBoundingClientRect().bottom]);
+    await page.waitForFunction(() => document.querySelectorAll('.bd-bar')[0].classList.contains('sounding'), null, { timeout: 10_000 });
+    await page.waitForTimeout(700);
+    check(first < 0 && (await page.evaluate(() => window.scrollY)) === reading, 'the page stays where you read while the band plays');
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.click('#bd-play');
     check((await page.$$('.bd-bar.sounding')).length === 0 && (await page.textContent('#bd-play')).includes('Play'), 'Stop stops');
     await page.uncheck('#bd-loop');
@@ -329,11 +339,34 @@ const PARTS = {
     check((await page.textContent('#ear-play')) === 'Play' && (await page.getAttribute('html', 'lang')) === 'en', 'and back to English');
   },
 
+  /** The model never arrives: the quick ear must not wait for it. */
+  async slowline({ base, open, check }) {
+    const page = await open({ model: true });
+    await page.route(/piano-model\/weights\.bin/, () => {}); // no answer, ever
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
+    await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
+    check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+  },
+
   /** The piano model itself, on a recording made from the piano and bass of the band. Slow without a graphics card. */
   async piano({ base, open, check, say }) {
     const page = await open({ model: true });
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    // Stopping: the rest of a long recording is not heard first.
+    const stopped = await page.evaluate(async () => {
+      const { hearPiano, pianoReady } = await import('/src/hear/listen.js');
+      const { seconds } = await pianoReady({ engine: 'wasm' });
+      const noise = Float32Array.from({ length: 60 * 22050 }, () => Math.random() * 0.1);
+      const began = performance.now();
+      const { notes } = await hearPiano(noise, { shouldStop: () => performance.now() - began > 500 });
+      return { notes, pieces: (performance.now() - began) / 1000 / seconds };
+    });
+    check(stopped.notes === null && stopped.pieces < 2, `it stops when asked (after ${stopped.pieces.toFixed(1)} of 9 pieces)`);
     await page.evaluate(async () => {
       const { createMix, loadSounds, strike } = await import('/src/band/player.js');
       const sr = 44100;

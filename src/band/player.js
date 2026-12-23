@@ -41,7 +41,7 @@ export function played(div, swing, bpm) {
 /** All notes of all players in time order. @param {Record<string, import('./parts.js').Event[]>} parts */
 export const inOrder = (parts) =>
   Object.entries(parts)
-    .flatMap(([id, events]) => events.flatMap((e) => e.notes.map((n) => ({ id, div: e.startDiv, end: e.startDiv + e.durDiv, midi: n.midi, amp: n.amp }))))
+    .flatMap(([id, events]) => events.flatMap((e) => e.notes.map((n) => ({ id, div: e.startDiv, end: e.startDiv + e.durDiv, midi: n.midi, amp: n.amp, only: e.only }))))
     .sort((a, b) => a.div - b.div);
 
 /** The room: noise that dies away, a little different left and right. */
@@ -158,9 +158,9 @@ export function createBand(on) {
   const beatAt = (time) => run.beat + ((time - run.time) * run.bpm) / 60;
   const timeAt = (beat) => run.time + ((beat - run.beat) * 60) / run.bpm;
 
-  const tick = () => {
+  const tick = (ahead = AHEAD) => {
     const now = ctx.currentTime;
-    const until = now + (document.hidden ? AHEAD_HIDDEN : AHEAD);
+    const until = now + (document.hidden ? AHEAD_HIDDEN : ahead);
     while (run.clicks.length && timeAt(run.clicks[0]) <= until) {
       const at = Math.max(now, timeAt(run.clicks.shift()));
       const source = strike(ctx, run.out, ready.get('drums'), { id: 'drums', midi: DRUM.rim, amp: CLICK }, at, 0);
@@ -178,6 +178,7 @@ export function createBand(on) {
       const at = timeAt(base + played(note.div, run.swing, run.bpm));
       if (at > until) break;
       run.next++;
+      if (note.only === (run.loop ? 'end' : 'more')) continue;
       const sounds = ready.get(note.id);
       const amp = note.amp * (volume[note.id] ?? 1);
       if (!sounds || !amp || at < now - 0.05) continue;
@@ -223,11 +224,15 @@ export function createBand(on) {
       const notes = inOrder(parts);
       const next = notes.findIndex((n) => n.div >= from * DIVISIONS);
       run = { notes, next: next < 0 ? notes.length : next, round: 0, time: ctx.currentTime + START, beat: from - countIn, from, clicks: Array.from({ length: countIn }, (_, i) => from - countIn + i), bpm, beats, swing, loop, out, sources: new Set(), timer: 0 };
-      run.timer = setInterval(tick, EVERY);
+      run.timer = setInterval(() => tick(), EVERY);
       tick();
       return true;
     },
     stop,
+    /** The page will be busy for this many seconds: give the notes of that time to the audio clock now. */
+    getAhead(seconds) {
+      if (run) tick(Math.max(AHEAD, seconds));
+    },
     /** Change these while it plays. */
     set({ bpm, loop }) {
       if (!run) return;

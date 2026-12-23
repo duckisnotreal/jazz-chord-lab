@@ -12,6 +12,9 @@ export const STEP = 344; // hops from one piece to the next
 const SILENT = 1e-4;
 const KEYS_AT_ONCE = 8;
 
+/** Let the worker read its messages: on the processor nothing else does while it listens. */
+const breathe = () => new Promise((resolve) => setTimeout(resolve));
+
 /** Where each piece starts, in hops: the first starts before the recording, in silence. */
 export function planPieces(samples) {
   const out = [];
@@ -28,8 +31,8 @@ export function createListener(tf, w) {
   const network = createNetwork(tf, w);
   const touch = createTouch(w);
 
-  /** What the model hears in the piece of `pcm` that starts at hop `at`, or null in silence. */
-  async function hearPiece(pcm, at) {
+  /** What the model hears in the piece of `pcm` that starts at hop `at`; null in silence, or when stopped. */
+  async function hearPiece(pcm, at, shouldStop) {
     const slice = new Float32Array(PIECE * HOP);
     const begin = Math.max(0, at * HOP);
     const part = pcm.subarray(begin, Math.max(begin, (at + PIECE) * HOP));
@@ -39,6 +42,8 @@ export function createListener(tf, w) {
     try {
       const possible = [];
       for (let key = 0; key < KEYS; key += KEYS_AT_ONCE) {
+        if (shouldStop) await breathe();
+        if (shouldStop?.()) return null;
         const s = await network.scores(rows, FRAMES, key, KEYS_AT_ONCE);
         // A real result always has some sure "no note here" in it.
         if (!Number.isFinite(s[0]) || !Number.isFinite(s[s.length - 1]) || !s.some((v) => v < 0)) throw new Error('This device gave no usable result');
@@ -76,8 +81,9 @@ export function createListener(tf, w) {
       const plan = planPieces(pcm.length);
       const pieces = [];
       for (let k = 0; k < plan.length; k++) {
+        await breathe();
+        const piece = shouldStop() ? null : await hearPiece(pcm, plan[k], shouldStop);
         if (shouldStop()) return null;
-        const piece = await hearPiece(pcm, plan[k]);
         if (piece) pieces.push(piece);
         onProgress((k + 1) / plan.length);
       }

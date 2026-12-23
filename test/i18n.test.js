@@ -91,3 +91,11 @@ test('Vietnamese: no entry twice, no gap lost', () => {
   assert.equal(new Set(keys).size, keys.length);
   for (const [en, vi] of ENTRIES) assert.deepEqual((vi.match(/\{\w+\}/g) ?? []).sort(), (en.match(/\{\w+\}/g) ?? []).sort(), en);
 });
+
+test('Vietnamese: every entry with a gap is the one that is used for its own text', () => {
+  for (const [en, vi] of ENTRIES) {
+    if (!/\{\w+\}/.test(en)) continue;
+    const fill = (text) => text.replace(/\{(\w+)\}/g, (_, name) => `7${name.length}`);
+    assert.equal(vietnamese(fill(en)), fill(vi), en);
+  }
+});
