@@ -429,6 +429,23 @@ const PARTS = {
     await taps(slow, 'without the recordings');
   },
 
+  /** The score drawer never arrives: its error stays, and Try again draws the sheet. */
+  async nodrawer({ base, open, check }) {
+    const page = await open();
+    const drawer = /opensheetmusicdisplay\.min\.js/;
+    await page.route(drawer, () => {}); // no answer, ever
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    check(await page.isVisible('#tx-retry'), 'a sheet that cannot be drawn ends in an error that stays');
+    await page.unroute(drawer);
+    await page.click('#tx-retry');
+    await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check(true, 'and Try again draws it');
+  },
+
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });

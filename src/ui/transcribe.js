@@ -419,7 +419,8 @@ export function initTranscribe(root) {
       // On a slow device: a first version now, and a better one when it is ready.
       if (slow && !first) await quickly();
       if (stale()) return;
-      if (wait > TOO_LONG) return setStatus('');
+      const finish = () => state.retry || setStatus(''); // an error of the first version stays
+      if (wait > TOO_LONG) return finish();
       const started = performance.now();
       let moved = false;
       const progress = (f) => {
@@ -446,7 +447,7 @@ export function initTranscribe(root) {
       await rescue;
       if (stale()) return;
       if (close) await show(close, true);
-      else if (slow) setStatus('');
+      else if (slow) finish();
       else await quickly();
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
