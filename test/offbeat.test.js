@@ -40,6 +40,33 @@ test('onTheBeat: right beats stay, also when some chords come early', () => {
   assert.equal(onTheBeat(beats, alternating.chords, alternating.notes), beats, 'every other bar pushed');
 });
 
+/** Solo jazz piano at 120: a full chord a bar with its bass, struck early where `early(bar)`; `and` = where the "and" is. */
+const jazz = (bars, early, tune, and = 0.5) => {
+  const held = [[38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [36, 52, 55, 59, 62], [45, 55, 58, 61, 64]];
+  const at = (k) => 0.5 + 0.5 * (4 * k - (k && k < bars && early(k) ? 1 - and : 0));
+  return Array.from({ length: bars }, (_, k) => [
+    ...held[k % 4].map((midi, h) => ({ midi, start: at(k), end: at(k + 1) - 0.03, amp: h ? 0.5 : 0.7 })),
+    ...tune.map((q, h) => ({ midi: 72 + ((3 * k + 2 * h) % 7), start: 0.5 + 0.5 * (4 * k + q), end: 0.5 + 0.5 * (4 * k + q + 0.45), amp: 0.8 })),
+  ]).flat().sort((a, b) => a.start - b.start);
+};
+const barsRight = (notes, bars, start, bar) => {
+  const arr = arrange(notes, { net: chordNet() });
+  const lines = arr.beats.filter((_, i) => (((i - arr.bar.first) % arr.bar.perBar) + arr.bar.perBar) % arr.bar.perBar === 0);
+  return Array.from({ length: bars }, (_, k) => start + k * bar).filter((t) => near(lines, t) < 0.06).length;
+};
+
+test('arrange: chords struck early in most bars do not move the beat', () => {
+  const eighths = [0, 0.5, 1, 2, 2.5, 3];
+  assert.ok(barsRight(jazz(32, (k) => k % 4, eighths), 32, 0.5, 2) >= 30, 'three of four bars');
+  assert.ok(barsRight(jazz(32, (k) => k % 3, eighths), 32, 0.5, 2) >= 30, 'two of three bars');
+  assert.ok(barsRight(jazz(16, () => true, [0, 1, 2, 3]), 16, 0.5, 2) >= 15, 'every bar, under a tune in quarters');
+});
+
+test('arrange: in swing chords struck early do not move the beat, however many', () => {
+  const swung = [0, 0.667, 1, 2, 2.667, 3];
+  assert.ok(barsRight(jazz(32, () => true, swung, 0.667), 32, 0.5, 2) >= 30);
+});
+
 test('onTheBeat: too little to go by', () => {
   assert.deepEqual(onTheBeat([], [], []), []);
   assert.deepEqual(onTheBeat([0, 1], [], []), [0, 1]);
@@ -58,11 +85,10 @@ test('arrange: loud chords and a tune between the beats do not become the beat',
     return [
       ...[0, 2].map((q) => ({ midi: bass - 12, start: t + q * beat, end: t + (q + 1.9) * beat, amp: 0.35 })),
       ...rest.map((midi) => ({ midi, start: t, end: t + 0.45 * beat, amp: 0.3 })),
-      ...[0.5, 1.5, 2.5, 3.5].flatMap((q) => [...rest, 76 + ((k + 2 * q) % 5)].map((midi) => ({ midi, start: t + q * beat, end: t + (q + 0.8) * beat, amp: 0.9 }))),
+      ...[0.5, 1.5, 2.5, 3.5].flatMap((q) => rest.map((midi) => ({ midi, start: t + q * beat, end: t + (q + 0.8) * beat, amp: 0.9 }))),
+      ...[0.5, 1, 1.5, 2, 2.5, 3.5].map((q) => ({ midi: 76 + ((k + 2 * q) % 5), start: t + q * beat, end: t + (q + 0.45) * beat, amp: 0.9 })),
     ];
   }).flat().sort((a, b) => a.start - b.start);
-  const { beats, bar } = arrange(notes, { net: chordNet() });
-  const lines = beats.filter((_, i) => (((i - bar.first) % bar.perBar) + bar.perBar) % bar.perBar === 0);
-  const right = Array.from({ length: 16 }, (_, k) => 0.5 + 4 * k * beat).filter((t) => near(lines, t) < 0.06).length;
+  const right = barsRight(notes, 16, 0.5, 4 * beat);
   assert.ok(right >= 14, `${right} of 16 bars start where the chord changes`);
 });
