@@ -18,39 +18,57 @@ const SWING = 0.7; // this much of what is between the beats is late
 const TUNE = 60;
 const TUNE_NEAR = 0.13; // of a beat
 const TOGETHER = 0.06; // s, struck with the chord
+const LAG = 0.2; // of a beat
+const LAG_NEAR = 0.05;
 const HOLDS = 0.45; // for each beat with a tune note, this many with one halfway to the next
 const MOST = 1.35; // what one beat can say
 const AGAINST = 3; // a change on the beat counts this many times as much: chords are often struck early, seldom late
 const TURN = 10; // cost of moving the beat within a song
 const START = 6; // and of moving it from the first beat on
 
+/** Where in its beat every note of the tune is struck, 0 to 1, without those struck with a chord. */
+function tuneIn(beats, chords, notes) {
+  const changes = chords.map((s) => s.start);
+  const out = [];
+  let i = 0;
+  for (const { start, midi } of [...notes].sort((a, b) => a.start - b.start)) {
+    if (midi < TUNE || changes.some((t) => Math.abs(t - start) < TOGETHER)) continue;
+    while (i + 2 < beats.length && beats[i + 1] <= start) i++;
+    out.push({ i, at: (start - beats[i]) / (beats[i + 1] - beats[i]) });
+  }
+  return out;
+}
+
+/** How far behind the beat a laid-back tune is played, in beats: where most of its notes are, up to LAG. */
+function lagOf(tune) {
+  let best = 0;
+  let most = 0;
+  for (let lag = 0; lag <= LAG + 1e-9; lag += 0.01) {
+    const n = tune.filter(({ at }) => Math.abs(at - lag) < LAG_NEAR || Math.abs(at - 1 - lag) < LAG_NEAR).length;
+    if (n > most) [best, most] = [lag, n];
+  }
+  return best;
+}
+
 /** Whether what is played between the beats is the late "and" of swing. Then the beats are right. */
-function swings(beats, notes) {
+function swings(beats, tune, lag) {
   let between = 0;
   let late = 0;
-  let i = 0;
-  for (const { start } of [...notes].sort((a, b) => a.start - b.start)) {
-    while (i + 2 < beats.length && beats[i + 1] <= start) i++;
-    const at = (start - beats[i]) / (beats[i + 1] - beats[i]);
-    if (at > 0.15 && at < 0.85) between++;
-    if (at > 0.58 && at < 0.75) late++;
+  for (const { at } of tune) {
+    if (at - lag > 0.15 && at - lag < 0.85) between++;
+    if (at - lag > 0.58 && at - lag < 0.75) late++;
   }
   return between > beats.length / 4 && late > SWING * between;
 }
 
 /** Whether the tune keeps to the beats, with little between them. Then only the chords come early. */
-function tuneHolds(beats, chords, notes) {
+function tuneHolds(tune, lag) {
   const on = new Set();
   const between = new Set();
-  const changes = chords.map((s) => s.start);
-  let i = 0;
-  for (const { start, midi } of [...notes].sort((a, b) => a.start - b.start)) {
-    if (midi < TUNE || changes.some((t) => Math.abs(t - start) < TOGETHER)) continue;
-    while (i + 2 < beats.length && beats[i + 1] <= start) i++;
-    const at = (start - beats[i]) / (beats[i + 1] - beats[i]);
-    if (Math.abs(at) < TUNE_NEAR) on.add(i);
-    else if (Math.abs(at - 1) < TUNE_NEAR) on.add(i + 1);
-    else if (Math.abs(at - 0.5) < TUNE_NEAR) between.add(i);
+  for (const { i, at } of tune) {
+    if (Math.abs(at - lag) < TUNE_NEAR) on.add(i);
+    else if (Math.abs(at - 1 - lag) < TUNE_NEAR) on.add(i + 1);
+    else if (Math.abs(at - 0.5 - lag) < TUNE_NEAR) between.add(i);
   }
   return between.size < HOLDS * on.size;
 }
@@ -88,7 +106,10 @@ function evidence(beats, chords, notes) {
  * @returns {number[]} the same list when nothing is to be moved
  */
 export function onTheBeat(beats, chords, notes) {
-  if (beats.length < 3 || swings(beats, notes) || tuneHolds(beats, chords, notes)) return beats;
+  if (beats.length < 3) return beats;
+  const tune = tuneIn(beats, chords, notes);
+  const lag = lagOf(tune);
+  if (swings(beats, tune, lag) || tuneHolds(tune, lag)) return beats;
   const says = evidence(beats, chords, notes);
   // The best way through the song: `moved` or not at each beat.
   const from = [];
