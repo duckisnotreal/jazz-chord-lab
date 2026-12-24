@@ -12,6 +12,7 @@ const SOON_NEEDED = [36, 84]; // midi: chords are played in here
 const PATIENCE = 1200; // ms to wait for the recordings
 const SOON = 0.03; // s
 const TOUCH = 64; // of a chord that is only shown
+const FADE_IN = 0.02; // s, for a string that rings already
 const TONE = 0.16; // loudness of the simple tone
 const FAR = 7; // half tones a recording may be moved while the right one is on its way
 const BRIGHT_FROM = 2500; // Hz
@@ -68,10 +69,10 @@ let playId = 0; // raised by stop(): playback that began earlier checks it and g
 
 /**
  * One note into `into`, at a time of the audio clock.
- * @param {{midi:number, at:number, dur:number, touch?:number}} what touch: 1 soft to 127 hard
+ * @param {{midi:number, at:number, dur:number, touch?:number, since?:number}} what touch: 1 soft to 127 hard; since: s that it has rung already
  * @returns {{source:AudioScheduledSourceNode, gain:GainNode, ctx:BaseAudioContext}}
  */
-function note(ctx, into, { midi, at, dur, touch = TOUCH }) {
+function note(ctx, into, { midi, at, dur, touch = TOUCH, since = 0 }) {
   const found = pick(midi, touch);
   const release = dampingOf(midi);
   const gain = ctx.createGain();
@@ -84,7 +85,11 @@ function note(ctx, into, { midi, at, dur, touch = TOUCH }) {
     source.buffer = buffer;
     source.playbackRate.value = 2 ** ((midi - from) / 12);
     const level = levelOf(from, layer, touch);
-    gain.gain.setValueAtTime(level, at);
+    if (since) {
+      gain.gain.value = 0; // it begins at 1, and the first sample of a string that rings is not silent: a click
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(level, at + FADE_IN);
+    } else gain.gain.setValueAtTime(level, at);
     gain.gain.setValueAtTime(level, at + dur);
     const bright = brightnessOf(layer, touch);
     if (Math.abs(bright) > HEARABLE) {
@@ -94,7 +99,7 @@ function note(ctx, into, { midi, at, dur, touch = TOUCH }) {
       tone.gain.value = bright;
       source.connect(tone).connect(gain);
     } else source.connect(gain);
-    source.start(at, begins);
+    source.start(at, begins + since * source.playbackRate.value);
   } else {
     source = ctx.createOscillator();
     source.type = 'triangle';
