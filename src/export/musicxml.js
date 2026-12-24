@@ -1,6 +1,6 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
-// Staff 1 (treble): voice 1 = melody, voice 2 = right-hand chords in their own rhythm.
-// Staff 2 (bass):   voice 5 = bass,   voice 6 = left-hand chords in their own rhythm.
+// Staff 1 (treble): voice 1 = right hand, voice 2 = what it plays under a held note.
+// Staff 2 (bass):   voice 5 = left hand,  voice 6 = its chords over a held bass.
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 
@@ -148,6 +148,7 @@ function written(events, lo, measure) {
         pos: at,
         dur,
         notes: event?.notes ?? [],
+        grace: at === event?.startDiv ? (event.grace ?? []) : [],
         from: event?.startDiv ?? at,
         tieStop: Boolean(event) && event.startDiv < at,
         tieStart: Boolean(event) && event.startDiv + event.durDiv > at + dur,
@@ -229,6 +230,9 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
         `${bracket ? `<notations>${bracket}</notations>` : ''}</note>`;
       return;
     }
+    p.grace.forEach((x) => {
+      out += `<note><grace slash="yes"/>${how.pitch(x.midi, p.from)}<voice>${voice}</voice><type>eighth</type>${stem ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff></note>`;
+    });
     p.notes.forEach((x, k) => {
       const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
       const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket);
