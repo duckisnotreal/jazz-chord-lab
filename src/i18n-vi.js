@@ -60,7 +60,7 @@ export const ENTRIES = [
   ['Download MIDI', 'Tải MIDI'],
   ['Print', 'In'],
   ['The score appears here when listening stops or a file is analysed.', 'Bản nhạc sẽ hiện ở đây khi nghe xong hoặc phân tích xong file.'],
-  ["Bars marked unsure didn't match the recording after a second check — check them by ear.", 'Những ô nhịp ghi “chưa chắc” vẫn chưa khớp với bản thu sau lần kiểm tra thứ hai. Hãy nghe và kiểm tra lại bằng tai.'],
+  ["A chord marked ? didn't match the recording when it was checked a second time. Listen to it before you trust it.", 'Hợp âm có dấu ? chưa khớp với bản thu khi kiểm tra lần thứ hai. Hãy nghe lại trước khi tin nó.'],
   ['Piano keyboard, no notes', 'Bàn phím piano, chưa có nốt'],
   ['Piano keyboard: {notes}', 'Bàn phím piano: {notes}'],
 

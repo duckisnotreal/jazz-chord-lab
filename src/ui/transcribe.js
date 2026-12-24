@@ -220,14 +220,13 @@ export function initTranscribe(root) {
       const time = document.createElement('span');
       time.className = 'chart-time';
       time.textContent = clock(s.start);
-      b.append(name);
       if (s.unsure) {
-        const badge = document.createElement('span');
-        badge.className = 'badge unsure';
-        badge.textContent = 'unsure';
-        b.append(badge);
+        const mark = document.createElement('span');
+        mark.className = 'chart-unsure';
+        mark.textContent = '?';
+        name.append(mark);
       }
-      b.append(time);
+      b.append(name, time);
       b.setAttribute('aria-label', `${prettySymbol(s.chord.symbol)}${s.unsure ? ', unsure' : ''}, at ${clock(s.start)}`);
       b.addEventListener('click', () => selectSpan(s));
       li.append(b);

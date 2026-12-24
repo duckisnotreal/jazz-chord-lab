@@ -126,7 +126,10 @@ const PARTS = {
     await page.waitForTimeout(400);
     check(!(await playing()) && (await place()) === stopped, 'compare: Pause keeps the place');
     const staff = await page.$eval('#tx-score svg', (el) => ({ width: el.getBoundingClientRect().width }));
-    const mark = await page.$eval('#tx-score .score-mark', (el) => el.getBoundingClientRect().toJSON());
+    const mark = await page.$eval('#tx-score .score-mark', (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }); // not under the player at the bottom
+      return el.getBoundingClientRect().toJSON();
+    });
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
     await page.waitForFunction(() => document.querySelector('#tx-cmp-play').dataset.on === 'true', null, { timeout: 5_000 });
     check(staff.width > 0 && (await place()) <= stopped + 0.5, 'compare: a tap on a bar plays from there');
