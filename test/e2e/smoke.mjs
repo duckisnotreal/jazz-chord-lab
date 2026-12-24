@@ -446,7 +446,7 @@ const PARTS = {
     check(await hears(page), 'it plays again after another app took the sound');
     const slow = await open({ context });
     await slow.addInitScript(listen);
-    await slow.route(/vendor\/band\/piano/, () => {}); // no answer, ever
+    await slow.route(/vendor\/piano/, () => {}); // no answer, ever
     await taps(slow, 'without the recordings');
   },
 
@@ -502,6 +502,30 @@ const PARTS = {
       setTimeout(() => postMessage({ id, engine: 'webgl', done: type === 'ready' ? { seconds: 0.1 } : { notes: [{ midi: 100, start: 0, end: 1, amp: 0.5 }], seconds: 0.1 } }), 300);` }));
     await song(page);
     check(await ended(page, 'Heard as any instrument'), 'no piano and no pocket ear: the page says so and is done');
+  },
+
+  /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */
+  async silentphone({ base, open, check }) {
+    const page = await open({ model: true, context: { ...devices['Pixel 7'] } });
+    let asked = 0;
+    await page.route(/hear-worker\.js/, (r) => (asked++, r.fulfill({ contentType: 'text/javascript', body: 'onmessage = () => {};' })));
+    await page.clock.install();
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    const good = () => page.waitForFunction(() => document.querySelector('#tx-score-area').dataset.ear === 'pocket' && document.querySelector('#tx-score svg'), null, { timeout: TIMEOUT });
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await good();
+    await page.waitForFunction(() => /piano ear/.test(document.querySelector('#tx-status').textContent), null, { timeout: 10_000 });
+    check(asked === 1, 'the good version is there before the full model is tried');
+    await page.clock.runFor(95_000);
+    await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-status').hidden, null, { timeout: 10_000 });
+    check((await page.textContent('#tx-song-ear')).startsWith('Good version.'), 'after a minute and a half it is given up, and the page says what the sheet is');
+    await page.setInputFiles('#tx-file', []);
+    await page.evaluate(() => document.querySelector('#tx-score-area').removeAttribute('data-ear'));
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await good();
+    await page.waitForFunction(() => document.querySelector('#tx-status').hidden, null, { timeout: 10_000 });
+    check(asked === 1, 'the next song does not wait for it again');
   },
 
   /** The model never arrives: the quick ear must not wait for it. */
@@ -595,11 +619,12 @@ const PARTS = {
     say(`heard with the piano model in ${Math.round((Date.now() - begin) / 1000)} s`);
     const heard = await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check(/^Dm9 G13 Cmaj9$/.test(heard), `the chords are right (${heard})`);
-    const pitches = await page.evaluate(async () => {
+    const { pitches, marks } = await page.evaluate(async () => {
       const xml = await (await fetch(document.querySelector('#tx-dl-xml').href)).text();
-      return [...xml.matchAll(/<voice>1<\/voice>/g)].length;
+      return { pitches: [...xml.matchAll(/<voice>1<\/voice>/g)].length, marks: [...xml.matchAll(/<dynamics><(\w+)\/>/g)].map((x) => x[1]) };
     });
     check(pitches >= 7, `the melody is on the sheet (${pitches} notes)`);
+    check(marks.length === 1, `the sheet says how loud it is played (${marks})`);
   },
 
   /** Every kind of chord is written on the drawn sheet as everywhere else on the site. */

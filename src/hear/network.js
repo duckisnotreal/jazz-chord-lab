@@ -11,19 +11,51 @@ const LAYERS = 6;
 const PATCH = 8; // frames per step of the transformer
 export const KEYS = 88;
 export const LOW_KEY = 21;
-const PEDALS = 2; // the model also follows the two pedals
+/** The model also follows two pedals: row 0 of what it makes is the right one, which lets the strings ring; the keys come after them. */
+export const PEDALS = 2;
 const TARGETS = [-64, -67, ...Array.from({ length: KEYS }, (_, i) => LOW_KEY + i)];
 const PICKS = 256; // rows are fetched in blocks of this many, so shapes repeat
 
 /**
  * @param {any} tf TensorFlow.js
  * @param {Record<string, {data:Float32Array, shape:number[]}>} w weights by name
+ * @param {{parts?:number, rest?:()=>Promise<void>}} [opts] For a device with little memory. parts: do the large steps in
+ *   this many parts; rest: wait here until the graphics chip has caught up
  */
-export function createNetwork(tf, w) {
+export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) {
   const T = (name, shape = w[name].shape) => tf.tensor(w[name].data, shape, 'float32');
   const linear = (name) => ({ m: T(`${name}.weight`), b: T(`${name}.bias`) });
   const apply = (x, { m, b }) => tf.fused.matMul({ a: x, b: m, bias: b });
-  const gelu = (x) => x.mul(x.mul(Math.SQRT1_2).erf().add(1)).mul(0.5);
+
+  // One piece of music is large: 40 MB for each copy of the picture, 60 MB for what looks at what. So nothing is kept
+  // longer than needed: a step lets go of what it was given ("uses up") as soon as its result is there.
+  /** x goes through the steps, one after the other; uses up x. */
+  const chain = (x, ...steps) => steps.reduce((now, step) => {
+    const next = tf.tidy(() => step(now));
+    now.dispose();
+    return next;
+  }, x);
+  /** Uses up x. */
+  const gelu = (x) => {
+    const share = chain(x.mul(Math.SQRT1_2), (y) => y.erf(), (y) => y.add(1), (y) => y.mul(0.5));
+    const out = x.mul(share);
+    share.dispose();
+    x.dispose();
+    return out;
+  };
+  /** `work` on groups of rows, a part at a time: rows = groups * size. It gets what cuts its part out of x. */
+  const inParts = (groups, size, work) => {
+    const each = Math.ceil(groups / parts);
+    const done = [];
+    for (let at = 0; at < groups; at += each) {
+      const n = Math.min(each, groups - at);
+      done.push(work((x) => x.slice([at * size, 0], [n * size, -1]), n));
+    }
+    if (done.length === 1) return done[0];
+    const all = tf.concat(done, 0);
+    tf.dispose(done);
+    return all;
+  };
 
   const conv = (name) => ({ filter: T(`${name}.weight`), bias: T(`${name}.bias`) });
   const input = conv('inputConv');
@@ -33,13 +65,18 @@ export function createNetwork(tf, w) {
     scale: T(`downConv.${i + 1}.weight`),
     shift: T(`downConv.${i + 1}.bias`),
   }));
-  /** Group normalisation: 4 groups of channels, each over the whole picture. */
+  /** Group normalisation: 4 groups of channels, each over the whole picture. Uses up x. */
   const groupNorm = (x, { scale, shift }) => {
     const [, h, f, c] = x.shape;
-    const y = x.reshape([h * f, 4, c / 4]);
-    const mean = y.mean([0, 2], true);
-    const variance = y.sub(mean).square().mean([0, 2], true);
-    return y.sub(mean).mul(variance.add(1e-5).rsqrt()).reshape([1, h, f, c]).mul(scale).add(shift);
+    const [mean, variance] = tf.tidy(() => {
+      const y = x.reshape([h * f, 4, c / 4]);
+      const mid = y.mean(2).mean(0).reshape([1, 4, 1]);
+      const spread = chain(tf.squaredDifference(y, mid), (z) => z.mean(2)).mean(0).reshape([1, 4, 1]);
+      return [mid, spread].map((v) => v.tile([1, 1, c / 4]).reshape([c]));
+    });
+    const out = tf.batchNorm(x, mean, variance, shift, scale, 1e-5);
+    tf.dispose([x, mean, variance]);
+    return out;
   };
   const pad1 = [[0, 0], [1, 1], [1, 1], [0, 0]];
 
@@ -59,7 +96,8 @@ export function createNetwork(tf, w) {
     });
     const mid = linear(`${name}.mlp.0`);
     const end = linear(`${name}.mlp.3`);
-    return apply(gelu(apply(tf.tensor2d(z, [coords.length, out]), mid)), end);
+    const known = tf.tensor2d(z, [coords.length, out]);
+    return inParts(coords.length, 1, (part) => chain(gelu(chain(part(known), (x) => apply(x, mid))), (x) => apply(x, end)));
   });
   const bandPosition = position('posEmbedBuilder', Array.from({ length: BANDS }, (_, f) => [f]));
 
@@ -76,13 +114,23 @@ export function createNetwork(tf, w) {
   );
   const rms = (x) => x.mul(x.square().mean(-1, true).add(1e-6).rsqrt());
   /** Each token of x looks at its group in `from` (what the layer was given): groups * size rows. */
-  const attend = (x, from, layer, groups, size) => tf.tidy(() => {
-    const heads = (y, m) => y.matMul(m).reshape([groups, size, HEADS, HEAD]).transpose([0, 2, 1, 3]).reshape([groups * HEADS, size, HEAD]);
-    const share = heads(rms(x), layer.q).matMul(heads(from, layer.k), false, true).mul(1 / Math.sqrt(HEAD)).softmax();
-    const got = share.matMul(heads(from, layer.v)).reshape([groups, HEADS, size, HEAD]).transpose([0, 2, 1, 3]).reshape([groups * size, SIZE]);
-    return x.add(apply(got, layer.out).mul(layer.scaleA));
-  });
-  const think = (x, layer) => tf.tidy(() => x.add(apply(gelu(apply(rms(x), layer.wide)), layer.narrow).mul(layer.scaleF)));
+  const attend = (x, from, layer, groups, size) => inParts(groups, size, (part, n) => tf.tidy(() => {
+    const heads = (y) => y.reshape([n, size, HEADS, HEAD]).transpose([0, 2, 1, 3]).reshape([n * HEADS, size, HEAD]);
+    const seen = part(from);
+    const own = part(x);
+    const query = chain(rms(own), (y) => y.matMul(layer.q), heads, (y) => y.mul(1 / Math.sqrt(HEAD)));
+    const key = chain(seen.matMul(layer.k), heads);
+    const share = chain(query.matMul(key, false, true), (y) => y.softmax());
+    tf.dispose([query, key]);
+    const value = chain(seen.matMul(layer.v), heads);
+    const got = share.matMul(value);
+    tf.dispose([share, value]);
+    return own.add(chain(got, (y) => y.reshape([n, HEADS, size, HEAD]).transpose([0, 2, 1, 3]).reshape([n * size, SIZE]), (y) => apply(y, layer.out), (y) => y.mul(layer.scaleA)));
+  }));
+  const think = (x, layer) => inParts(x.shape[0], 1, (part) => tf.tidy(() => {
+    const own = part(x);
+    return own.add(chain(gelu(chain(rms(own), (y) => apply(y, layer.wide))), (y) => apply(y, layer.narrow), (y) => y.mul(layer.scaleF)));
+  }));
   const swap = (x, a, b) => tf.tidy(() => x.reshape([a, b, SIZE]).transpose([1, 0, 2]).reshape([a * b, SIZE]));
 
   const upsample = T('upConv1dSkip.weight'); // SIZE x (PATCH * SIZE)
@@ -103,74 +151,84 @@ export function createNetwork(tf, w) {
     return places.get(id);
   }
 
+  /** Each step stands for PATCH frames. count * steps rows in, count * steps * PATCH rows out. */
+  const unfold = (x) => x.matMul(upsample).reshape([-1, SIZE]).add(upsampleBias);
+
   return {
     /**
      * @param {Float32Array} features frames x BANDS x WINDOWS
      * @param {number} frames
-     * @returns {any} what it makes of each key at each frame: (KEYS * frames) x SIZE. Dispose it.
+     * @returns {Promise<any>} what it makes of each pedal and key at each step: PEDALS + KEYS x steps x SIZE. Dispose it.
      */
-    listen(features, frames) {
-      let h = tf.tidy(() => {
-        let x = tf.conv2d(tf.tensor4d(features, [1, frames, BANDS, WINDOWS]), input.filter, 1, pad1).add(input.bias).add(bandPosition);
-        x = x.pad([[0, 0], [4, 3], [2, 1], [0, 0]]);
-        down.forEach((d, i) => {
-          x = groupNorm(tf.conv2d(x, d.filter, d.strides, pad1).add(d.bias), d);
-          if (i < 3) x = gelu(x);
-        });
-        return x.pad([[0, 0], [1, 0], [1, 0], [0, 0]]); // one more step and column, to sum up in
-      });
-      const [, steps, cols] = h.shape;
-      const all = cols + TARGETS.length;
-      const { seen, asked } = placesFor(steps, cols);
-      const step = (f) => {
-        const next = f(h);
-        h.dispose();
-        h = next;
-      };
-      step((x) => tf.tidy(() => tf.concat([x.reshape([steps * cols, SIZE]).add(seen).reshape([steps, cols, SIZE]), asked.reshape([steps, TARGETS.length, SIZE])], 1).reshape([steps * all, SIZE])));
-      for (const [across, along] of layers) {
-        const from = swap(h, steps, all);
-        step((x) => attend(x, x, across, steps, all));
-        step((x) => think(x, across));
-        step((x) => swap(x, steps, all));
-        step((x) => attend(x, from, along, all, steps));
-        from.dispose();
-        step((x) => think(x, along));
-        step((x) => swap(x, all, steps));
+    async listen(features, frames) {
+      let h = chain(tf.tensor4d(features, [1, frames, BANDS, WINDOWS]),
+        (x) => tf.fused.conv2d({ x, filter: input.filter, strides: 1, pad: pad1, bias: input.bias }),
+        (x) => x.add(bandPosition),
+        (x) => x.pad([[0, 0], [4, 3], [2, 1], [0, 0]]));
+      try {
+        for (const [i, d] of down.entries()) {
+          h = groupNorm(chain(h, (x) => tf.fused.conv2d({ x, filter: d.filter, strides: d.strides, pad: pad1, bias: d.bias })), d);
+          if (i < 3) h = gelu(h);
+          await rest();
+        }
+        h = chain(h, (x) => x.pad([[0, 0], [1, 0], [1, 0], [0, 0]])); // one more step and column, to sum up in
+        const [, steps, cols] = h.shape;
+        const all = cols + TARGETS.length;
+        const { seen, asked } = placesFor(steps, cols);
+        await rest();
+        h = chain(h, (x) => tf.concat([x.reshape([steps * cols, SIZE]).add(seen).reshape([steps, cols, SIZE]), asked.reshape([steps, TARGETS.length, SIZE])], 1).reshape([steps * all, SIZE]));
+        for (const [across, along] of layers) {
+          const from = swap(h, steps, all);
+          h = chain(h, (x) => attend(x, x, across, steps, all), (x) => think(x, across), (x) => swap(x, steps, all));
+          await rest();
+          h = chain(h, (x) => attend(x, from, along, all, steps));
+          from.dispose();
+          h = chain(h, (x) => think(x, along), (x) => swap(x, all, steps));
+          await rest();
+        }
+        return chain(h, (x) => x.reshape([steps, all, SIZE]).slice([1, cols, 0], [steps - 1, TARGETS.length, SIZE]).transpose([1, 0, 2]));
+      } catch (err) {
+        if (!h.isDisposed) h.dispose();
+        throw err;
       }
-      const rows = tf.tidy(() =>
-        h.reshape([steps, all, SIZE]).slice([1, cols + PEDALS, 0], [steps - 1, KEYS, SIZE]).transpose([1, 0, 2])
-          .reshape([KEYS * (steps - 1), SIZE]).matMul(upsample).reshape([KEYS * (steps - 1) * PATCH, SIZE]).add(upsampleBias)
-          .reshape([KEYS, (steps - 1) * PATCH, SIZE]).slice([0, 0, 0], [KEYS, frames, SIZE]).reshape([KEYS * frames, SIZE]));
-      h.dispose();
-      return rows;
     },
     /**
-     * The scores of some keys: count x frames x frames numbers (key, last frame,
+     * The scores of some rows: count x frames x frames numbers (row, last frame,
      * first frame). All keys at once would be 42 million numbers, too many for
      * smaller graphics cards.
      */
-    async scores(rows, frames, key, count) {
+    async scores(heard, frames, row, count) {
       const y = tf.tidy(() => {
-        const x = apply(rows.slice([key * frames, 0], [count * frames, SIZE]), scorer).reshape([count, frames, 2 * SIZE + 1]);
-        const q = x.slice([0, 0, 0], [-1, -1, SIZE]);
+        const x = chain(heard.slice([row, 0, 0], [count, -1, SIZE]).reshape([-1, SIZE]), unfold,
+          (z) => z.reshape([count, -1, SIZE]).slice([0, 0, 0], [count, frames, SIZE]).reshape([count * frames, SIZE]),
+          (z) => apply(z, scorer).reshape([count, frames, 2 * SIZE + 1]));
+        const q = chain(x.slice([0, 0, 0], [-1, -1, SIZE]), (z) => z.mul(1 / Math.sqrt(SIZE)));
         const k = x.slice([0, 0, SIZE], [-1, -1, SIZE]);
         const own = x.slice([0, 0, 2 * SIZE], [-1, -1, 1]);
+        x.dispose();
         const at = tf.range(0, frames, 1, 'float32');
         const length = at.reshape([1, frames, 1]).sub(at.reshape([1, 1, frames])).abs();
-        return q.matMul(k, false, true).mul(1 / Math.sqrt(SIZE)).mul(length).add(own.mul(tf.eye(frames).expandDims(0)));
+        const long = chain(q.matMul(k, false, true), (z) => z.mul(length));
+        tf.dispose([q, k]);
+        return long.add(own.mul(tf.eye(frames).expandDims(0)));
       });
       const data = await y.data();
       y.dispose();
       return data;
     },
-    /** Some rows of `rows`, in plain numbers. */
-    async pick(rows, indices) {
+    /** What it makes of some moments, in plain numbers. @param {number[]} indices row * frames + frame */
+    async pick(heard, frames, indices) {
       const out = new Float32Array(indices.length * SIZE);
+      const steps = heard.shape[1];
       for (let i = 0; i < indices.length; i += PICKS) {
-        const block = new Int32Array(PICKS);
-        block.set(indices.slice(i, i + PICKS));
-        const got = tf.tidy(() => rows.gather(tf.tensor1d(block, 'int32')));
+        const step = new Int32Array(PICKS);
+        const inside = Int32Array.from({ length: PICKS }, (_, j) => j * PATCH);
+        indices.slice(i, i + PICKS).forEach((at, j) => {
+          const frame = at % frames;
+          step[j] = Math.floor(at / frames) * steps + Math.floor(frame / PATCH);
+          inside[j] += frame % PATCH;
+        });
+        const got = tf.tidy(() => unfold(heard.reshape([TARGETS.length * steps, SIZE]).gather(tf.tensor1d(step, 'int32'))).gather(tf.tensor1d(inside, 'int32')));
         const data = await got.data();
         got.dispose();
         out.set(data.subarray(0, Math.min(PICKS, indices.length - i) * SIZE), i * SIZE);

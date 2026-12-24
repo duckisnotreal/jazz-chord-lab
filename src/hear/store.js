@@ -69,3 +69,27 @@ export async function useProcessor(tf) {
     'tfjs-backend-wasm-threaded-simd.wasm': vendor('tf/tfjs-backend-wasm-simd.wasm'),
   });
 }
+
+/** Give TensorFlow.js (already loaded) its engine for WebGPU, the way to the graphics chip that iPhones have too. */
+export const useNewGraphics = () => import(vendor('tf/tf-backend-webgpu.min.js'));
+
+/**
+ * With WebGPU: wait until the graphics chip has done what it was told, and give back the memory that is only kept for
+ * later when that is more than `spare` bytes. (TensorFlow.js keeps every buffer for the next result of the same size.)
+ */
+export const graphicsRest = (tf, spare) => async () => {
+  const engine = tf.backend();
+  engine.ensureCommandEncoderReady();
+  engine.endComputePassEncoder();
+  engine.submitQueue();
+  await engine.queue.onSubmittedWorkDone();
+  const kept = engine.bufferManager;
+  if (kept.numBytesAllocated - kept.numBytesUsed <= spare) return;
+  for (const buffers of kept.freeBuffers.values()) {
+    for (const buffer of buffers.splice(0)) {
+      kept.numFreeBuffers--;
+      kept.numBytesAllocated -= buffer.size;
+      buffer.destroy();
+    }
+  }
+};

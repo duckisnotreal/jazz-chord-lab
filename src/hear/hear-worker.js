@@ -1,28 +1,47 @@
 // Module worker: loads the piano model and listens, so the page stays smooth.
 // A whole recording ('listen'), or the newest seconds while it plays ('live').
-// It runs on the graphics card (WebGL), or else on the processor.
-import { createListener } from './hear.js';
-import { loadModel, useProcessor, vendor } from './store.js';
+// It runs on the graphics chip (WebGPU or WebGL), or else on the processor.
+import { PIECE, createListener } from './hear.js';
+import { hearsRight, tuneSound } from './check.js';
+import { within } from './download.js';
+import { graphicsRest, loadModel, useNewGraphics, useProcessor, vendor } from './store.js';
 import { createLive } from './live.js';
 import { loadChordNet } from '../music/chord-model.js';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
-/** The engines worth trying here, best first. */
-function engines(only) {
-  if (only) return [only];
-  // On the processor the model needs almost 2 GB: a phone would close the page.
-  const processor = phone || navigator.deviceMemory < ROOMY ? [] : ['wasm'];
-  const out = [];
+/** Whether there is a real graphics chip behind WebGPU. */
+async function newGraphics() {
+  try {
+    const card = await within(navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }), ANSWERS);
+    const { vendor: maker, architecture, device, description, isFallbackAdapter } = card?.info ?? {};
+    return Boolean(card) && !isFallbackAdapter && !card.isFallbackAdapter && !SOFTWARE.test(`${maker} ${architecture} ${device} ${description}`);
+  } catch {
+    return false;
+  }
+}
+function oldGraphics() {
   try {
     const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' });
     const name = gl?.getExtension('WEBGL_debug_renderer_info') ? gl.getParameter(0x9246) : gl?.getParameter(gl.RENDERER);
-    // Many phones cannot do exact numbers on the graphics chip: no need to download the model there.
-    if (gl?.getExtension('EXT_color_buffer_float') && !SOFTWARE.test(name ?? '')) out.push('webgl');
-  } catch { /* no WebGL in workers */ }
-  return [...out, ...processor];
+    // iPhones cannot do exact numbers this way.
+    return Boolean(gl?.getExtension('EXT_color_buffer_float')) && !SOFTWARE.test(name ?? '');
+  } catch {
+    return false; // no WebGL in workers
+  }
 }
 
+/** The engines worth trying here, best first. */
+async function engines(only) {
+  if (only) return [only];
+  const webgpu = (await newGraphics()) ? ['webgpu'] : [];
+  const webgl = oldGraphics() ? ['webgl'] : [];
+  if (phone) return [...webgpu, ...webgl]; // its processor would take many minutes
+  return [...webgl, ...webgpu, ...(navigator.deviceMemory < ROOMY ? [] : ['wasm'])];
+}
+
+const ANSWERS = 3000; // ms
+const SLOW = 30; // s for the test tune: slow enough to know without a second time
 const ROOMY = 4; // GB
 let weights; // Promise of the weights, fetched once
 function getWeights(report) {
@@ -31,42 +50,86 @@ function getWeights(report) {
   return weights;
 }
 
-let current = null; // {engine, listener}
+let current = null; // {engine, listener, lost}
+const proven = new Set(); // engines that heard the test tune right
 const SPARE = 1e9; // bytes of graphics memory kept for the next step
-const SPARE_PHONE = 1.5e8;
+const SPARE_PHONE = 1e8;
+const PARTS_PHONE = 4; // the large steps are done in so many parts
 let phone = false;
 async function start(engine, w) {
   const { tf } = globalThis;
   if (engine === 'wasm') await useProcessor(tf);
-  if (engine === 'webgl') tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', phone ? SPARE_PHONE : SPARE);
+  const spare = phone ? SPARE_PHONE : SPARE;
+  if (engine === 'webgpu' && phone) tf.env().set('WEBGPU_DEFERRED_SUBMIT_BATCH_SIZE', 1); // memory is free again after each step
+  if (engine === 'webgl') tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', spare);
   if (!(await tf.setBackend(engine))) throw new Error(`${engine} is not available`);
   await tf.ready();
   if (engine === 'webgl' && !tf.env().getBool('WEBGL_RENDER_FLOAT32_ENABLED')) throw new Error('This graphics card is not exact enough');
-  return { engine, listener: createListener(tf, w) };
+  return { engine, lost: taken(tf, engine), listener: createListener(tf, w, { parts: phone ? PARTS_PHONE : 1, rest: engine === 'webgpu' ? graphicsRest(tf, spare) : undefined }) };
 }
+
+/** Rejects when the graphics chip is taken away: TensorFlow.js would wait for its answer for ever. */
+function taken(tf, engine) {
+  const lost = new Promise((_, reject) => {
+    const gone = () => reject(new Error('The graphics chip was taken away'));
+    if (engine === 'webgpu') tf.backend().device.lost.then(gone);
+    if (engine === 'webgl') tf.backend().canvas.addEventListener('webglcontextlost', gone);
+  });
+  lost.catch(() => {}); // it may happen while nothing is asked
+  return lost;
+}
+
+/**
+ * A phone takes the graphics chip away from a page that is not in sight. An engine that lost it is made anew.
+ */
+function renew(engine) {
+  const { registry, registryFactory } = globalThis.tf.engine();
+  if (!registry[engine]) return;
+  const { factory, priority } = registryFactory[engine];
+  globalThis.tf.removeBackend(engine);
+  globalThis.tf.registerBackend(engine, factory, priority);
+}
+const LOSSES = 4; // times in one job that it is made anew without getting any further
+const PAUSE = 1000; // ms before that, longer each time
 
 let left = null; // engines not tried yet
 let stopped = 0; // jobs up to this id are no longer wanted
 let live = null; // {session, chart}
 
 /** Do `work` with the best engine that can do it. */
-async function withEngine(post, engine, work) {
-  left ??= engines(engine);
-  if (!left.length) throw new Error('No engine here can run the piano model');
+async function withEngine(post, engine, work, got = () => 0) {
+  left ??= await engines(engine);
+  if (!left.length) throw unable(new Error('No engine here can run the piano model'));
   // What has to be downloaded comes first: a bad connection says nothing about an engine.
   const [w] = await Promise.all([getWeights((f) => post({ loading: f })), import(vendor('tf.min.js'))]);
-  for (;;) {
+  for (let losses = 0, before = got(); ; ) {
+    if (left[0] === 'webgpu') await useNewGraphics(); // this too: outside of what tells whether the engine works
     try {
       current ??= await start(left[0], w);
-      return await work(current.listener);
+      return await Promise.race([work(current.listener), current.lost]);
     } catch (err) {
-      // This engine does not work here: try the next one.
       current = null;
-      if (left.length < 2) throw err;
-      left = left.slice(1);
+      if (got() > before) losses = 0;
+      before = got();
+      if (proven.has(left[0]) && losses++ < LOSSES) {
+        // It works here, but something went wrong: once more.
+        await new Promise((resolve) => setTimeout(resolve, PAUSE * losses));
+        renew(left[0]);
+        continue;
+      }
+      // This engine does not work here: it gives its memory back, and the next one is tried. The last one is not asked
+      // again with the next song.
+      const works = proven.has(left[0]);
+      const last = left.length < 2;
+      try { renew(left[0]); } catch { /* it was never there */ }
+      if (!last || !works) left = left.slice(1);
+      if (last) throw works ? err : unable(err);
     }
   }
 }
+
+/** Not a bad line: this device cannot do it. */
+const unable = (err) => Object.assign(err, { unable: true });
 
 const jobs = {
   /** Which engine it will be, and how many seconds one piece takes. known = what an earlier visit found. */
@@ -76,26 +139,30 @@ const jobs = {
     await withEngine(post, engine, async (listener) => {
       const same = known?.engine === left[0] ? known.seconds : 0;
       if (same && left[0] === 'wasm') return (seconds = same);
-      const noise = Float32Array.from({ length: 690 * 512 }, () => Math.random() * 0.01);
+      const sound = tuneSound(PIECE);
       let t = performance.now();
-      await listener.listenNow(noise);
+      if (!hearsRight(await listener.listenNow(sound))) throw new Error('This device hears wrong notes');
+      proven.add(left[0]);
       if (same) return (seconds = same);
-      if (left[0] !== 'wasm') {
+      if (left[0] !== 'wasm' && performance.now() - t < SLOW * 1000) {
         t = performance.now(); // the first time, the graphics card prepared its programs
-        await listener.listenNow(noise);
+        await listener.listenNow(sound);
       }
       seconds = (performance.now() - t) / 1000;
     });
     return { seconds };
   },
-  async listen({ id, pcm, engine }, post) {
+  async listen({ id, pcm, engine, phone: small }, post) {
+    phone ||= Boolean(small);
     const took = [];
-    const notes = await withEngine(post, engine, (listener) =>
-      listener.listen(pcm, { onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }));
+    const heard = []; // kept when an engine has to start again
+    const all = await withEngine(post, engine, (listener) =>
+      listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
     took.sort((a, b) => a - b);
-    return { notes, seconds: took[took.length >> 1] ?? 0 };
+    return { notes: null, ...all, seconds: took[took.length >> 1] ?? 0 };
   },
-  async live({ session, pcm, from, now, tune, engine }, post) {
+  async live({ session, pcm, from, now, tune, engine, phone: small }, post) {
+    phone ||= Boolean(small);
     if (live?.session !== session) live = { session, chart: createLive(await loadChordNet()) };
     const t = performance.now();
     const heard = await withEngine(post, engine, (listener) => listener.listenNow(pcm));
@@ -116,7 +183,7 @@ self.onmessage = ({ data }) => {
       if (data.id <= stopped) return post({ done: { notes: null } });
       post({ done: await jobs[data.type](data, post) });
     } catch (err) {
-      post({ error: String(err?.message ?? err) });
+      post({ error: String(err?.message ?? err), unable: Boolean(err?.unable) });
     }
   });
 };

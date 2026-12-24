@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { agreement } from './agree.js';
-import { hearLive, hearPiano, pianoReady, pocketHear, pocketNotes, pocketReady } from './listen.js';
+import { hearLive, hearPiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady } from './listen.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -42,13 +42,15 @@ export function createGuard(mark) {
       if (get(tab) === 'working') put(device, String(now));
       put(tab, '');
     },
+    /** The model cannot do it here: not asked again for a month either. */
+    giveUp: (now) => put(device, String(now)),
     tooMuch: (now) => now - Number(get(device) ?? -Infinity) < REST,
     /** The person closed the page or went to another app, where a phone may drop it: no crash. Or came back. */
     left: (gone) => working && put(tab, gone ? '' : 'working'),
   };
 }
-const guards = { close: createGuard('piano-ear'), pocket: createGuard('pocket-ear') };
-const guarded = guards.close.run;
+// The first mark was called 'piano-ear': what a phone could not do then, it may do now.
+const guards = { close: createGuard('piano-ear-2'), pocket: createGuard('pocket-ear') };
 /** Call it when the page starts. */
 export const noticeCrash = (now = Date.now()) => Object.values(guards).forEach((g) => g.notice(now));
 export const tooMuch = (now = Date.now()) => guards.close.tooMuch(now);
@@ -79,15 +81,36 @@ let ready = null; // Promise<{engine, seconds}>
 let speed = null; // what it gave
 const loading = new Set(); // told how far the download is
 
+// An iPad with a trackpad says that it is a Mac with a mouse, but no Mac has a touch screen.
+const isPhone = () => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const patience = () => (isPhone() ? 90 : 240); // s without a word from the model
+const IDLE = 60_000; // ms
+let resting = 0;
+/** Work with the piano model. A phone needs its memory for other things soon after. */
+const guarded = (work) => {
+  clearTimeout(resting);
+  return guards.close.run(work).finally(() => {
+    clearTimeout(resting);
+    if (isPhone()) resting = setTimeout(() => pianoRests() && (ready = speed = null), IDLE);
+  });
+};
+/** On a phone, what cannot run the model today cannot do so tomorrow. */
+const noticeUnable = (err) => {
+  if (err.unable && isPhone()) guards.close.giveUp(Date.now());
+  ready = null; // its worker may be gone
+  throw err;
+};
+/** A phone where the piano model has not worked yet: nothing may wait for it. */
+export const unsure = () => isPhone() && !speed && !knownSpeed();
+
 /** Load the piano model (once) and measure it. */
 export function warmUp(onLoading = () => {}) {
   if (tooMuch()) return Promise.reject(new Error('The piano ear is too much for this device'));
   loading.add(onLoading);
-  const phone = matchMedia('(pointer: coarse)').matches;
-  ready ??= guarded(() => pianoReady({ phone, known: knownSpeed(), onLoading: (f) => loading.forEach((fn) => fn(f)) })).then(({ engine, seconds }) => {
+  ready ??= guarded(() => pianoReady({ phone: isPhone(), patience: patience(), known: knownSpeed(), onLoading: (f) => loading.forEach((fn) => fn(f)) })).then(({ engine, seconds }) => {
     keepSpeed({ engine, seconds });
     return speed;
-  });
+  }).catch(noticeUnable);
   ready.catch(() => (ready = null)).finally(() => loading.clear());
   return ready;
 }
@@ -100,27 +123,29 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
 
 /**
  * The close ear on a whole recording.
- * @returns {Promise<Note[]|null>} null when stopped, or when this does not sound like
- *   a piano to it (then the quick ear is better)
+ * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[]}|null>} null when stopped, or when this does not sound
+ *   like a piano to it (then the quick ear is better); pedal: when the right pedal is down
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
-  const { notes, engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop }));
+  await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
+  const { notes, pedal = [], engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   if (!notes || shouldStop()) return null;
   if (seconds) keepSpeed({ engine, seconds }); // what it really took
-  const close = notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune }));
+  const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
+  const close = notes.map(inTime);
   const from = Math.max(0, Math.floor(pcm.length / 2 - (SAMPLE / 2) * BP_SR));
   const part = pcm.slice(from, from + SAMPLE * BP_SR);
   const quick = await exclusive(() => detectNotes(part, undefined, { shouldStop, tune }));
   const at = from / BP_SR;
   const sure = cleanNotes(quick, { pcm: part, sr: BP_SR, tune }).map((x) => ({ ...x, start: x.start + at }));
-  return agreement(sure, close) < AGREE ? null : close;
+  return agreement(sure, close) < AGREE ? null : { notes: close, pedal: pedal.map(inTime) };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
 export function follow({ session, pcm, now, tune }) {
   const room = Math.floor((PIECE * HOP) / tune);
   const part = pcm.slice(Math.max(0, pcm.length - room));
-  return guarded(() => hearLive({ session, pcm: tune === 1 ? part : retune(part, tune), from: now - part.length / BP_SR, now, tune }));
+  return guarded(() => hearLive({ session, pcm: tune === 1 ? part : retune(part, tune), from: now - part.length / BP_SR, now, tune, phone: isPhone() }));
 }
 
 let pocket = null; // Promise, when it is loaded

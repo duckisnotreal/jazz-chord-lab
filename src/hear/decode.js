@@ -208,3 +208,33 @@ export function settle(pieces, size, end) {
   }
   return out.sort((a, b) => a.start - b.start || a.midi - b.midi);
 }
+
+/** When the pedal is down, as one piece hears it. @param {Scores} possible @returns {[number, number][]} first and last frame */
+export const pedalDown = (possible) => bestNotes(possible);
+
+/**
+ * When the pedal is down in the whole recording. Each moment is told by the piece that has it nearest to its middle: a
+ * pedal is often held over the edge of a piece, which would then not know the whole of it.
+ * @param {{at:number, pedal:[number, number][]}[]} pieces in order
+ * @param {number} size
+ * @returns {{start:number, end:number}[]} s
+ */
+export function settlePedal(pieces, size) {
+  const out = [];
+  pieces.forEach((p, i) => {
+    const middle = p.at + size / 2;
+    const before = pieces[i - 1];
+    const after = pieces[i + 1];
+    const from = before ? Math.max(p.at, (before.at + size / 2 + middle) / 2) : -Infinity;
+    const to = after ? Math.min(p.at + size, (after.at + size / 2 + middle) / 2) : Infinity;
+    for (const [a, b] of p.pedal) {
+      const start = Math.max(a, from);
+      const end = Math.min(b, to);
+      if (end <= start) continue;
+      const last = out.at(-1);
+      if (last && a < from && start - last.end <= SAME) last.end = end; // held over the edge
+      else out.push({ start, end });
+    }
+  });
+  return out.map(({ start, end }) => ({ start: Math.max(0, start) * FRAME, end: end * FRAME }));
+}

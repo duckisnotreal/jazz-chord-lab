@@ -2,7 +2,7 @@
 // Fetches exact versions with `npm pack`, extracts them and copies the files
 // the site loads. Run: node scripts/vendor.mjs   (then commit vendor/)
 // Three folders are made in other ways and left alone: vendor/piano-model
-// (scripts/convert-ear.py), vendor/pocket-ear (scripts/pack-pocket-ear.mjs) and vendor/band (single notes, see its LICENSE.md).
+// (scripts/convert-ear.py), vendor/pocket-ear (scripts/pack-pocket-ear.mjs) vendor/piano (scripts/make-piano.mjs) and vendor/band (single notes, see its LICENSE.md).
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, readdirSync } from 'node:fs';
@@ -55,11 +55,13 @@ function main() {
     }
 
     // TensorFlow.js: UMD bundle, loaded as a classic script (sets window.tf),
-    // and the engine that runs on the processor.
+    // and the engines that run on the processor and, with WebGPU, on the graphics chip.
     const tf = fetchPackage('@tensorflow/tfjs@4.22.0', work);
     copy(join(tf, 'dist', 'tf.min.js'), join(VENDOR, 'tf.min.js'));
     const wasm = fetchPackage('@tensorflow/tfjs-backend-wasm@4.22.0', work);
     for (const f of ['tf-backend-wasm.min.js', 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm']) copy(join(wasm, 'dist', f), join(VENDOR, 'tf', f));
+    const webgpu = fetchPackage('@tensorflow/tfjs-backend-webgpu@4.22.0', work);
+    writeFileSync(join(VENDOR, 'tf', 'tf-backend-webgpu.min.js'), stripSourceMap(readFileSync(join(webgpu, 'dist', 'tf-backend-webgpu.min.js'), 'utf8')));
 
     // OpenSheetMusicDisplay: UMD bundle (used by the score view).
     const osmd = fetchPackage('opensheetmusicdisplay@3.0.0', work);

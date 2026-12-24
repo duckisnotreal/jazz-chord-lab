@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { averageScores, bestNotes, possibleNotes, settle } from '../src/hear/decode.js';
+import { averageScores, bestNotes, possibleNotes, settle, settlePedal } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
-import { PIECE, STEP, planPieces } from '../src/hear/hear.js';
+import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
+import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
 import { agreement } from '../src/hear/agree.js';
@@ -172,7 +173,7 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     use('sessionStorage', store());
     noticeCrash(0);
     assert.equal(tooMuch(0), false, 'a first visit');
-    sessionStorage.setItem('piano-ear', 'working');
+    sessionStorage.setItem('piano-ear-2', 'working');
     const crashed = sessionStorage;
     use('sessionStorage', store()); // another tab opens
     noticeCrash(0);
@@ -193,7 +194,63 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     assert.equal(mark(), null);
     guard.left(false);
     assert.equal(mark(), 'working', 'back in sight');
+    assert.equal(guard.tooMuch(50 * day), false);
+    guard.giveUp(50 * day);
+    assert.equal(guard.tooMuch(51 * day), true, 'a phone that cannot run it is not asked again tomorrow');
   } finally {
     for (const [name, value] of old) use(name, value);
   }
+});
+
+test('an engine that has to start again goes on where it was', async () => {
+  const heard = [];
+  const asked = [];
+  const seen = [];
+  const hear = (breaks) => async (k) => {
+    asked.push(k);
+    if (k === breaks) throw new Error('the graphics chip is gone');
+    return k === 1 ? null : { at: k };
+  };
+  const opts = { heard, onProgress: (f) => seen.push(f) };
+  await assert.rejects(hearAll(4, hear(2), opts), /gone/);
+  assert.deepEqual(await hearAll(4, hear(-1), opts), [{ at: 0 }, null, { at: 2 }, { at: 3 }]);
+  assert.deepEqual(asked, [0, 1, 2, 2, 3]);
+  // An engine that was given up answers after all, while the next one works on the same piece.
+  const both = [];
+  const late = (ms) => async (k) => (await new Promise((resolve) => setTimeout(resolve, ms)), { at: k });
+  for (const [slow, fast] of [[30, 8], [9, 8], [0, 0]]) {
+    both.length = 0;
+    await Promise.all([hearAll(3, late(slow), { heard: both }), hearAll(3, late(fast), { heard: both })]);
+    assert.deepEqual(both, [{ at: 0 }, { at: 1 }, { at: 2 }], 'every piece once, in order');
+  }
+  assert.deepEqual(seen, [0.25, 0.5, 0.75, 1]);
+  let stop = false;
+  assert.equal(await hearAll(3, async () => { stop = true; return {}; }, { shouldStop: () => stop }), null);
+});
+
+test('the test tune: a device that hears it wrong is found out', () => {
+  const pcm = tuneSound(PIECE);
+  assert.equal(pcm.length, PIECE * 512);
+  const loudest = pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(loudest > 0.05 && loudest < 1, `loudest ${loudest}`);
+  const right = TUNE.map(([midi, start]) => ({ midi, start: start - 0.006 }));
+  assert.equal(hearsRight(right), true);
+  assert.equal(hearsRight(right.slice(1)), true); // one may be missing
+  assert.equal(hearsRight(right.slice(2)), false);
+  assert.equal(hearsRight([]), false);
+  assert.equal(hearsRight(right.map((x) => ({ ...x, start: x.start + 0.1 }))), false);
+  assert.equal(hearsRight(right.map((x, i) => (i % 5 ? x : { ...x, midi: x.midi + 1 }))), false);
+  assert.equal(hearsRight([...right, { midi: 90, start: 3 }, { midi: 30, start: 5 }]), false);
+});
+
+test('the pedal: held over the edge of a piece it is one, and each moment is told by the piece that has it in its middle', () => {
+  const size = PIECE;
+  const pieces = [
+    { at: 0, pedal: [[10, 100], [480, 689]] },
+    { at: STEP, pedal: [[480, 700], [702, 800], [1020, 1033]] }, // the last one is only half heard at the edge
+    { at: 2 * STEP, pedal: [[688, 800], [1000, 1200]] },
+  ];
+  const s = (f) => Math.round(f * FRAME * 1000);
+  assert.deepEqual(settlePedal(pieces, size).map(({ start, end }) => [Math.round(start * 1000), Math.round(end * 1000)]), [[10, 100], [480, 700], [702, 800], [1000, 1200]].map((p) => p.map(s)));
+  assert.deepEqual(settlePedal([], size), []);
 });
