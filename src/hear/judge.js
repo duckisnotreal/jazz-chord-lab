@@ -144,15 +144,15 @@ export function possible(heard, light) {
 
 /** @typedef {{mean:number[], spread:number[], layers:{m:number[][], b:number[]}[]}} Judge */
 
-/** The chance, 0..1, that a note with these facts was played. */
-export function chanceOf({ mean, spread, layers }, facts) {
+/** What a small network makes of some facts. */
+function think({ mean, spread, layers }, facts) {
   let x = facts.map((v, i) => (v - mean[i]) / spread[i]);
   layers.forEach(({ m, b }, k) => {
     const last = k === layers.length - 1;
     x = m.map((row, i) => {
       let sum = b[i];
       for (let j = 0; j < row.length; j++) sum += row[j] * x[j];
-      return last ? 1 / (1 + Math.exp(-sum)) : Math.tanh(sum);
+      return last ? sum : Math.tanh(sum);
     });
   });
   return x[0];
@@ -161,22 +161,94 @@ export function chanceOf({ mean, spread, layers }, facts) {
 /** The strikes that the pocket ear hears without the help of the quick one. */
 export const ownStrikes = (heard) => possible(heard, []).filter((x) => x.facts[1] >= OWN);
 
+/** The chance, 0..1, that a note with these facts was played. */
+export const chanceOf = (net, facts) => 1 / (1 + Math.exp(-think(net, facts)));
+/** How long a note was held, as the logarithm of seconds. */
+export const lengthOf = (net, facts) => think(net, facts);
+
 const PLAYED = 0.4;
 const AGAIN = 0.055; // s: struck twice this soon is one strike heard twice
-const HOLDS = [0.8, 0.5, 0.3]; // chance of ringing while the key is down; the first that says anything counts
-const FEW = 1; // frames that say nothing
-const HOLES = 2; // frames below it that end the note
+const HOLES = 2; // frames below a limit that end the ringing
 const SHORT = 0.06; // s
+const LONG = 8; // s
+const LIMITS = [0.9, 0.8, 0.7, 0.5, 0.3, 0.2, 0.1]; // chances of ringing
+const FADES = [2, 4, 8, 16, 32]; // frames after the strike
+const LOW = 52; // midi: a new bass often lets the pedal go
+const HAND = 8; // semitones
+
+const inLog = (seconds) => Math.log(Math.min(LONG, Math.max(SHORT / 2, seconds)));
+
+/**
+ * What tells how long a note was held.
+ * @param {Heard} heard
+ * @param {Note[]} light in the same time
+ * @param {{midi:number, t:number, start:number, amp:number}[]} played all notes, by start
+ * @returns {number[][]} one list per note
+ */
+export function ringFacts(heard, light, played) {
+  const { ringing, frames, lead } = heard;
+  const level = levels(heard);
+  const lightBy = Array.from({ length: KEYS }, () => []);
+  for (const x of light) lightBy[x.midi - LOW_MIDI]?.push(x);
+  return played.map((x, i) => {
+    const { midi, t, start, amp } = x;
+    const key = midi - LOW_MIDI;
+    const gapTo = (fits) => {
+      for (let j = i + 1; j < played.length; j++) {
+        const gap = played[j].start - start;
+        if (gap > LONG) break;
+        if (gap > SAME && fits(played[j])) return gap;
+      }
+      return LONG;
+    };
+    const again = gapTo((y) => y.midi === midi);
+    const ring = (u) => (u < frames ? ringing[u * KEYS + key] : 0);
+    const runs = LIMITS.map((limit) => {
+      let end = t + 1;
+      for (let u = t + 1, holes = 0; u < frames && (u - t) * FRAME < again && holes < HOLES; u++) {
+        if (ring(u) >= limit) [end, holes] = [u + 1, 0];
+        else holes++;
+      }
+      return (end - lead) * FRAME - LATE - start;
+    });
+    const same = lightBy[key].find((y) => Math.abs(y.start - start) < SAME);
+    let last = same?.end ?? 0; // the quick ear often breaks a long note in two
+    if (same) for (const y of lightBy[key]) if (y.start > same.start && y.start < last + SAME && y.start < start + again - SAME) last = Math.max(last, y.end);
+    const [first, second] = [1, 2].map((k) => bandAt(hzOf(midi) * k));
+    const at = Math.max(level(t + 1, first), level(t + 2, first));
+    const at2 = Math.max(level(t + 1, second), level(t + 2, second));
+    const fade = (u, b, from) => Math.max(-2, Math.min(0.5, (level(u, b) - from) / 20));
+    let company = 0;
+    for (let j = i - 1; j >= 0 && start - played[j].start < TOGETHER; j--) company++;
+    for (let j = i + 1; j < played.length && played[j].start - start < TOGETHER; j++) company++;
+    return [
+      ...runs.map(inLog),
+      same ? 1 : 0,
+      same ? inLog(same.end - start) : 0,
+      same ? inLog(last - start) : 0,
+      inLog(again),
+      again < LONG ? 1 : 0,
+      inLog(gapTo(() => true)),
+      inLog(gapTo((y) => Math.abs(y.midi - midi) <= HAND)),
+      inLog(gapTo((y) => y.midi < LOW)),
+      ...FADES.flatMap((d) => [ring(t + d), fade(t + d, first, at), fade(t + d, second, at2)]),
+      (midi - 60) / 20,
+      ((midi - 60) / 20) ** 2,
+      amp,
+      company / 4,
+    ];
+  });
+}
 
 /**
  * The notes that were played, from what both ears heard.
  * @param {Heard} heard
  * @param {Note[]} light in the same time
- * @param {(facts:number[]) => number} chance
+ * @param {{chance:(facts:number[]) => number, length:(facts:number[]) => number}} judge chance: that a note was
+ *   played; length: how long it was held, as the logarithm of seconds
  * @returns {Note[]}
  */
-export function playedNotes(heard, light, chance) {
-  const { ringing, frames, lead } = heard;
+export function playedNotes(heard, light, { chance, length }) {
   const byKey = new Map();
   for (const x of possible(heard, light)) {
     const sure = chance(x.facts);
@@ -187,25 +259,8 @@ export function playedNotes(heard, light, chance) {
       if (sure > last.sure) mine[mine.length - 1] = { ...x, sure };
     } else mine.push({ ...x, sure });
   }
-  const out = [];
-  for (const [midi, mine] of byKey) {
-    const lightHere = light.filter((y) => y.midi === midi);
-    mine.forEach(({ t, start, amp }, i) => {
-      const until = mine[i + 1]?.start ?? Infinity;
-      const rings = (limit) => {
-        let end = t + 1;
-        for (let u = t + 1, holes = 0; u < frames && (u - lead) * FRAME < until && holes < HOLES; u++) {
-          if (ringing[u * KEYS + midi - LOW_MIDI] >= limit) [end, holes] = [u + 1, 0];
-          else holes++;
-        }
-        return end - t > FEW ? (end - lead) * FRAME - LATE : 0;
-      };
-      // The shorter of what both ears say; an ear that hardly hears it ring says nothing.
-      const same = lightHere.find((y) => Math.abs(y.start - start) < SAME && y.end > start + SHORT);
-      const said = [HOLDS.map(rings).find(Boolean), same?.end].filter(Boolean);
-      const stop = Math.min(...said, until === Infinity && !said.length ? start + SHORT : until);
-      out.push({ start, end: Math.max(stop, Math.min(start + SHORT, until)), midi, amp });
-    });
-  }
-  return out.sort((a, b) => a.start - b.start || a.midi - b.midi);
+  const played = [...byKey.values()].flatMap((mine) => mine.map((x, i) => ({ ...x, until: mine[i + 1]?.start ?? Infinity })));
+  played.sort((a, b) => a.start - b.start || a.midi - b.midi);
+  const facts = ringFacts(heard, light, played);
+  return played.map(({ midi, start, amp, until }, i) => ({ start, end: Math.min(until, start + Math.max(SHORT, Math.exp(length(facts[i])))), midi, amp }));
 }

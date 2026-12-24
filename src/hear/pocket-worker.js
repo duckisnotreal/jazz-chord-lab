@@ -3,7 +3,7 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
-import { chanceOf, ownStrikes, playedNotes } from './judge.js';
+import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 
@@ -63,7 +63,7 @@ const jobs = {
     const { judge } = await getModel(() => {});
     const { heard, tune } = last;
     const slower = light.map((x) => ({ ...x, start: x.start * tune, end: x.end * tune }));
-    const notes = playedNotes(heard, slower, (facts) => chanceOf(judge, facts));
+    const notes = playedNotes(heard, slower, { chance: (facts) => chanceOf(judge.chance, facts), length: (facts) => lengthOf(judge.length, facts) });
     return {
       agrees: agreement(cleanNotes(slower), ownStrikes(heard)),
       notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune })),
