@@ -138,9 +138,9 @@ function dynamicsXml(mark, offset) {
 const CLEFS = { G: '<sign>G</sign><line>2</line>', F: '<sign>F</sign><line>4</line>' };
 const clefXml = (staff, sign) => `<clef number="${staff}">${CLEFS[sign]}</clef>`;
 
-/** "8va" begins ("down": written lower than it sounds) or ends. */
+/** "8va" begins ("down": written lower than it sounds), "8vb" ("up"), or one of them ends. */
 const octaveXml = (type, staff, offset) =>
-  `<direction placement="above"><direction-type><octave-shift type="${type}" size="8" number="${staff}"/></direction-type>` +
+  `<direction placement="${staff === 1 ? 'above' : 'below'}"><direction-type><octave-shift type="${type}" size="8" number="${staff}"/></direction-type>` +
   `${offset ? `<offset>${offset}</offset>` : ''}<staff>${staff}</staff></direction>`;
 
 /** The end of the piece, after the last bar. */
@@ -318,8 +318,8 @@ export function toMusicXML(arr, meta = {}) {
   // Clefs and 8va where a hand plays far from its staff.
   const staves = [[1, 'G', [...voices[1], ...voices[2]]], [2, 'F', [...voices[5], ...voices[6]]]].map(([staff, home, events]) => {
     const signs = clefs(events, { measures, measure, home });
-    const shifts = octaveShifts(events, (div) => signs[Math.floor(div / measure)]).flatMap(({ from, to }) => [
-      { div: from, xml: (off) => octaveXml('down', staff, off) },
+    const shifts = octaveShifts(events, (div) => signs[Math.floor(div / measure)]).flatMap(({ from, to, by }) => [
+      { div: from, xml: (off) => octaveXml(by > 0 ? 'down' : 'up', staff, off) },
       { div: to, after: true, xml: (off) => octaveXml('stop', staff, off) },
     ]);
     return { staff, signs, shifts };
