@@ -8,6 +8,7 @@ const REACH = 12; // semitones, an octave is easy for one hand
 const TOO_FAR = 16; // beyond a tenth
 const FINGERS = 5;
 const HOME = 9; // semitones from the split to where each hand likes to be
+const TORN = 0.2; // dividing a chord elsewhere than at its widest gap, per semitone
 const FORGET = 1.5; // s, after which a hand may be anywhere
 const BEAM = 16;
 
@@ -44,10 +45,12 @@ export function handsOf(notes, split) {
   for (const { t, notes: group } of strikes) {
     const ms = group.map((x) => x.midi);
     const next = [];
+    const widest = Math.max(0, ...ms.slice(1).map((m, i) => m - ms[i]));
     for (let low = 0; low <= ms.length; low++) {
       const l = ms.slice(0, low);
       const r = ms.slice(low);
       let own = grip(l) + grip(r);
+      if (l.length && r.length) own += (widest - (r[0] - l.at(-1))) * TORN;
       // A note on the other side of the split is possible, but a hand stays home if it can.
       for (const m of l) own += Math.max(0, m - split + 1) ** 1.3 * 0.12;
       for (const m of r) own += Math.max(0, split - m) ** 1.3 * 0.12;

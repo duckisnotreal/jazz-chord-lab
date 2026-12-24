@@ -16,6 +16,9 @@ export const MEASURE = 4 * DIVISIONS; // a bar of 4/4
 const HALF = 2 * DIVISIONS;
 
 const SAME_STRIKE = 0.035; // s, notes this close are one chord
+const ROLL = 0.07; // s, the fingers of a rolled chord follow each other faster than this
+const ROLL_STEP = 3; // semitones between them on average; a run goes in smaller steps
+const HELD = 0.12; // s
 
 /** Notes grouped into strikes, in time order: what one hand plays at once. */
 function strikes(notes, clock) {
@@ -24,6 +27,26 @@ function strikes(notes, clock) {
     const last = out.at(-1);
     if (last && x.start - last.t < SAME_STRIKE) last.notes.push(x);
     else out.push({ t: x.start, pos: clock(x.start), notes: [x] });
+  }
+  return unrolled(out);
+}
+
+/** A rolled chord, one held note after the other from the bottom up, is one strike. */
+function unrolled(list) {
+  const out = [];
+  for (let i = 0; i < list.length; ) {
+    let j = i + 1;
+    const goesOn = () => {
+      const [was, now] = [list[j - 1], list[j]];
+      return now && now.t - was.t < ROLL && Math.min(...now.notes.map((x) => x.midi)) > Math.max(...was.notes.map((x) => x.midi));
+    };
+    while (goesOn()) j++;
+    const notes = list.slice(i, j).flatMap((s) => s.notes);
+    const ms = notes.map((x) => x.midi);
+    const chord = j - i > 1 && Math.max(...ms) - Math.min(...ms) >= ROLL_STEP * (notes.length - 1) && notes.every((x) => x.end > list[j - 1].t + HELD);
+    if (chord) out.push({ ...list[i], notes });
+    else out.push(...list.slice(i, j));
+    i = j;
   }
   return out;
 }
@@ -54,7 +77,7 @@ export function engrave(arr) {
     else lead = g;
   }
   const positions = lined.map((g) => g.pos);
-  const off = offbeat(positions);
+  const off = offbeat([...new Set(positions)]); // a strike of both hands is one strike
   const { snap } = snapper(positions, off);
 
   // Bar 1 starts on beat 1; notes before it are a pickup in a bar of their own.

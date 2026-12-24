@@ -109,6 +109,14 @@ test('verify: a span still mismatching after the re-name is marked unsure', () =
   assert.equal(v.chords[0].unsure, true);
 });
 
+test('verify: a wrong name over the right notes is marked', () => {
+  const notes = iiVI();
+  const a = arrange(notes, { bpm: 120 });
+  a.chords[1].chord = nameChord(chord([44, 54, 58, 60, 65], 2, 2), a.key).best; // half a step up
+  const v = verifyArrangement(a, renderNotes(notes), SR, notes, 1, { rename: false });
+  assert.deepEqual(v.chords.map((c) => c.unsure), [false, true, false]);
+});
+
 test('verify: silent spans are kept unchanged and not marked unsure', () => {
   const notes = iiVI();
   const a = arrange(notes, { bpm: 120 });

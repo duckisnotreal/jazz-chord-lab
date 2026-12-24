@@ -9,16 +9,30 @@ import { DIVISIONS } from '../analysis/rhythm.js';
 
 const HALF = 2 * DIVISIONS;
 const TOGETHER = 0.035; // s
-const NEIGHBOUR = 2; // semitones: closer than this, one after the other, is an ornament and no chord
+const NEIGHBOUR = 2; // semitones: this close, one after the other, can be an ornament
+const LET_GO = 0.12; // s
+const ROLL = 0.07; // s, the fingers of a rolled chord follow each other faster than this
 
 const bare = (x) => ({ midi: x.midi, amp: x.amp ?? 1 });
 
-/** Strikes written at the same place: one chord, with the quick note before its neighbour as a grace note. */
+/**
+ * Strikes written at the same place: one chord, with the quick note before its
+ * neighbour as a grace note. A rolled chord with a second in it is still a
+ * chord: its notes are held, and it goes on upwards.
+ */
 function oneChord(strikes) {
   let main = [];
   const grace = [];
+  const top = Math.max(...strikes.flatMap((s) => s.notes.map((x) => x.midi)));
   for (const { t, notes } of strikes) {
-    const before = (x) => t - x.t > TOGETHER && notes.some((y) => y.midi !== x.midi && Math.abs(y.midi - x.midi) <= NEIGHBOUR);
+    const before = (x) => {
+      if (t - x.t <= TOGETHER) return false;
+      const to = notes.find((y) => y.midi !== x.midi && Math.abs(y.midi - x.midi) <= NEIGHBOUR);
+      if (!to) return false;
+      const alone = main.length === 1 && notes.length === 1;
+      const intoTop = to.midi === top && t - x.t > ROLL && x.midi === Math.max(...main.map((y) => y.midi));
+      return x.end - t < LET_GO || alone || intoTop;
+    };
     grace.push(...main.filter(before));
     main = [...main.filter((x) => !before(x)), ...notes.map((x) => ({ ...x, t }))];
   }
@@ -96,7 +110,7 @@ export function handVoices(strikes, place, measure, line) {
     const heldTo = first.lead ? place(first.lead.end) : -Infinity;
     // Under a held note of the tune the hand plays on; over a held bass it plays chords.
     const chords = rest.filter((s) => s.notes.length > 1).length * 2 > rest.length;
-    const held = last && heldTo - last.div >= DIVISIONS / 2 && (line === 'tune' || (chords && heldTo - rest[0].div > DIVISIONS));
+    const held = last && last.div < next && heldTo - last.div >= DIVISIONS / 4 && (line === 'tune' || (chords && heldTo - rest[0].div > DIVISIONS));
     if (held) under.push({ strikes: rest, until: next });
     else main.push(...rest);
     i = j;

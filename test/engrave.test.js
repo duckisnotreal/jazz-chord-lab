@@ -160,6 +160,35 @@ test('engrave: a quick note before its neighbour is a grace note, a rolled chord
   checkScore(xml);
 });
 
+test('engrave: a rolled chord with a second in it stays whole', () => {
+  for (const step of [0.02, 0.035, 0.05]) {
+    const roll = [47, 52, 53, 57].map((m, i) => n(m, 0.5 + i * step, 1.4 - i * step));
+    const { voices } = engrave(arrange([n(43, 0, 1.95), ...roll, n(76, 0, 1.9), ...chord([36, 52, 55, 59, 76], 2, 1.9)], { bpm: 120 }));
+    const left = [...voices[5], ...voices[6]];
+    assert.ok(left.every((e) => !e.grace), `${step} s a note`);
+    assert.deepEqual(left.find((e) => e.notes.length === 4)?.notes.map((x) => x.midi), [47, 52, 53, 57]);
+  }
+});
+
+test('engrave: swing is heard when both hands strike the offbeats together', () => {
+  const notes = [];
+  for (let beat = 0; beat < 16; beat++) {
+    for (const [at, long] of [[beat, 0.3], [beat + 0.66, 0.15]]) {
+      const m = 72 + ((beat * 2 + (at > beat ? 1 : 0)) % 7);
+      notes.push(n(m, at / 2, long, 0.8), n(m - 24, at / 2, long, 0.6));
+    }
+  }
+  assert.equal(engrave(arrange(notes, { bpm: 120 })).swing, true);
+});
+
+test('engrave: a chord struck just before the next bass is not lost', () => {
+  const notes = [0, 1, 2, 3].flatMap((b) => [n(36 + b, b * 2, 2.1), ...chord([52, 55, 59], b * 2 + 1.955, 0.4), n(76, b * 2, 1.9)]);
+  const { voices } = engrave(arrange(notes, { bpm: 120 }));
+  const all = Object.values(voices).flat();
+  assert.ok(all.every((e) => e.durDiv > 0));
+  assert.equal(all.flatMap((e) => e.notes).filter((x) => x.midi === 55).length, 4);
+});
+
 test('engrave: a broken chord of the left hand is one voice, chords over a held bass are two', () => {
   const broken = [36, 43, 48, 52].map((m, i) => n(m, i / 2, 2 - i / 2)); // pedal down
   const one = engrave(arrange([...broken, n(76, 0, 1.9)], { bpm: 120 })).voices;
