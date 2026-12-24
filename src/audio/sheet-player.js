@@ -114,7 +114,8 @@ export function createSheetPlayer({ onTime, onState }) {
   const levels = () => {
     for (const name in way?.heard) way.heard[name].gain.setTargetAtTime(name === hear ? 1 : 0, way.ctx.currentTime, SWITCH);
   };
-  const soundsHere = () => piano.arrived(song.notes.map((x) => ({ midi: x.midi, touch: touch.of(x) })));
+  const played = () => song.notes.map((x) => ({ midi: x.midi, touch: touch.of(x) }));
+  const soundsHere = () => piano.arrived(played());
 
   const tick = () => {
     const { ctx } = run;
@@ -226,7 +227,10 @@ export function createSheetPlayer({ onTime, onState }) {
         soundsHere(); // what is new in this sheet
         start(ctx);
       } else if (soon) play();
-      else onState(false);
+      else {
+        piano.fetchSoon(played());
+        onState(false);
+      }
       onTime(place);
     },
     clear() {
