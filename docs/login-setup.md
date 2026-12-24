@@ -17,6 +17,12 @@ and asks for no bank card.
 
 3. It asks which address has no limit, does steps 2 to 6 below, and prints the settings for `src/account/config.js`.
 
+To give the account without a limit to another address, or after a change of the rules, this is enough:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s rules
+```
+
 ## By hand, in the [Firebase console](https://console.firebase.google.com)
 
 1. **Create a project**, for example `noctave`. Google Analytics is not needed.

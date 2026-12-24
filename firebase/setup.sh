@@ -8,7 +8,10 @@
 # or shorter, to type it on a phone: npx github:duckisnotreal/jazz-chord-lab
 # or, in a copy of the site: bash firebase/setup.sh
 #
-# It can be run again: what is there already stays.
+# It can be run again: what is there already stays. To give the account without a limit to another address, or after a
+# change of the rules:
+#
+#   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s rules
 set -euo pipefail
 
 SITE=duckisnotreal.github.io
@@ -49,11 +52,19 @@ main() {
   local failed=()
   me=$(gcloud config get-value account 2> /dev/null)
 
-  say "Which address may make as many sheets as it likes? Press Enter for $me, or type another one:"
-  other=
-  { read -r other < /dev/tty; } 2> /dev/null || true
-  admin=$(printf %s "${other:-$me}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+  admin=${ADMIN:-}
+  if [ -z "$admin" ]; then
+    # What was typed before the question is no answer: after pasting a line, one Enter too many is common.
+    { while read -r -t 0.5 other < /dev/tty; do :; done; } 2> /dev/null || true
+    say 'Which address may make as many sheets as it likes? Type it and press Enter.'
+    echo "(Only Enter: $me)"
+    other=
+    { read -r other < /dev/tty; } 2> /dev/null || true
+    admin=${other:-$me}
+  fi
+  admin=$(printf %s "$admin" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
   [[ $admin =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$ ]] || stop "\"$admin\" is not an email address. Run this again."
+  say "No limit for: $admin"
 
   say '1 of 5: looking for your project'
   # Each project with Firebase, a line each: its id, a tab, its name.
@@ -94,10 +105,17 @@ main() {
 JSON
 
   # What does not work is told at the end, so that the rest is done all the same.
-  say '2 of 5: the login with email and with Google'
-  again fire deploy --only auth --project "$project" --non-interactive < /dev/null || failed+=('2 (login with Google)')
+  if [ "${1:-}" != rules ]; then
+    say '2 of 5: the login with email and with Google'
+    again fire deploy --only auth --project "$project" --non-interactive < /dev/null || failed+=('2 (login with Google)')
+  fi
   say '3 of 5: the database and its rules'
   again fire deploy --only firestore --project "$project" --non-interactive < /dev/null || failed+=('3 (database)')
+  if [ "${1:-}" = rules ]; then
+    [ ${#failed[@]} = 0 ] || stop 'The rules could not be changed. Send a picture of this page to Claude.'
+    say "ALL DONE. No limit for: $admin"
+    return
+  fi
   say '4 of 5: the address of the site'
   { again allow_site && echo "$SITE is allowed"; } || failed+=("4 ($SITE)")
   say '5 of 5: the settings for the site'
@@ -107,7 +125,8 @@ JSON
   if [[ $settings == *apiKey* ]]; then echo "$settings"; else failed+=('5 (settings)'); fi
 
   [ ${#failed[@]} = 0 ] || stop "This did not work: ${failed[*]}. Send a picture of this page to Claude."
-  say 'ALL DONE. Tell Claude: it is done.'
+  say "ALL DONE. No limit for: $admin"
+  echo 'Tell Claude: it is done.'
 }
 
 main "$@"
