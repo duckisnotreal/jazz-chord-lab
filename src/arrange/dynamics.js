@@ -53,6 +53,7 @@ export function dynamics(bars) {
   let at = score.indexOf(Math.min(...score));
   const marks = [states[at].m];
   for (const from of back.reverse()) marks.unshift(states[(at = from[at])].m);
-  const first = touch.findIndex((v) => v !== null);
-  return marks.flatMap((m, bar) => (bar === first || (bar > first && m !== marks[bar - 1]) ? [{ bar, mark: MARKS[m][0] }] : []));
+  // A bar without a strike has no place for a mark: it stands where the music goes on.
+  let last = -1;
+  return marks.flatMap((m, bar) => (touch[bar] === null || m === last ? [] : [{ bar, mark: MARKS[(last = m)][0] }]));
 }
