@@ -3,9 +3,9 @@ import { songsLeft } from './limits.js';
 import { deviceMark, networkMark } from './marks.js';
 
 /**
- * off: this site has no login. loading: nobody knows yet. out: nobody is logged in. unconfirmed: the mail address
+ * loading: nobody knows yet. out: nobody is logged in. unconfirmed: the mail address
  * is not confirmed. in: logged in. lost: the service cannot be reached.
- * @typedef {'off'|'loading'|'out'|'unconfirmed'|'in'|'lost'} Phase
+ * @typedef {'loading'|'out'|'unconfirmed'|'in'|'lost'} Phase
  */
 /** @typedef {{phase:Phase, email:string, admin:boolean, left:number, limit:''|'person'|'device'|'network'}} State */
 
@@ -13,7 +13,7 @@ const TRIES = 3;
 const PAUSE = 1500; // ms between them
 
 /** An account for a site without a login: everything is open. */
-export const OPEN = { state: /** @type {State} */ ({ phase: 'off', email: '', admin: true, left: Infinity, limit: '' }), may: async () => true, take: async () => 'yes' };
+export const OPEN = { on: false, mayStart: () => true, may: async () => true, take: async () => 'yes' };
 
 /**
  * @param {{connect:()=>Promise<any>, marks?:()=>Promise<{device:string, network:string}>, pause?:number}} from

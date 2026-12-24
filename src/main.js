@@ -1,10 +1,13 @@
 // Tab routing: show #transcribe, #jazzier, #band or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the four tabs.
+// In the browser it also starts the four tabs, and the login on a site that has one.
 import { initTranscribe } from './ui/transcribe.js';
 import { initJazzier } from './ui/jazzier.js';
 import { initBand } from './ui/band.js';
 import { initEar } from './ui/ear.js';
 import { initLanguage } from './i18n.js';
+import { initAccount } from './ui/account.js';
+import { createAccount, OPEN } from './account/account.js';
+import { FIREBASE } from './account/config.js';
 
 const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
 
@@ -34,8 +37,14 @@ function route() {
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', route);
   route();
+  let account = OPEN;
+  if (FIREBASE) {
+    const login = createAccount({ connect: async () => (await import('./account/service.js')).createService(FIREBASE) });
+    account = initAccount((id) => document.getElementById(id), login);
+    login.start();
+  }
   const transcribe = document.getElementById('transcribe');
-  if (transcribe) initTranscribe(transcribe);
+  if (transcribe) initTranscribe(transcribe, account);
   const jazzier = document.getElementById('jazzier');
   if (jazzier) initJazzier(jazzier);
   const band = document.getElementById('band');

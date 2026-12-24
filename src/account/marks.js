@@ -7,12 +7,13 @@ const DEVICE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const KEPT = 400 * 24 * 3600; // s, the longest a browser keeps a cookie
 export const UNKNOWN = 'unknown';
 
-const sha256 = async (data) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async (data) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
 
 /** The mark of a song, from its sound. @param {ArrayBufferView} pcm */
 export const songMark = (pcm) => sha256(pcm);
 /** For a song that is still being played. */
-export const newSongMark = () => sha256(crypto.getRandomValues(new Uint8Array(32)));
+export const newSongMark = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
 /** Kept in more than one place: a browser may clear one of them. */
 const PLACES = [
