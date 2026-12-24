@@ -134,7 +134,7 @@ export function initTranscribe(root) {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
-    runId: 0, arrangeId: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
+    runId: 0, arrangeId: 0, /** the run whose arrangement is on its way */ arranging: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
     /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
@@ -346,6 +346,7 @@ export function initTranscribe(root) {
     setStatus('Arranging', { progress: 85 });
     await nextFrame();
     let arr;
+    state.arranging = run;
     try {
       arr = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });
@@ -353,6 +354,8 @@ export function initTranscribe(root) {
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't arrange the score: ${err.message}`, { error: true, retry: rearrange });
       return;
+    } finally {
+      if (state.arranging === run) state.arranging = 0;
     }
     if (run !== state.arrangeId) return;
     arr = barFix.take(arr);
@@ -371,36 +374,36 @@ export function initTranscribe(root) {
     }
     setStatus('Writing the score', { progress: 96 });
     await nextFrame();
+    await write(run);
+    // The chord network was still on its way: once more when it is here.
+    if (arr.byRules) chordsReady().then(() => cache === state.cache && state.arr?.byRules && !state.arranging && rearrange(), () => {});
+  };
+
+  /** Draw the arrangement there is; false when a newer one is on its way. */
+  const write = async (run) => {
+    const { arr, cache } = state;
+    if (run !== state.arrangeId) return false;
     try {
-      const drawn = await score.render(arr, cache.title, () => run === state.arrangeId);
-      if (!drawn) return;
+      if (!(await score.render(arr, cache.title, () => run === state.arrangeId))) return false;
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't draw the score: ${err.message}`, { error: true, retry: rearrange });
-      return;
+      return false;
     }
-    if (run !== state.arrangeId) return;
+    if (run !== state.arrangeId) return false;
     compare.show(arr, cache.src);
     $('tx-score-area').dataset.ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
-    // The chord network was still on its way: once more when it is here.
-    if (arr.byRules) chordsReady().then(() => run === state.arrangeId && cache === state.cache && rearrange(), () => {});
+    return true;
   };
 
-  /** The same music with other barlines. */
+  /** The same music with other barlines. An arrangement that is on its way will have them too. */
   const redraw = async (arr, t) => {
+    if (state.arranging) return;
     const run = ++state.arrangeId;
     state.arr = arr;
-    try {
-      if (!(await score.render(arr, state.cache.title, () => run === state.arrangeId))) return;
-    } catch (err) {
-      if (run === state.arrangeId) setStatus(`Couldn't draw the score: ${err.message}`, { error: true, retry: rearrange });
-      return;
-    }
-    if (run !== state.arrangeId) return;
-    compare.show(arr, state.cache.src);
-    compare.seek(t);
+    if (await write(run)) compare.seek(t);
   };
 
   const runPipeline = async (pcm, sr, title) => {
