@@ -67,6 +67,21 @@ test('arrange: in swing chords struck early do not move the beat, however many',
   assert.ok(barsRight(jazz(32, () => true, swung, 0.667), 32, 0.5, 2) >= 30);
 });
 
+test('arrange: a tune played behind the beat over a light swing does not move the beat', () => {
+  // 60 ms late at 170 with the "and" at 0.6, and three of four chords struck early.
+  const beat = 60 / 170;
+  const played = jazz(32, (k) => k % 4, [0, 0.6, 1, 2, 2.6, 3], 0.6).map((n) => {
+    const late = n.midi >= 72 && n.amp === 0.8 ? 0.06 : 0;
+    return { ...n, start: 0.5 + (n.start - 0.5) * 2 * beat + late, end: 0.5 + (n.end - 0.5) * 2 * beat + late };
+  });
+  const { beats } = arrange(played, { net: chordNet() });
+  const on = beats.filter((t) => {
+    const at = (t - 0.5) / beat;
+    return Math.abs(at - Math.round(at)) < 0.3;
+  });
+  assert.ok(on.length > 0.8 * beats.length, `${on.length} of ${beats.length} beats`);
+});
+
 test('onTheBeat: too little to go by', () => {
   assert.deepEqual(onTheBeat([], [], []), []);
   assert.deepEqual(onTheBeat([0, 1], [], []), [0, 1]);

@@ -10,6 +10,7 @@ import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
+import { onTime } from '../analysis/laid-back.js';
 import { onTheBeat } from '../analysis/offbeat.js';
 import { makeSpans } from '../analysis/spans.js';
 import { DEFAULT_SPLIT, outline, topLine } from './outline.js';
@@ -173,26 +174,27 @@ export function arrange(notes, opts = {}) {
   let bpm;
   let beats;
   let read = null; // {key, chords} from the chord network
+  const steady = onTime(notes); // a tune behind the beat hides where the beat is
   if (opts.bpm) {
     bpm = opts.bpm;
-    beats = trackBeats(notes, bpm);
+    beats = trackBeats(steady, bpm);
   } else {
-    ({ bpm, beats } = estimateTempo(notes));
-    if (beats.length) beats = trackBeats(notes, bpm);
+    ({ bpm, beats } = estimateTempo(steady));
+    if (beats.length) beats = trackBeats(steady, bpm);
     if (opts.net && beats.length) {
       // The chords do not depend much on the tempo, and tell which one is right.
       read = readChords(notes, beats, opts.net, opts.others);
-      const better = chooseTempo(notes, bpm, read.chords.map((s) => s.start));
+      const better = chooseTempo(steady, bpm, read.chords.map((s) => s.start));
       if (better !== bpm) {
         bpm = better;
-        beats = trackBeats(notes, bpm);
+        beats = trackBeats(steady, bpm);
         read = null;
       }
     }
   }
   if (opts.net && beats.length) {
     read ??= readChords(notes, beats, opts.net, opts.others);
-    const better = onTheBeat(beats, read.chords, notes);
+    const better = onTheBeat(beats, read.chords, steady);
     if (better !== beats) {
       beats = better;
       read = readChords(notes, beats, opts.net, opts.others);
@@ -220,7 +222,7 @@ export function arrange(notes, opts = {}) {
     key = mainKey(keys, chords.at(-1).end);
   }
 
-  const { melody, voicing, bass } = parts(played, split);
+  const { melody, voicing, bass } = parts(steady, split);
   const bars = findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played });
   return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split };
 }
