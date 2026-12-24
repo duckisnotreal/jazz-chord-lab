@@ -1,19 +1,21 @@
 // Plays the band (browser): recorded notes for the tuned instruments, the kit
 // of drum-sounds.js, one room around them. Notes are given to the audio clock a
 // moment ahead, so players, volume and tempo can change while it plays.
+import { USUAL, levelOf } from '../audio/grand.js';
+import { createLimiter, createStage, firstSound } from '../audio/room.js';
 import { wakeSound } from '../audio/sound.js';
 import { DIVISIONS } from '../export/engrave.js';
 import { drumSound } from './drum-sounds.js';
 import { DRUM } from './parts.js';
 
-const SOUNDS = new URL('../../vendor/band/', import.meta.url);
-/** The recorded notes of each player, and how loud it stands in the band. */
+const SOUNDS = new URL('../../vendor/', import.meta.url);
+/** The recorded notes of each player, and how loud it stands in the band. even = what makes its files equally loud. */
 const NOTES = {
-  bass: { files: ['E1', 'G1', 'Bb1', 'Db2', 'E2', 'G2', 'Bb2', 'Db3', 'E3'], level: 2.1, fade: 0.09 },
-  sax: { files: ['D3', 'Gb3', 'Bb3', 'D4', 'Gb4', 'Bb4', 'D5'], level: 1.5, fade: 0.12 },
-  trumpet: { files: ['Bb3', 'D4', 'Gb4', 'Bb4', 'D5', 'Gb5'], level: 1.7, fade: 0.12 },
-  strings: { files: ['A3', 'Db4', 'F4', 'A4', 'Db5', 'F5', 'A5'], level: 0.8, fade: 0.35 },
-  piano: { files: ['C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5', 'Eb5', 'Gb5', 'A5'], level: 0.65, fade: 0.25 },
+  bass: { from: 'band/bass', files: ['E1', 'G1', 'Bb1', 'Db2', 'E2', 'G2', 'Bb2', 'Db3', 'E3'], level: 2.1, fade: 0.09 },
+  sax: { from: 'band/sax', files: ['D3', 'Gb3', 'Bb3', 'D4', 'Gb4', 'Bb4', 'D5'], level: 1.5, fade: 0.12 },
+  trumpet: { from: 'band/trumpet', files: ['Bb3', 'D4', 'Gb4', 'Bb4', 'D5', 'Gb5'], level: 1.7, fade: 0.12 },
+  strings: { from: 'band/strings', files: ['A3', 'Db4', 'F4', 'A4', 'Db5', 'F5', 'A5'], level: 0.8, fade: 0.35 },
+  piano: { from: 'piano/60', files: ['C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5', 'Eb5', 'Gb5', 'A5'], level: 0.75, fade: 0.25, even: (midi) => levelOf(midi, USUAL, USUAL) },
 };
 const PITCH = { C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
 const midiOf = (name) => PITCH[name.slice(0, -1)] + 12 * (Number(name.at(-1)) + 1);
@@ -45,39 +47,14 @@ export const inOrder = (parts) =>
     .flatMap(([id, events]) => events.flatMap((e) => e.notes.map((n) => ({ id, div: e.startDiv, end: e.startDiv + e.durDiv, midi: n.midi, amp: n.amp, only: e.only }))))
     .sort((a, b) => a.div - b.div);
 
-/** The room: noise that dies away, a little different left and right. */
-function room(ctx) {
-  const n = Math.round(ROOM_SECONDS * ctx.sampleRate);
-  const buffer = ctx.createBuffer(2, n, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const data = buffer.getChannelData(c);
-    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * Math.exp((-6.9 * i) / n) * Math.min(1, i / 400);
-  }
-  const node = ctx.createConvolver();
-  node.buffer = buffer;
-  return node;
-}
-
 /** Where everything is mixed: the direct sound, the room and a limiter. */
 export function createMix(ctx) {
-  const input = ctx.createGain();
-  const limiter = ctx.createDynamicsCompressor();
-  input.gain.value = LOUD;
-  limiter.threshold.value = -5;
-  limiter.knee.value = 5;
-  limiter.ratio.value = 12;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.12;
-  const wet = ctx.createGain();
-  wet.gain.value = ROOM;
-  const echo = room(ctx);
-  input.connect(limiter);
-  input.connect(echo).connect(wet).connect(limiter);
+  const limiter = createLimiter(ctx);
   limiter.connect(ctx.destination);
-  return input;
+  return createStage(ctx, limiter, { level: LOUD, wet: ROOM, seconds: ROOM_SECONDS });
 }
 
-/** Load the sounds of a player. @returns {Promise<Map<number, AudioBuffer>>} */
+/** Load the sounds of a player. @returns {Promise<Map<number, {buffer:AudioBuffer, begins:number}>>} begins = where the sound starts in it, s */
 export async function loadSounds(ctx, id) {
   if (id === 'drums') {
     return new Map(
@@ -85,15 +62,16 @@ export async function loadSounds(ctx, id) {
         const data = drumSound(midi, ctx.sampleRate);
         const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
         buffer.copyToChannel(data, 0);
-        return [midi, buffer];
+        return [midi, { buffer, begins: 0 }];
       }),
     );
   }
   const sounds = await Promise.all(
     NOTES[id].files.map(async (name) => {
-      const answer = await fetch(new URL(`${id}/${name}.mp3`, SOUNDS));
+      const answer = await fetch(new URL(`${NOTES[id].from}/${name}.mp3`, SOUNDS));
       if (!answer.ok) throw new Error(`no sound for ${id} ${name}`);
-      return [midiOf(name), await ctx.decodeAudioData(await answer.arrayBuffer())];
+      const buffer = await ctx.decodeAudioData(await answer.arrayBuffer());
+      return [midiOf(name), { buffer, begins: firstSound(buffer) }];
     }),
   );
   return new Map(sounds);
@@ -105,22 +83,24 @@ export function strike(ctx, out, sounds, { id, midi, amp }, at, dur) {
   const gain = ctx.createGain();
   source.connect(gain).connect(out);
   if (id === 'drums') {
-    source.buffer = sounds.get(midi);
+    source.buffer = sounds.get(midi).buffer;
     gain.gain.value = amp * DRUMS;
     source.start(at);
     return source;
   }
   const near = [...sounds.keys()].reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a));
-  const { level, fade } = NOTES[id];
-  source.buffer = sounds.get(near);
+  const { fade, even } = NOTES[id];
+  const level = NOTES[id].level * (even?.(near) ?? 1);
+  const { buffer, begins } = sounds.get(near);
+  source.buffer = buffer;
   source.playbackRate.value = 2 ** ((midi - near) / 12);
   // A long note may outlast its recording: it dies away before the end.
-  const longest = source.buffer.duration / source.playbackRate.value - fade - 0.05;
+  const longest = (buffer.duration - begins) / source.playbackRate.value - fade - 0.05;
   const end = at + Math.min(dur, longest);
   gain.gain.setValueAtTime(amp * level, at);
   gain.gain.setValueAtTime(amp * level, end);
   gain.gain.linearRampToValueAtTime(0, end + fade);
-  source.start(at);
+  source.start(at, begins);
   source.stop(end + fade + 0.02);
   return source;
 }

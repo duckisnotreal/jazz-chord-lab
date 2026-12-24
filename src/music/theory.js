@@ -7,7 +7,7 @@
 /** @typedef {{start:number,end:number,notes:Note[],chord:ChordGuess,candidates:ChordGuess[],unsure:boolean}} ChordSpan */
 /** bar = how many beats a bar has and which beat is the first beat 1.
  * keys = where the song moves to another key, from the start on; key is the one it is in most.
- * @typedef {{bpm:number,beats:number[],bar?:{perBar:number,first:number},key:Key,keys?:{start:number,key:Key}[],chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number}} Arrangement */
+ * @typedef {{bpm:number,beats:number[],bar?:{perBar:number,first:number},key:Key,keys?:{start:number,key:Key}[],chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number,touched?:boolean}} Arrangement   // touched: amp is how hard each key was struck, not only how sure the ear is */
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

@@ -446,7 +446,7 @@ const PARTS = {
     check(await hears(page), 'it plays again after another app took the sound');
     const slow = await open({ context });
     await slow.addInitScript(listen);
-    await slow.route(/vendor\/band\/piano/, () => {}); // no answer, ever
+    await slow.route(/vendor\/piano/, () => {}); // no answer, ever
     await taps(slow, 'without the recordings');
   },
 
@@ -619,11 +619,12 @@ const PARTS = {
     say(`heard with the piano model in ${Math.round((Date.now() - begin) / 1000)} s`);
     const heard = await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check(/^Dm9 G13 Cmaj9$/.test(heard), `the chords are right (${heard})`);
-    const pitches = await page.evaluate(async () => {
+    const { pitches, marks } = await page.evaluate(async () => {
       const xml = await (await fetch(document.querySelector('#tx-dl-xml').href)).text();
-      return [...xml.matchAll(/<voice>1<\/voice>/g)].length;
+      return { pitches: [...xml.matchAll(/<voice>1<\/voice>/g)].length, marks: [...xml.matchAll(/<dynamics><(\w+)\/>/g)].map((x) => x[1]) };
     });
     check(pitches >= 7, `the melody is on the sheet (${pitches} notes)`);
+    check(marks.length === 1, `the sheet says how loud it is played (${marks})`);
   },
 
   /** Every kind of chord is written on the drawn sheet as everywhere else on the site. */

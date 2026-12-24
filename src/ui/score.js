@@ -15,7 +15,7 @@ const SCROLL_ROOM = 90; // px
 const PLAYER_ROOM = 130; // px at the bottom, behind the player
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
-const PAPER_PIANO = 1.25;
+const PAPER_PIANO = 1.08;
 const PAPER_BAND = 0.85;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
@@ -40,6 +40,7 @@ function nameChords(lib, rules) {
   rules.setChordSymbolLabelText(ChordSymbolEnum.majorsixth, '6');
   rules.setChordSymbolLabelText(ChordSymbolEnum.majorminor, 'mMaj7');
   rules.setChordSymbolLabelText(ChordSymbolEnum.augmentedseventh, '7\u266f5');
+  rules.RenderMeasureNumbersOnlyAtSystemStart = true;
   rules.CustomChords.length = 0;
   for (const { name, kind, add, alter, subtract } of chordNames()) rules.addChordName(prettySymbol(name), kind.replace(/-/g, ''), signs(add), signs(alter), signs(subtract));
 }
@@ -149,6 +150,8 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     if (paper) {
       osmd.Zoom = names ? PAPER_BAND : PAPER_PIANO;
       osmd.render();
+      // The question marks over unsure chords are for the screen, where the other names are one tap away.
+      for (const text of el.querySelectorAll('svg text')) if (text.textContent === '?') text.remove();
     } else {
       drawnWidth = 0;
       draw();

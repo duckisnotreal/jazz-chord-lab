@@ -36,7 +36,7 @@ export function createSteps() {
       const net = await chordNet(SHEET_PATIENCE);
       const arr = arrange(notes, { split, bpm, heard, net, others });
       onCheck();
-      return { ...verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }), byRules: !net };
+      return { ...verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }), byRules: !net, touched: Boolean(close) };
     },
     /** Load the chord network. */
     ready: () => loadChordNet().then(() => true),
