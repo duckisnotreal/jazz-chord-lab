@@ -50,7 +50,7 @@ export function sheetNotes(arr) {
     notes.push(x);
   }
   const bars = Array.from({ length: measures }, (_, i) => seconds(i * measure));
-  const pedal = !swing && arr.bpm < PEDAL_UP_FROM;
+  const pedal = arr.pedal ?? (!swing && arr.bpm < PEDAL_UP_FROM);
   return { notes: ringing(notes, { chords: arr.chords, bars, pedal }), bars, length: Math.max(0, ...notes.map((x) => x.end)) };
 }
 

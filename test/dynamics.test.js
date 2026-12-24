@@ -49,4 +49,8 @@ test('the sheet file has the marks at the first note of their bar, and only when
   assert.ok(inBar[0] && inBar[6] && inBar[0] !== inBar[6]);
   assert.ok(xml.split('<measure ')[7].indexOf('<dynamics>') < xml.split('<measure ')[7].indexOf('<note>'), 'before the first note');
   assert.ok(!toMusicXML(arr).includes('<dynamics>'));
+  // The pedal: one word at the start, when it is down for a good part of the music.
+  const feet = Array.from({ length: 12 }, (_, i) => ({ start: 2 * i + 0.1, end: 2 * i + 2 }));
+  const words = (pedal) => [...toMusicXML({ ...arr, pedal }).matchAll(/con Ped\./g)].length;
+  assert.deepEqual([words(feet), words(feet.slice(0, 2)), words([]), words(undefined)], [1, 0, 0, 0]);
 });

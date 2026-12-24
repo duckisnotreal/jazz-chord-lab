@@ -146,6 +146,16 @@ const octaveXml = (type, staff, offset) =>
 /** The end of the piece, after the last bar. */
 export const END = '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
 
+const PEDALLED = 0.4; // of the music with the pedal down: the sheet says so
+/** Whether the piece is played with the pedal. @param {{start:number, end:number}[]} pedal @param {number} from @param {number} to s */
+function withPedal(pedal, from, to) {
+  const down = pedal.reduce((sum, p) => sum + Math.max(0, Math.min(to, p.end) - Math.max(from, p.start)), 0);
+  return to > from && down / (to - from) >= PEDALLED;
+}
+const pedalXml = (offset) =>
+  '<direction placement="below"><direction-type><words font-style="italic">con Ped.</words></direction-type>' +
+  `${offset ? `<offset>${offset}</offset>` : ''}<staff>2</staff></direction>`;
+
 function unsureXml(offset) {
   return (
     '<direction placement="above"><direction-type><words>?</words></direction-type>' +
@@ -301,7 +311,7 @@ export const fileXml = (title, partList, parts) =>
  * @returns {string}
  */
 export function toMusicXML(arr, meta = {}) {
-  const { voices, chords, measures, measure, swing, keys } = engrave(arr);
+  const { voices, chords, measures, measure, swing, keys, seconds } = engrave(arr);
   const total = measures * measure;
 
   const keyOf = (div) => keyIn(keys, div);
@@ -324,6 +334,7 @@ export function toMusicXML(arr, meta = {}) {
     ]);
     return { staff, signs, shifts };
   });
+  if (arr.pedal && withPedal(arr.pedal, seconds(0), seconds(total))) staves[1].shifts.push({ div: Math.min(...voices[5].map((e) => e.startDiv), total - 1), xml: pedalXml });
   const inBar = (list, lo) => list.filter((k) => (k.after ? k.div > lo && k.div <= lo + measure : k.div >= lo && k.div < lo + measure));
 
   if (arr.touched) {

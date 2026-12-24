@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { averageScores, bestNotes, possibleNotes, settle } from '../src/hear/decode.js';
+import { averageScores, bestNotes, possibleNotes, settle, settlePedal } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
 import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
 import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
@@ -241,4 +241,16 @@ test('the test tune: a device that hears it wrong is found out', () => {
   assert.equal(hearsRight(right.map((x) => ({ ...x, start: x.start + 0.1 }))), false);
   assert.equal(hearsRight(right.map((x, i) => (i % 5 ? x : { ...x, midi: x.midi + 1 }))), false);
   assert.equal(hearsRight([...right, { midi: 90, start: 3 }, { midi: 30, start: 5 }]), false);
+});
+
+test('the pedal: held over the edge of a piece it is one, and each moment is told by the piece that has it in its middle', () => {
+  const size = PIECE;
+  const pieces = [
+    { at: 0, pedal: [[10, 100], [480, 689]] },
+    { at: STEP, pedal: [[480, 700], [702, 800], [1020, 1033]] }, // the last one is only half heard at the edge
+    { at: 2 * STEP, pedal: [[688, 800], [1000, 1200]] },
+  ];
+  const s = (f) => Math.round(f * FRAME * 1000);
+  assert.deepEqual(settlePedal(pieces, size).map(({ start, end }) => [Math.round(start * 1000), Math.round(end * 1000)]), [[10, 100], [480, 700], [702, 800], [1000, 1200]].map((p) => p.map(s)));
+  assert.deepEqual(settlePedal([], size), []);
 });

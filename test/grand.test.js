@@ -58,6 +58,16 @@ test('ringing: the foot holds the chord until the next one, and lets go of what 
   dry.forEach((y, i) => assert.ok(y.until <= notes[i].end + 0.05 && y.until >= notes[i].end - 1e-9));
 });
 
+test('ringing: a pedal that was heard is followed', () => {
+  const x = (start, end, midi) => ({ start, end, midi });
+  const until = (notes, pedal) => ringing(notes, { chords: [], bars: [0, 2, 4], pedal }).map((y) => Math.round(100 * y.until) / 100);
+  const pedal = [{ start: 0.1, end: 2.05 }, { start: 2.15, end: 3.9 }];
+  assert.deepEqual(until([x(0, 0.5, 48), x(1, 1.5, 64), x(2, 2.5, 50)], pedal), [2.05, 2.05, 3.9]);
+  assert.deepEqual(until([x(0, 0.5, 48)], []), [0.54], 'played without it');
+  assert.deepEqual(until([x(1, 2.2, 60)], pedal), [2.24], 'written a little too long: the next pedal is not for this note');
+  assert.deepEqual(until([x(0, 0.5, 48), x(1, 1.5, 48)], pedal), [1, 2.05], 'a key that is struck again');
+});
+
 test('room: walls first, then an echo that dies away, not the same on both sides', () => {
   let seed = 7;
   const [left, right] = answer(8000, 1, () => (seed = (seed * 16807) % 2147483647) / 2147483647);

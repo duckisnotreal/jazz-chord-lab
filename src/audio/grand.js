@@ -52,16 +52,19 @@ export function touches(notes) {
 const CATCH = 0.07; // s after the new chord: the foot goes up with it, and down again
 const LONGEST = 6; // s
 const TOUCHING = 0.04; // s that a note goes on under the next one
+const LATE = 0.25; // s: a pedal that goes down this shortly before the written end is for the next notes
 /**
- * What the foot does: notes of the chord ring until the chord or the bar changes. Notes beside the chord end when their
- * key is let go, or they would blur it. Without a pedal (swing) every key ends as it is written.
+ * What the foot does. When it was heard, notes ring as long as it held them. When it is only known that there is a pedal,
+ * notes of the chord ring until the chord or the bar changes; notes beside the chord end when their key is let go, or
+ * they would blur it. Without a pedal (swing) every key ends as it is written.
  * @template {{start:number, end:number, midi:number}} T
  * @param {T[]} notes by start
- * @param {{chords:{start:number, end:number, chord:{tones?:number[], bass?:number|null}}[], bars:number[], pedal:boolean}} song
+ * @param {{chords:{start:number, end:number, chord:{tones?:number[], bass?:number|null}}[], bars:number[], pedal:boolean|{start:number, end:number}[]}} song
  * @returns {(T & {until:number})[]} until = when the string is quiet
  */
 export function ringing(notes, { chords, bars, pedal }) {
   const changes = [...new Set([...chords.map((s) => s.start), ...bars])].sort((a, b) => a - b);
+  const heard = Array.isArray(pedal) ? pedal : null;
   const next = new Map(); // key -> when it is struck again
   let c = changes.length;
   let s = chords.length - 1;
@@ -72,7 +75,8 @@ export function ringing(notes, { chords, bars, pedal }) {
     const inChord = tones.includes(pc(x.midi)) || pc(x.midi) === bass;
     const lift = c < changes.length ? changes[c] + CATCH : Infinity;
     let until = x.end + TOUCHING;
-    if (pedal && inChord) until = Math.max(until, Math.min(lift, x.start + LONGEST));
+    if (heard) until = Math.max(until, Math.min(x.start + 2 * LONGEST, heard.find((p) => p.start < x.end - LATE && x.end < p.end)?.end ?? 0));
+    else if (pedal && inChord) until = Math.max(until, Math.min(lift, x.start + LONGEST));
     until = Math.min(until, next.get(x.midi) ?? Infinity);
     next.set(x.midi, x.start);
     return { ...x, until: Math.max(until, x.start + 0.05) };

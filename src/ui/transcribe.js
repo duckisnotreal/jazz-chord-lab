@@ -371,6 +371,7 @@ export function initTranscribe(root, account = OPEN) {
       arr = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });
       });
+      if (cache.pedal) arr.pedal = cache.pedal;
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't arrange the score: ${err.message}`, { error: true, retry: rearrange });
       return;
@@ -466,7 +467,7 @@ export function initTranscribe(root, account = OPEN) {
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
       let shown = false;
-      const show = async (notes, close, second) => {
+      const show = async (notes, close, { second, pedal } = {}) => {
         // The first sheet of a song counts as one of the free songs.
         while (notes.length >= COUNTS_FROM) {
           const answer = await account.take(song, goOn);
@@ -478,7 +479,7 @@ export function initTranscribe(root, account = OPEN) {
           setStatus('One moment', { progress: 0 });
         }
         shown = true;
-        state.cache = { notes, close, second, src, title };
+        state.cache = { notes, close, second, pedal, src, title };
         await rearrange();
       };
       let light = null; // what the quick ear heard
@@ -547,7 +548,7 @@ export function initTranscribe(root, account = OPEN) {
         if (stale()) return;
         const notes = await heard?.correct(light).catch(() => null);
         if (stale()) return;
-        if (notes) await show(notes, true, light);
+        if (notes) await show(notes, true, { second: light });
         else if (!shown) await show(light, false);
         corrected = Boolean(notes);
       };
@@ -622,7 +623,7 @@ export function initTranscribe(root, account = OPEN) {
       clearTimeout(watch);
       await rescue;
       if (stale()) return run;
-      if (close) await show(close, true);
+      if (close) await show(close.notes, true, { pedal: close.pedal });
       else {
         if (!corrected && !careful) await together();
         if (stale()) return run;

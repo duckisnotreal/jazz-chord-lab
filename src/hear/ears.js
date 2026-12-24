@@ -123,20 +123,21 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
 
 /**
  * The close ear on a whole recording.
- * @returns {Promise<Note[]|null>} null when stopped, or when this does not sound like
- *   a piano to it (then the quick ear is better)
+ * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[]}|null>} null when stopped, or when this does not sound
+ *   like a piano to it (then the quick ear is better); pedal: when the right pedal is down
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
-  const { notes, engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
+  const { notes, pedal = [], engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   if (!notes || shouldStop()) return null;
   if (seconds) keepSpeed({ engine, seconds }); // what it really took
-  const close = notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune }));
+  const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
+  const close = notes.map(inTime);
   const from = Math.max(0, Math.floor(pcm.length / 2 - (SAMPLE / 2) * BP_SR));
   const part = pcm.slice(from, from + SAMPLE * BP_SR);
   const quick = await exclusive(() => detectNotes(part, undefined, { shouldStop, tune }));
   const at = from / BP_SR;
   const sure = cleanNotes(quick, { pcm: part, sr: BP_SR, tune }).map((x) => ({ ...x, start: x.start + at }));
-  return agreement(sure, close) < AGREE ? null : close;
+  return agreement(sure, close) < AGREE ? null : { notes: close, pedal: pedal.map(inTime) };
 }
 
 /** The close ear on the newest seconds; see hearLive. */

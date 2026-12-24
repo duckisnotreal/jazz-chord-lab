@@ -156,10 +156,10 @@ const jobs = {
     phone ||= Boolean(small);
     const took = [];
     const heard = []; // kept when an engine has to start again
-    const notes = await withEngine(post, engine, (listener) =>
+    const all = await withEngine(post, engine, (listener) =>
       listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
     took.sort((a, b) => a - b);
-    return { notes, seconds: took[took.length >> 1] ?? 0 };
+    return { notes: null, ...all, seconds: took[took.length >> 1] ?? 0 };
   },
   async live({ session, pcm, from, now, tune, engine, phone: small }, post) {
     phone ||= Boolean(small);
