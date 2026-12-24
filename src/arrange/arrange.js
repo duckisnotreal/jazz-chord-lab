@@ -187,6 +187,7 @@ export function arrange(notes, opts = {}) {
       if (starts.length > 2) ({ bpm, beats } = settleTempo(heardBeats, weighTempos(steady, bpm, starts), hear));
       if (beats !== heardBeats.beats) read = null;
     }
+    bpm = opts.bpm ?? bpm;
   } else if (opts.bpm) {
     bpm = opts.bpm;
     beats = trackBeats(steady, bpm);

@@ -12,11 +12,13 @@ const SCALE = [0, 2, 4, 5, 7, 9, 11];
 // standards keep one signature, as they are printed.
 const CHANGE = 7;
 const LONGEST = 1.5; // bars, a longer chord does not say more
+const SLOW = 100; // beats a minute: a slower song is weighed as if it were this fast, so the count does not matter
 const HOME = 0.35; // a chord on I (or vi, the home of the relative minor) speaks for the key
-// How long a part must be for a signature of its own, in seconds and in bars of four.
-const PART = { s: 16, bars: 8 };
-const VISIT = { s: 28, bars: 15 }; // when it comes home again: the bridge of a jazz tune
-const NEXT_DOOR = { s: 45, bars: 24 }; // one flat or sharp more or less: such keys share six of seven notes
+// How long a part must be for a signature of its own, in seconds and in bars of four. `sure` seconds are enough
+// for any number of bars: a slow song has few of them, and it can be counted fast or slow.
+const PART = { s: 16, bars: 8, sure: 30 };
+const VISIT = { s: 28, bars: 15, sure: 45 }; // when it comes home again: the bridge of a jazz tune
+const NEXT_DOOR = { s: 45, bars: 24, sure: 90 }; // one flat or sharp more or less: such keys share six of seven notes
 
 /** The scale of a key as the tonic of its major key: A minor and C major have the same signature. */
 export const signature = (key) => pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic);
@@ -52,7 +54,7 @@ export function keyChanges(notes, spans, key, { change = CHANGE, bpm = 120 } = {
   let cost = Array(12).fill(0);
   const from = [];
   for (const s of chords) {
-    const weight = Math.min(LONGEST, ((s.end - s.start) * bpm) / 240);
+    const weight = Math.min(LONGEST, ((s.end - s.start) * Math.max(bpm, SLOW)) / 240);
     const bad = misfit(s.chord);
     const best = cost.indexOf(Math.min(...cost));
     const back = cost.map((c, k) => (c <= cost[best] + change ? k : best));
@@ -75,11 +77,13 @@ export function keyChanges(notes, spans, key, { change = CHANGE, bpm = 120 } = {
       return out;
     }, []);
   };
-  const enough = (p, { s, bars }) => long(p) >= s && (long(p) * bpm) / 240 >= bars;
+  const enough = (p, { s, bars, sure }) => long(p) >= sure || (long(p) >= s && (long(p) * bpm) / 240 >= bars);
   parts = parts.filter((p) => enough(p, PART));
   join();
   for (;;) {
-    const visits = parts.filter((p, i) => i && parts[i + 1] && steps(parts[i + 1].sig, parts[i - 1].sig) <= 1 && !enough(p, VISIT));
+    // Going back to a key that has a long part of its own is no visit.
+    const known = (p) => parts.some((q) => q !== p && q.sig === p.sig && enough(q, VISIT));
+    const visits = parts.filter((p, i) => i && parts[i + 1] && steps(parts[i + 1].sig, parts[i - 1].sig) <= 1 && !enough(p, VISIT) && !known(p));
     if (!visits.length) break;
     const shortest = visits.reduce((a, b) => (long(b) < long(a) ? b : a));
     parts = parts.filter((p) => p !== shortest);

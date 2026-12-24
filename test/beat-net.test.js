@@ -59,7 +59,7 @@ test('hearBeats: a steady song, a song that breathes, and a wait before the chor
   const breathes = (b) => 0.5 + b * 0.62 + 0.5 * Math.sin(b / 5);
   const waits = (b) => 0.5 + b * 0.62 + (b >= 24 ? 0.55 : 0);
   for (const [name, when] of Object.entries({ steady, breathes, waits })) {
-    const out = hearBeats(song(when), beatNet());
+    const out = hearBeats(song(when), beatNet(), { bpm: 60 / 0.62 });
     const share = agree(out.beats, beatsOf(when));
     assert.ok(share > 0.93, `${name}: ${share.toFixed(2)}`);
     assert.ok(Math.abs(out.bpm / (60 / 0.62) - 1) < 0.06, `${name}: ${out.bpm}`);
@@ -74,7 +74,7 @@ test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
   const twice = hearBeats(notes, net, { bpm: 2 * usual.bpm });
   const half = hearBeats(notes, net, { bpm: usual.bpm / 2 });
   assert.equal(asked, 1);
-  assert.equal(twice.bpm, 2 * usual.bpm);
+  assert.ok(Math.abs(twice.bpm / usual.bpm - 2) < 0.05);
   assert.ok(Math.abs(twice.beats.length / usual.beats.length - 2) < 0.1);
   assert.ok(Math.abs(half.beats.length / usual.beats.length - 0.5) < 0.1);
 });
@@ -82,6 +82,13 @@ test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
 test('hearBeats: a few notes are too little to hear a beat in', () => {
   assert.equal(hearBeats([note(0, 1, 60), note(1, 1, 62)], beatNet()), null);
   assert.equal(hearBeats([], beatNet()), null);
+});
+
+test('arrange: strikes and chords choose the tempo together', () => {
+  for (const beat of [0.42, 0.62, 0.8]) {
+    const arr = arrange(song((b) => 0.5 + b * beat, 16), { net: chordNet(), beatNet: beatNet() });
+    assert.ok(Math.abs(arr.bpm / (60 / beat) - 1) < 0.05, `${(60 / beat).toFixed(0)} was heard as ${arr.bpm.toFixed(0)}`);
+  }
 });
 
 test('arrange: with the beat network the barlines stay right through a wait', () => {

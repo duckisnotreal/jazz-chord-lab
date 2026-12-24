@@ -343,9 +343,15 @@ export function toMusicXML(arr, meta = {}) {
   const inBar = (list, lo) => list.filter((k) => (k.after ? k.div > lo && k.div <= lo + measure : k.div >= lo && k.div < lo + measure));
 
   if (arr.followed) {
-    // Where the player slows down and goes on.
-    const beats = Array.from({ length: total / DIVISIONS }, (_, b) => seconds((b + 1) * DIVISIONS) - seconds(b * DIVISIONS));
-    for (const { beat, mark } of tempoMarks(beats)) marks.push({ div: beat * DIVISIONS, xml: (off) => tempoWordXml(mark, off) });
+    // Where the player slows down and goes on: told by the beats as they were heard, before every bar got its four.
+    const end = seconds(Math.max(...Object.values(voices).flat().map((e) => e.startDiv))); // after the last strike nothing is heard of the beat
+    const heard = (arr.bar?.found?.beats ?? arr.beats).filter((t) => t <= end + 0.05);
+    const written = Array.from({ length: total / DIVISIONS }, (_, b) => seconds(b * DIVISIONS));
+    for (const { beat, mark } of tempoMarks(heard.slice(1).map((t, i) => t - heard[i]))) {
+      const far = written.map((t) => Math.abs(t - heard[beat]));
+      const at = far.indexOf(Math.min(...far));
+      marks.push({ div: at * DIVISIONS, xml: (off) => tempoWordXml(mark, off) });
+    }
   }
   if (arr.touched) {
     // How loud: at the first note of the bar where it changes, between the staves.

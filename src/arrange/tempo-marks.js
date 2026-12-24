@@ -4,8 +4,8 @@
 
 const AROUND = 12; // beats on both sides that tell what is usual here
 const SLOWER = 1.1; // this much longer than usual: the slowing has begun
-const CLEARLY = 1.3; // at least one beat gets this long ...
-const TOGETHER = 0.7; // ... and all of them together cost this many beats
+const CLEARLY = 1.15; // at least one beat gets this long ...
+const TOGETHER = 0.8; // ... and all of them together cost this many beats
 const FEWEST = 2; // beats
 const BACK = 1.08; // close enough to usual again
 const APART = 24; // beats between two of them

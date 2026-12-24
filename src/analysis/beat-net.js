@@ -187,10 +187,11 @@ const FRAME = 0.015; // seconds
 const SHORT = 0.25; // the shortest and the longest beat, in seconds: 240 and 43 a minute
 const LONG = 1.4;
 const EMPTY = -1.2; // what a beat without a strike counts
-const OFF = 0.02; // seconds; how exactly a beat lands on its strike
+const OFF = 0.012; // seconds; how exactly a beat lands on its strike
 const REACH = 4; // frames around a strike in which it can be the beat
 const SPREAD = 0.06; // how much a beat may differ from the one before (as a logarithm)
 const JUMP = 0.16; // and never by more than this
+const CHANGE = 0.3; // what any change costs: without it the beat slides over to the notes between the beats
 
 /**
  * The likeliest row of beats through what the network says about each strike.
@@ -226,7 +227,7 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
   const D = Math.max(1, Math.round(long / FRAME) - shortest + 1);
   const step = Math.log(PERIODS[1] / PERIODS[0]);
   const at = Array.from({ length: D }, (_, k) => Math.max(0, Math.min(K - 1.001, Math.log(((k + shortest) * FRAME) / PERIODS[0]) / step)));
-  // Which lengths may follow each other and what that costs. One frame more or less is free.
+  // Which lengths may follow each other and what that costs. One frame more or less is no change of tempo.
   const from0 = new Int32Array(D);
   const cost = at.map((_, k) => {
     const out = [];
@@ -235,7 +236,7 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
       const r = Math.abs(a - b) <= 1 ? 0 : Math.log(a > b ? (a - 1) / b : b / (a + 1));
       if (r > JUMP) continue;
       if (!out.length) from0[k] = m;
-      out.push(0.5 * (r / SPREAD) ** 2);
+      out.push((a === b ? 0 : CHANGE) + 0.5 * (r / SPREAD) ** 2);
     }
     return Float32Array.from(out);
   });
@@ -296,7 +297,8 @@ const said = new WeakMap(); // what the network said about a performance: arrang
  * @param {ReturnType<typeof createBeatNet>} net
  * @param {{bpm?:number, of?:object}} [opts] bpm = the tempo, when it is known; of = the performance the notes come
  *   from: the network listens to it only once
- * @returns {{bpm:number, beats:number[], fit:number}|null} fit = how well they fit, for each second of music
+ * @returns {{bpm:number, beats:number[], fit:number}|null} bpm = the usual tempo of these beats, fit = how well they
+ *   fit, for each second of music
  */
 export function hearBeats(notes, net, { bpm, of = notes } = {}) {
   let read = said.get(of);
@@ -312,7 +314,7 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
   const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
   while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);
   while (beats.at(-1) + usual < last) beats.push(beats.at(-1) + usual);
-  return { bpm: bpm ?? 60 / usual, beats: beats.map((x) => Math.round(x * 1e6) / 1e6), fit: score / Math.max(1, read.t.at(-1) - read.t[0]) };
+  return { bpm: 60 / usual, beats: beats.map((x) => Math.round(x * 1e6) / 1e6), fit: score / Math.max(1, read.t.at(-1) - read.t[0]) };
 }
 
 /**
@@ -338,8 +340,8 @@ export function barsSaid(of) {
 
 // Fast or slow is often a matter of taste to the network, while the chords tell it (tempo-choice.js).
 // But a tempo the network hears clearly less in the strikes needs more than that.
-const CLEARLY = 5; // fit; less than this below the best is no argument
-const DOUBT = 0.5; // what each point beyond it counts for
+const CLEARLY = 1; // fit; less than this below the best is no argument
+const DOUBT = 0.3; // what each point beyond it counts for
 
 /**
  * The beats at the tempo that both the strikes and the chords speak for.

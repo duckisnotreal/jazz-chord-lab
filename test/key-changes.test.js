@@ -82,3 +82,19 @@ test('the band changes key with the song', () => {
   const piano = bandToMusicXML(song, arrangeBand(song, { style: 'swing' })).split('<part ').at(-2).split('<measure ').slice(1);
   assert.deepEqual(piano.flatMap((b, i) => (b.includes('<fifths>') ? [[i, /<fifths>(-?\d)/.exec(b)[1]]] : [])), [[0, '0'], [12, '-5']]);
 });
+
+test('keyChanges: a slow song that goes back and forth between two keys, counted slow or fast', () => {
+  const chord = (root, kind) => ({ symbol: kind ? 'Fm' : 'F', root, tones: kind === 'm' ? [root, (root + 3) % 12, (root + 7) % 12] : [root, (root + 4) % 12, (root + 7) % 12] });
+  const flat = [[8, ''], [1, ''], [3, ''], [5, 'm']]; // Ab Db Eb Fm
+  const plain = [[5, ''], [10, ''], [0, ''], [2, 'm']]; // F Bb C Dm
+  const spans = [];
+  for (const [seconds, chords] of [[100, flat], [52, plain], [34, flat], [120, plain]]) {
+    const from = spans.at(-1)?.end ?? 0;
+    for (let k = 0; k < seconds / 2; k++) spans.push({ start: from + 2 * k, end: from + 2 * k + 2, chord: chord(...chords[k % 4]) });
+  }
+  const notes = spans.flatMap((s) => s.chord.tones.map((p) => ({ start: s.start, end: s.end, midi: 60 + p, amp: 0.6 })));
+  for (const bpm of [56, 112]) {
+    const keys = keyChanges(notes, spans, { tonic: 8, mode: 'major' }, { bpm });
+    assert.deepEqual(keys.map((k) => [k.start, k.key.tonic]), [[0, 8], [100, 5], [152, 8], [186, 5]], `at ${bpm}`);
+  }
+});

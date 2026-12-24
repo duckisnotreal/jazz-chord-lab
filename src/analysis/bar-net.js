@@ -11,7 +11,7 @@ const CLUES = 20;
 const PER_BAR = 4;
 const RING = 4; // s, how far back a held note is looked for
 // The beat network (beat-net.js) has an opinion too: it hears more of the music around each beat.
-const SAID = 0.8; // what it counts for
+const SAID = 0.4; // what it counts for
 const SURE = 6; // log odds; surer than this counts no more
 const SILENT = -3; // for a beat where nothing is struck
 

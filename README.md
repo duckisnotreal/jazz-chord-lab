@@ -71,7 +71,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - **Play** above the sheet plays what is written on a recorded grand piano, as hard as the keys were struck and with the pedal of the recording. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
-- **½× tempo** and **2× tempo:** many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
+- **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
 - Export as MusicXML or MIDI, or print the score.
 
 ## What the "?" means
