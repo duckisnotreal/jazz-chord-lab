@@ -5,6 +5,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash
 #
+# or, in a copy of the site: bash firebase/setup.sh
+#
 # It can be run again: what is there already stays.
 set -euo pipefail
 
@@ -42,7 +44,8 @@ allow_site() {
 main() {
   command -v gcloud > /dev/null || stop 'Run this in Google Cloud Shell: https://shell.cloud.google.com'
   gcloud auth print-access-token > /dev/null 2>&1 || stop 'Press "Authorize" in the window of Google, then run this again.'
-  local me admin other list number app settings
+  local me admin other list number beside app settings
+  local failed=()
   me=$(gcloud config get-value account 2> /dev/null)
 
   say "Which address may make as many sheets as it likes? Press Enter for $me, or type another one:"
@@ -69,8 +72,9 @@ main() {
   fi
   echo "Your project: $project"
 
+  beside=${BASH_SOURCE[0]:+$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/firestore.rules}
   cd "$(mktemp -d)"
-  curl -fsSL "$RULES" | sed "s/admin@example\.com/$admin/" > firestore.rules
+  if [ -f "$beside" ]; then cat "$beside"; else curl -fsSL "$RULES"; fi | sed "s/admin@example\.com/$admin/" > firestore.rules
   grep -qF "'$admin'" firestore.rules || stop 'The rules did not arrive. Run this again.'
   cat > firebase.json <<JSON
 {
@@ -88,20 +92,21 @@ main() {
 }
 JSON
 
+  # What does not work is told at the end, so that the rest is done all the same.
   say '2 of 5: the login with email and with Google'
-  again fire deploy --only auth --project "$project" --non-interactive < /dev/null || stop 'The login could not be switched on. Send a picture of this page to Claude.'
+  again fire deploy --only auth --project "$project" --non-interactive < /dev/null || failed+=('2 (login with Google)')
   say '3 of 5: the database and its rules'
-  again fire deploy --only firestore --project "$project" --non-interactive < /dev/null || stop 'The database could not be made. Send a picture of this page to Claude.'
+  again fire deploy --only firestore --project "$project" --non-interactive < /dev/null || failed+=('3 (database)')
   say '4 of 5: the address of the site'
-  again allow_site || stop "$SITE could not be added. Send a picture of this page to Claude."
+  { again allow_site && echo "$SITE is allowed"; } || failed+=("4 ($SITE)")
   say '5 of 5: the settings for the site'
-  app=$(fire apps:list WEB --project "$project" --json < /dev/null | pick 'r.result?.[0]?.appId')
+  app=$(fire apps:list WEB --project "$project" --json < /dev/null | pick 'r.result?.[0]?.appId') || true
   settings=$(fire apps:sdkconfig WEB "$app" --project "$project" --json < /dev/null |
-    pick "JSON.stringify((({ apiKey, authDomain, projectId, appId }) => ({ apiKey, authDomain, projectId, appId }))(r.result.sdkConfig))")
-  [[ $settings == *apiKey* ]] || stop 'The settings did not come. Send a picture of this page to Claude.'
+    pick "JSON.stringify((({ apiKey, authDomain, projectId, appId }) => ({ apiKey, authDomain, projectId, appId }))(r.result.sdkConfig))") || true
+  if [[ $settings == *apiKey* ]]; then echo "$settings"; else failed+=('5 (settings)'); fi
 
-  say 'Done. Copy the next line and send it to Claude. It is not secret.'
-  printf '\n%s\n\n' "$settings"
+  [ ${#failed[@]} = 0 ] || stop "This did not work: ${failed[*]}. Send a picture of this page to Claude."
+  say 'ALL DONE. Tell Claude: it is done.'
 }
 
 main "$@"
