@@ -3,7 +3,7 @@
 // written an octave higher than it sounds, as bass players read it.
 import { DIVISIONS } from '../export/engrave.js';
 import { writeMidi } from '../export/midi.js';
-import { fileXml, harmonyXml, keyIn, keyXml, pitched, tempoXml, voiceXml } from '../export/musicxml.js';
+import { END, fileXml, harmonyXml, keyIn, keyXml, pitched, tempoXml, voiceXml } from '../export/musicxml.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { spellNote } from '../music/theory.js';
 import { DRUM, PLAYERS } from './parts.js';
@@ -87,7 +87,7 @@ export function bandToMusicXML(song, parts, meta = {}) {
           (i === 0 ? tempoXml(Math.round(song.bpm), meta.swing) : '');
       } else if (id !== 'drums' && keys.some((k) => k.div === lo)) xml += `<attributes>${keyXml(keyIn(keys, lo))}</attributes>`;
       const marks = readsChords(id, i) ? symbols.filter((m) => m.div >= lo && m.div < lo + measure) : [];
-      xml += `${voiceXml(parts[id], lo, measure, 1, how, '', marks)}</measure>`;
+      xml += `${voiceXml(parts[id], lo, measure, 1, how, '', marks)}${lo + measure >= total ? END : ''}</measure>`;
     }
     return `<part id="P${i + 1}">${xml}</part>`;
   });

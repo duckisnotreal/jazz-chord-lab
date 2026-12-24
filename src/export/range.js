@@ -7,7 +7,7 @@ const LINES = { G: [30, 38], F: [18, 26] }; // lowest and highest line of the st
 const EASY = 2; // ledger lines that everybody reads
 const CLEF_CHANGE = 6; // ledger lines too many that a passage must save to be worth a sign
 const SHIFT_CHANGE = 2.5;
-const SHIFTED = 0.3; // for each strike: no 8va where the notes are easy without it
+const SHIFTED = 0.8; // for each strike under 8va that is easy without it
 
 /** @typedef {import('./hand-voices.js').Event} Event */
 
@@ -67,10 +67,11 @@ export function octaveShifts(events, clefAt) {
   const starts = [...new Set(inOrder.map((e) => e.startDiv))];
   const at = starts.map((t) => inOrder.filter((e) => e.startDiv === t));
   const costs = at.map((list, i) =>
-    clefAt(starts[i]) === 'G' ? [0, 12].map((octave) => list.reduce((sum, e) => sum + effort(e, 'G', octave), octave ? SHIFTED : 0)) : [0, Infinity],
+    clefAt(starts[i]) === 'G' ? [0, 12].map((octave) => list.reduce((sum, e) => sum + effort(e, 'G', octave) + (octave && !effort(e, 'G') ? SHIFTED : 0), 0)) : [0, Infinity],
   );
   const held = (t) => inOrder.some((e) => e.startDiv < t && e.startDiv + e.durDiv > t);
-  const way = cheapest(costs, (i) => (held(starts[i]) ? Infinity : SHIFT_CHANGE));
+  const usual = [0, Infinity]; // before and after the music
+  const way = cheapest([usual, ...costs, usual], (step) => (held(starts[step - 1]) ? Infinity : SHIFT_CHANGE)).slice(1, -1);
   const out = [];
   way.forEach((s, i) => {
     if (!s) return;
