@@ -8,6 +8,7 @@ import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 
 const SR = 22050; // of the sound the page sends
+const JUDGE = 2; // version of judge.json: a browser may still keep an older one
 const PATIENCE = 90_000; // ms for a file whose progress nobody tells
 
 /** What `promise` gives; rejects when it takes too long. */
@@ -21,7 +22,7 @@ function getModel(report) {
   model ??= (async () => {
     const [weights, judge] = await Promise.all([
       loadModel('pocket-ear', report),
-      download(vendor('pocket-ear/judge.json')).then((b) => JSON.parse(new TextDecoder().decode(b))),
+      download(vendor(`pocket-ear/judge.json?v=${JUDGE}`)).then((b) => JSON.parse(new TextDecoder().decode(b))),
       inTime(import(vendor('tf.min.js'))),
     ]);
     const { tf } = globalThis;

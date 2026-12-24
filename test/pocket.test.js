@@ -93,6 +93,14 @@ test('the judge on file fits its facts: sure notes are kept, a faint overtone is
   assert.ok(notes.every((x) => x.end - x.start > 0.5 && x.end - x.start < 1.1), 'and they last about as long as they ring');
 });
 
+test('playedNotes: no note lasts longer than the recording or into the next strike of its key', () => {
+  const heard = heardOf([{ midi: 60, t: 1 }, { midi: 60, t: 2 }, { midi: 64, t: 2.7 }], 3);
+  const notes = playedNotes(heard, [], { chance: (facts) => (facts[1] > 0.5 ? 0.9 : 0.1), length: () => Math.log(5) });
+  assert.deepEqual(notes.map((x) => x.midi), [60, 60, 64]);
+  assert.equal(notes[0].end, notes[1].start);
+  assert.ok(notes.every((x) => x.end <= 3 + 1e-9 && x.end > x.start));
+});
+
 test('pack and unpackWeights: 8 bits with a scale for each column', () => {
   const big = Float32Array.from({ length: 30_000 }, (_, i) => Math.sin(i) * (i % 3 === 0 ? 100 : 0.01));
   const { index, bytes } = pack({ big: { shape: [10_000, 3], data: big }, small: { shape: [2], data: Float32Array.of(1.25, -3) } });

@@ -262,5 +262,9 @@ export function playedNotes(heard, light, { chance, length }) {
   const played = [...byKey.values()].flatMap((mine) => mine.map((x, i) => ({ ...x, until: mine[i + 1]?.start ?? Infinity })));
   played.sort((a, b) => a.start - b.start || a.midi - b.midi);
   const facts = ringFacts(heard, light, played);
-  return played.map(({ midi, start, amp, until }, i) => ({ start, end: Math.min(until, start + Math.max(SHORT, Math.exp(length(facts[i])))), midi, amp }));
+  const over = (heard.frames - heard.lead) * FRAME; // the recording ends here
+  return played.map(({ midi, start, amp, until }, i) => {
+    const held = Math.max(SHORT, Math.min(Math.exp(length(facts[i])), over - start));
+    return { start, end: Math.min(until, start + held), midi, amp };
+  });
 }
