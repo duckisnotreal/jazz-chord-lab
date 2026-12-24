@@ -185,9 +185,9 @@ test('drum sounds: start at once, end in silence, never clip', () => {
 
 test('band sounds: every file the player asks for is there', () => {
   const code = readFileSync(new URL('../src/band/player.js', import.meta.url), 'utf8');
-  const lists = [...code.matchAll(/^ {2}(\w+): \{ files: \[(.*?)\]/gm)];
+  const lists = [...code.matchAll(/^ {2}\w+: \{ from: '([\w/]+)', files: \[(.*?)\]/gm)];
   assert.equal(lists.length, 5);
-  for (const [, id, files] of lists) for (const f of files.match(/\w+/g)) assert.ok(existsSync(new URL(`../vendor/band/${id}/${f}.mp3`, import.meta.url)), `${id}/${f}`);
+  for (const [, from, files] of lists) for (const f of files.match(/\w+/g)) assert.ok(existsSync(new URL(`../vendor/${from}/${f}.mp3`, import.meta.url)), `${from}/${f}`);
 });
 
 test('a transcribed song goes to the band with its bars, chords and melody', () => {

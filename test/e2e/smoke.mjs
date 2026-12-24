@@ -446,7 +446,7 @@ const PARTS = {
     check(await hears(page), 'it plays again after another app took the sound');
     const slow = await open({ context });
     await slow.addInitScript(listen);
-    await slow.route(/vendor\/band\/piano/, () => {}); // no answer, ever
+    await slow.route(/vendor\/piano/, () => {}); // no answer, ever
     await taps(slow, 'without the recordings');
   },
 
