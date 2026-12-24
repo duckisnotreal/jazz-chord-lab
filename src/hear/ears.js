@@ -97,7 +97,7 @@ const guarded = (work) => {
 /** On a phone, what cannot run the model today cannot do so tomorrow. */
 const noticeUnable = (err) => {
   if (err.unable && isPhone()) guards.close.giveUp(Date.now());
-  if (err.unable) ready = null;
+  ready = null; // its worker may be gone
   throw err;
 };
 /** A phone where the piano model has not worked yet: nothing may wait for it. */
@@ -127,6 +127,7 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
  *   a piano to it (then the quick ear is better)
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
+  await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
   const { notes, engine, seconds } = await guarded(() => hearPiano(tune === 1 ? pcm : retune(pcm, tune), { onProgress, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   if (!notes || shouldStop()) return null;
   if (seconds) keepSpeed({ engine, seconds }); // what it really took
