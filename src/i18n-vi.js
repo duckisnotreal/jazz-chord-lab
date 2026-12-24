@@ -124,6 +124,8 @@ export const ENTRIES = [
   ['Tempo', 'Tốc độ'],
   ['auto', 'tự động'],
   ['{bpm} auto', '{bpm} tự động'],
+  ['Half the tempo', 'Chậm bằng một nửa'],
+  ['Twice the tempo', 'Nhanh gấp đôi'],
   ['Tap tempo', 'Gõ nhịp'],
   ['Tap tempo ({bpm})', 'Gõ nhịp ({bpm})'],
   ['Split', 'Chia tay'],

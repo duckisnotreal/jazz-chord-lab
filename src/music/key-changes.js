@@ -7,16 +7,18 @@ import { pc, spellNote, spellRoot } from './theory.js';
 /** @typedef {import('./theory.js').ChordSpan} ChordSpan */
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
-// What a new key signature costs. With 7: 69 of 72 pop performances are left alone, and 61
-// changes are found when the same songs move to another key halfway; 96% of 588 jazz
-// standards keep one signature, as they are printed.
+// What a new key signature costs. With 7: of 202 pop performances 24 get a new signature, and each time
+// the notes fit it far better; 97% of 588 jazz standards keep one signature, as they are printed (93%
+// of them as slow ballads).
 const CHANGE = 7;
-const LONGEST = 1.5; // bars, a longer chord does not say more
+const LONGEST = 1; // bar, a longer chord does not say more
+const SLOW = 100; // beats a minute: bars are counted at a tempo between this and twice this, so that a song keeps its
+// signatures when it is written half or twice as fast
 const HOME = 0.35; // a chord on I (or vi, the home of the relative minor) speaks for the key
 // How long a part must be for a signature of its own, in seconds and in bars of four.
 const PART = { s: 16, bars: 8 };
-const VISIT = { s: 28, bars: 15 }; // when it comes home again: the bridge of a jazz tune
-const NEXT_DOOR = { s: 45, bars: 24 }; // one flat or sharp more or less: such keys share six of seven notes
+const VISIT = { s: 41, bars: 21 }; // when it comes home again: the bridge of a jazz tune
+const NEXT_DOOR = { s: 94, bars: 47 }; // one flat or sharp more or less: such keys share six of seven notes
 
 /** The scale of a key as the tonic of its major key: A minor and C major have the same signature. */
 export const signature = (key) => pc(key.mode === 'minor' ? key.tonic + 3 : key.tonic);
@@ -45,6 +47,8 @@ function misfit(chord) {
  * @returns {{start:number, key:Key}[]} one entry when the key does not change
  */
 export function keyChanges(notes, spans, key, { change = CHANGE, bpm = 120 } = {}) {
+  while (bpm < SLOW) bpm *= 2;
+  while (bpm >= 2 * SLOW) bpm /= 2;
   const chords = spans.filter((s) => s.chord.symbol !== '');
   const one = [{ start: 0, key }];
   if (chords.length < 8) return one;
@@ -79,7 +83,9 @@ export function keyChanges(notes, spans, key, { change = CHANGE, bpm = 120 } = {
   parts = parts.filter((p) => enough(p, PART));
   join();
   for (;;) {
-    const visits = parts.filter((p, i) => i && parts[i + 1] && steps(parts[i + 1].sig, parts[i - 1].sig) <= 1 && !enough(p, VISIT));
+    // Going back to a key that has a long part of its own is no visit.
+    const known = (p) => parts.some((q) => q !== p && q.sig === p.sig && enough(q, VISIT));
+    const visits = parts.filter((p, i) => i && parts[i + 1] && steps(parts[i + 1].sig, parts[i - 1].sig) <= 1 && !enough(p, VISIT) && !known(p));
     if (!visits.length) break;
     const shortest = visits.reduce((a, b) => (long(b) < long(a) ? b : a));
     parts = parts.filter((p) => p !== shortest);

@@ -22,7 +22,7 @@ import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
-import { arrangeAndCheck, chordsReady, readLive } from './arrange-client.js';
+import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
 import { within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
 import { newSongMark, songMark } from '../account/marks.js';
@@ -123,7 +123,7 @@ export function initTranscribe(root, account = OPEN) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
     record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
-    tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
+    tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
@@ -293,6 +293,12 @@ export function initTranscribe(root, account = OPEN) {
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
 
+  /** Half and twice the tempo, where that is still a tempo; 0 = there is no song. */
+  const offerTempos = (bpm) => {
+    ui.half.disabled = !(bpm / 2 >= MIN_BPM);
+    ui.double.disabled = !(bpm && bpm * 2 <= MAX_BPM);
+  };
+
   // --- Reset between sessions -------------------------------------------------
   const resetResults = () => {
     state.runId++;
@@ -310,6 +316,11 @@ export function initTranscribe(root, account = OPEN) {
     barFix.clear();
     score.clear();
     ui.print.disabled = true;
+    // The tempo set for one song means nothing for the next.
+    state.bpm = undefined;
+    ui.tempo.value = '';
+    ui.tempo.placeholder = 'auto';
+    offerTempos(0);
     ui.unsureNote.hidden = true;
     showEmpty(false);
     showResults(false);
@@ -318,16 +329,16 @@ export function initTranscribe(root, account = OPEN) {
   };
 
   // --- Loading --------------------------------------------------------------
-  // The small files (quick ear, chord network) come first and early; the big
+  // The small files (quick ear, chord and beat network) come first and early; the big
   // piano model only after them, so that a weak line is not blocked by it.
   let small = null;
   const prepare = () => {
     small ??= (async () => {
       const began = performance.now();
-      const chords = chordsReady().catch(() => false); // chords can be named without it
+      const networks = Promise.all(['chords', 'beat'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
       await loadEngine();
       state.ready = true;
-      await chords;
+      await networks;
       state.slowLine = performance.now() - began > SLOW_LINE;
     })().catch(() => {
       small = null; // try again when it is needed
@@ -355,6 +366,7 @@ export function initTranscribe(root, account = OPEN) {
       barFix.clear();
       score.clear();
       ui.print.disabled = true;
+      offerTempos(0);
       ui.unsureNote.hidden = true;
       setStatus('');
       showResults(true);
@@ -384,7 +396,8 @@ export function initTranscribe(root, account = OPEN) {
     state.entries = chartEntries(arr.chords);
     showResults(true);
     setStage(root.dataset.stage);
-    ui.tempo.placeholder = `${Math.round(arr.bpm)} auto`;
+    if (!state.bpm) ui.tempo.placeholder = `${Math.round(arr.bpm)} auto`;
+    offerTempos(arr.bpm);
     renderChart(state.entries);
     setHero(state.entries[0] ?? null);
     if (state.selected) {
@@ -396,8 +409,8 @@ export function initTranscribe(root, account = OPEN) {
     setStatus('Writing the score', { progress: 96 });
     await nextFrame();
     await write(run);
-    // The chord network was still on its way: once more when it is here.
-    if (arr.byRules) chordsReady().then(() => cache === state.cache && state.arr?.byRules && !state.arranging && rearrange(), () => {});
+    // A network was still on its way: once more when it is here.
+    for (const name of arr.missing) networkReady(name).then(() => cache === state.cache && state.arr?.missing.includes(name) && !state.arranging && rearrange(), () => {});
   };
 
   /** Draw the arrangement there is; false when a newer one is on its way. */
@@ -1010,6 +1023,15 @@ export function initTranscribe(root, account = OPEN) {
     if (!state.bpm) ui.tempo.value = '';
     rearrange();
   });
+  // Many songs can be counted slow or fast, and one of the two is easier to read.
+  for (const [button, by] of [[ui.half, 1 / 2], [ui.double, 2]]) {
+    button.addEventListener('click', () => {
+      state.bpm = Math.round((state.bpm ?? state.arr.bpm) * by); // also when the sheet of the last press is not there yet
+      ui.tempo.value = String(state.bpm);
+      offerTempos(state.bpm);
+      rearrange();
+    });
+  }
   ui.tap.addEventListener('click', () => {
     const now = performance.now();
     if (state.taps.length && now - state.taps.at(-1) > TAP_RESET_MS) state.taps = [];
