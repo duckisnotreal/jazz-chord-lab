@@ -53,12 +53,15 @@ export function initAccount($, account) {
   let refused = false; // a song was refused just now
   let entering = false; // the window is open to log in
   let next = null; // what to go on with once someone is logged in
+  let pressed = false; // a press began beside the window
+  let unsent = false; // the mail with the link did not go out
   let looking = 0;
 
   const say = (text, isProblem = false) => {
     ui.note.textContent = text;
     ui.note.hidden = !text;
     ui.note.classList.toggle('problem', isProblem);
+    if (text) ui.note.scrollIntoView({ block: 'nearest' }); // below the edge of a small phone
   };
 
   const draw = (state) => {
@@ -86,6 +89,7 @@ export function initAccount($, account) {
     const none = isIn && !admin && (!left || refused);
     ui.title.textContent = none ? 'No free songs left' : isIn ? 'Your account' : unconfirmed ? 'Check your mail' : isNew ? 'Create your account' : 'Log in to make your sheet';
     if (isIn) ui.lead.textContent = none ? USED_UP[limit] : admin ? 'You can make as many sheets as you like.' : songs(left);
+    else if (unconfirmed && unsent) ui.lead.textContent = `The link to ${email} could not be sent. Wait a few minutes, then press "Send it again".`;
     else if (unconfirmed) ui.lead.textContent = `We sent a link to ${email}. Open it, then come back here. If it is not there, look in the spam folder.`;
     else ui.lead.textContent = busy ? 'One moment' : `${FREE_SONGS} songs are free.`;
     ui.more.hidden = !none;
@@ -93,6 +97,8 @@ export function initAccount($, account) {
     ui.change.textContent = isNew ? 'I have an account' : 'Create an account';
     ui.forgot.hidden = isNew;
     ui.password.autocomplete = isNew ? 'new-password' : 'current-password';
+    // The button that was pressed is gone: go on from the new title, which a screen reader then reads.
+    if (document.activeElement === document.body || document.activeElement.closest('[hidden]')) ui.title.focus();
   };
 
   /** While the window waits for the mail: look now and then whether the link was opened. */
@@ -130,7 +136,8 @@ export function initAccount($, account) {
     if (!ui.box.open) return;
     if (state.phase === 'unconfirmed') look();
     if (state.phase === 'out') entering = true;
-    if (state.phase === 'in' && entering && (state.admin || state.left)) {
+    // Without free songs too, if there is something to go on with: a song that has a sheet already is free.
+    if (state.phase === 'in' && entering && (state.admin || state.left || next)) {
       const go = next;
       ui.box.close();
       go?.();
@@ -139,6 +146,7 @@ export function initAccount($, account) {
 
   /** Do something with the login service, one thing at a time, and say what went wrong. */
   const withService = async (work, done = '') => {
+    if (ui.box.classList.contains('busy')) return false; // Enter pressed twice
     say('');
     ui.box.classList.add('busy');
     try {
@@ -156,14 +164,28 @@ export function initAccount($, account) {
     }
   };
 
+  /** The same for what sends the mail with the link. */
+  const withMail = async (work, done) => {
+    unsent = false;
+    unsent = !(await withService(work, done)) && account.state.phase === 'unconfirmed';
+    draw(account.state);
+  };
+
   ui.open.addEventListener('click', show);
   ui.close.addEventListener('click', () => ui.box.close());
-  ui.box.addEventListener('click', (e) => e.target === ui.box && ui.box.close()); // beside the window
+  // A press beside the window closes it. Its own empty places are the dialog too, and so is where a selection ends.
+  const beside = (e) => {
+    const box = ui.box.getBoundingClientRect();
+    return e.target === ui.box && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom);
+  };
+  ui.box.addEventListener('pointerdown', (e) => { pressed = beside(e); });
+  ui.box.addEventListener('click', (e) => pressed && beside(e) && ui.box.close());
   ui.google.addEventListener('click', () => withService((s) => s.google()));
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
     const [email, password] = [ui.email.value.trim(), ui.password.value];
-    withService((s) => (isNew ? s.create(email, password) : s.enter(email, password)));
+    if (isNew) withMail((s) => s.create(email, password));
+    else withService((s) => s.enter(email, password));
   });
   ui.change.addEventListener('click', () => {
     isNew = !isNew;
@@ -182,7 +204,7 @@ export function initAccount($, account) {
     await withService(() => account.again());
     if (account.state.phase === 'unconfirmed') say('The link was not opened yet.', true);
   });
-  ui.resend.addEventListener('click', () => withService((s) => s.sendLink(), 'A new link is on its way.'));
+  ui.resend.addEventListener('click', () => withMail((s) => s.sendLink(), 'A new link is on its way.'));
   ui.other.addEventListener('click', () => withService((s) => s.leave()));
   ui.leave.addEventListener('click', () => withService((s) => s.leave()).then((ok) => ok && ui.box.close()));
   document.addEventListener('visibilitychange', () => {
@@ -200,16 +222,20 @@ export function initAccount($, account) {
       next = then ?? null;
       return false;
     },
-    async may(song) {
+    async may(song, then) {
       const ok = await account.may(song);
-      if (!ok) show();
+      if (!ok) {
+        show();
+        next = then ?? null;
+      }
       return ok;
     },
-    async take(song) {
+    async take(song, then) {
       const answer = await account.take(song);
       if (answer === 'no') {
         refused = account.state.phase === 'in';
         show();
+        next = then ?? null;
       }
       return answer;
     },

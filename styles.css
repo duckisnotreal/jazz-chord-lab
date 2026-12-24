@@ -227,6 +227,7 @@ input[type="url"], input[type="number"], select {
 }
 .ac-dialog::backdrop { background: rgba(5, 4, 8, 0.72); backdrop-filter: blur(6px); }
 .ac-dialog h2 { margin: 0 2.5rem 0.4rem 0; font-size: 1.35rem; font-weight: 400; }
+.ac-dialog h2:focus { outline: 0; }
 .ac-dialog p { margin: 0; }
 .ac-dialog > p, .ac-dialog > div { margin-bottom: 0.85rem; }
 .ac-dialog > :last-child { margin-bottom: 0; }

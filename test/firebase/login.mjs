@@ -111,8 +111,8 @@ function carrier() {
 }
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-/** A new device: its own storage. `network` = what the tellers of the address say. */
-async function device({ phone = false, network = '203.0.113.7', google = true } = {}) {
+/** A new device: its own storage. `network` = what the tellers of the address say; slow = ms until the login library comes. */
+async function device({ phone = false, network = '203.0.113.7', google = true, slow = 0 } = {}) {
   const context = await browser.newContext({ ...(phone ? devices['iPhone 14'] : { viewport: { width: 1280, height: 900 } }), locale: 'en' });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => {
     const { host } = new URL(route.request().url());
@@ -121,6 +121,7 @@ async function device({ phone = false, network = '203.0.113.7', google = true } 
     return network === null && host === 'www.cloudflare.com' ? route.abort() : route.fulfill({ status: 200, contentType: 'text/html', body: '' });
   });
   await context.route(/\/vendor\/(piano-model|pocket-model)\//, (route) => route.fulfill({ status: 404, body: '' }));
+  if (slow) await context.route(/\/vendor\/firebase\//, async (route) => { await new Promise((r) => setTimeout(r, slow)); await route.continue(); });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(BASE);
@@ -336,6 +337,58 @@ const PARTS = {
       check(over <= 0 && Math.max(...tops) - Math.min(...tops) < 8, `the header with an account fits one line of the smallest phone (${lang})`);
       await picture(page, `header-${lang}`);
     }
+  },
+
+  /** Small things that go wrong in the window: none of them may lose the song or lock the window. */
+  async window() {
+    const page = await device({ network: '198.51.100.120', google: false, slow: 2500 });
+    // Before the page knows who is here a song starts; nothing of it is lost when someone has to log in.
+    await page.waitForSelector('#transcribe[data-ready]');
+    await page.setInputFiles('#tx-file', song(60));
+    await page.waitForSelector('#ac-dialog[open]', { timeout: 60_000 });
+    check((await text(page, '#ac-title')) === 'Log in to make your sheet', 'a song from the first second: the window comes when it is clear that nobody is logged in');
+    // Google's helper never answers.
+    await page.click('#ac-google');
+    await page.waitForFunction(() => /did not open/.test(document.querySelector('#ac-note').textContent), null, { timeout: 15_000 });
+    check(!(await page.evaluate(() => document.querySelector('#ac-dialog').classList.contains('busy'))), 'a Google window that never opens does not lock this one');
+    // Presses inside the window, on its empty places, and a selection that ends beside it.
+    const box = await page.locator('#ac-dialog').boundingBox();
+    await page.mouse.click(box.x + 8, box.y + box.height / 2);
+    await page.fill('#ac-email', 'giang@example.com');
+    const field = await page.locator('#ac-email').boundingBox();
+    await page.mouse.move(field.x + 60, field.y + field.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 40, field.y + field.height / 2, { steps: 4 });
+    await page.mouse.up();
+    check(await page.evaluate(() => document.querySelector('#ac-dialog').open), 'presses inside the window do not close it');
+    // Enter twice.
+    await page.click('#ac-switch');
+    await page.fill('#ac-password', 'a-long-password');
+    await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('#ac-form').requestSubmit(); });
+    await page.waitForSelector('#ac-confirm:not([hidden])', { timeout: 20_000 });
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').classList.contains('busy'));
+    check(!(await page.locator('#ac-note.problem').isVisible()), 'Enter pressed twice makes one account, and no error');
+    check((await page.evaluate(() => document.activeElement.id)) === 'ac-title', 'a screen reader goes on at the new title');
+    // The mail cannot be sent again.
+    const full = (route) => route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: { code: 400, message: 'TOO_MANY_ATTEMPTS_TRY_LATER' } }) });
+    await page.context().route(/accounts:sendOobCode/, full);
+    await page.click('#ac-resend');
+    await page.waitForSelector('#ac-note.problem:not([hidden])', { timeout: 20_000 });
+    check(/could not be sent/.test(await text(page, '#ac-lead')), 'a mail that did not go out: the window does not say that it did');
+    await page.context().unroute(/accounts:sendOobCode/, full);
+    await page.click('#ac-resend');
+    await page.waitForFunction(() => /We sent a link/.test(document.querySelector('#ac-lead').textContent) && /on its way/.test(document.querySelector('#ac-note').textContent), null, { timeout: 20_000 });
+    check(true, 'and after another try it does');
+    await confirmMail('giang@example.com');
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 30_000 });
+    await page.waitForSelector('#tx-score svg', { timeout: 90_000 });
+    await left(page, '3 free songs left');
+    check(true, 'the song from the first second became a sheet, and counted');
+    // Beside the window.
+    await page.click('#ac-open');
+    await page.waitForSelector('#ac-dialog[open]');
+    await page.mouse.click(5, 300);
+    check(!(await page.evaluate(() => document.querySelector('#ac-dialog').open)), 'a press beside the window closes it');
   },
 
   /** No line to the login service: the song waits, and goes on when the line is back. */

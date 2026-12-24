@@ -1,6 +1,6 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
-import { download } from '../hear/download.js';
+import { download, within } from '../hear/download.js';
 import { newMonth } from './limits.js';
 import { UNKNOWN } from './marks.js';
 
@@ -9,6 +9,7 @@ import { UNKNOWN } from './marks.js';
 /** @typedef {{person:number, device:number, network:{used:number, since:number, start?:any}|null}} Used */
 
 const PARTS = ['app', 'auth', 'firestore-lite'].map((part) => new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
+const HELPER = 8000; // ms to wait for Google's helper
 /** Fetched first: a browser does not try an import again that failed once, and a fetch can be tried again. */
 const library = async () => {
   await Promise.all(PARTS.map((url) => download(url)));
@@ -26,6 +27,9 @@ export async function createService(config) {
   const Helper = function () {
     return (helper ??= new A.browserPopupRedirectResolver());
   };
+  let helped = false; // the helper is here
+  /** Fetch the helper of Google's window before it is needed: Safari only opens a window right after a tap. */
+  const prepare = () => new Helper()._initialize(auth).then(() => (helped = true), () => false);
   const db = S.getFirestore(site);
   if (config.emulators) {
     A.connectAuthEmulator(auth, config.emulators.auth, { disableWarnings: true });
@@ -56,12 +60,13 @@ export async function createService(config) {
       if (auth.currentUser === user) tell(who(user));
     }),
     speak: (language) => { auth.languageCode = language; }, // for its mails and windows
-    /** Fetch the helper of Google's window before it is needed: Safari only opens a window right after a tap. */
-    prepare: () => new Helper()._initialize(auth).catch(() => {}),
+    prepare,
     /** Inside a tap: it opens a window. */
     async google() {
       const provider = new A.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
+      // Some blockers swallow the helper and say nothing. The library would wait for ever, and the login window with it.
+      if (!helped && !(await within(prepare(), HELPER))) throw Object.assign(new Error('No helper'), { code: 'auth/popup-blocked' });
       await A.signInWithPopup(auth, provider, Helper);
     },
     enter: (email, password) => A.signInWithEmailAndPassword(auth, email, password),

@@ -253,11 +253,19 @@ test('two tabs that count at the same moment: the refused one counts again', asy
   };
   assert.equal(await account.take(hex('1')), 'yes');
   assert.deepEqual([service.store.person, account.state.left], [2, 2]);
-  // Refused again and again, for whatever reason: no endless loop. The last try takes this device's clock for wrong.
+  // Several people of one network at once: refused more often, and counted in the end.
+  service.count = count;
+  let more = 4;
+  service.count = async (use, otherwise) => {
+    if (more-- > 0 || otherwise) throw code('permission-denied');
+    return count(use);
+  };
+  assert.equal(await account.take(hex('3')), 'yes');
+  // Refused again and again, for whatever reason: no endless loop. Some tries take this device's clock for wrong.
   const tries = [];
   service.count = async (_, otherwise) => { tries.push(otherwise); throw code('permission-denied'); };
   assert.equal(await account.take(hex('2')), 'no');
-  assert.deepEqual(tries, [false, false, true]);
+  assert.deepEqual(tries, [false, false, true, false, false, true]);
 });
 
 test('on another network the free songs of that one count', async () => {
@@ -274,11 +282,37 @@ test('on another network the free songs of that one count', async () => {
   assert.deepEqual([account.state.left, account.state.limit], [3, '']);
 });
 
-test('the same song twice at once is counted once', async () => {
+test('the same song twice at once is counted once, also when it is the last free one', async () => {
+  const service = fakeService({ used: { person: FREE_SONGS - 1 } });
+  service.person = ANNA;
+  // On a slow line the second one asks while the first is on its way.
+  for (const name of ['used', 'knows', 'count']) {
+    const quick = service[name];
+    service[name] = async (...what) => {
+      await new Promise((r) => setTimeout(r, 5));
+      const answer = await quick(...what);
+      await new Promise((r) => setTimeout(r, 5));
+      return answer;
+    };
+  }
+  const account = open(service);
+  await account.start();
+  const live = account.take(hex('1'));
+  await new Promise((r) => setTimeout(r, 15));
+  assert.deepEqual(await Promise.all([live, account.take(hex('1'))]), ['yes', 'yes']);
+  assert.equal(service.counted, 1);
+  assert.equal(await account.take(hex('2')), 'no');
+});
+
+test('a counted song keeps its sheet after logging out, and no other song gets one', async () => {
   const service = fakeService();
   service.person = ANNA;
   const account = open(service);
   await account.start();
-  assert.deepEqual(await Promise.all([account.take(hex('1')), account.take(hex('1'))]), ['yes', 'yes']);
+  assert.equal(await account.take(hex('1')), 'yes');
+  await service.log(null);
+  assert.equal(account.state.phase, 'out');
+  assert.deepEqual([await account.may(hex('1')), await account.take(hex('1'))], [true, 'yes']); // its better version
+  assert.deepEqual([await account.may(hex('2')), await account.take(hex('2'))], [false, 'no']);
   assert.equal(service.counted, 1);
 });

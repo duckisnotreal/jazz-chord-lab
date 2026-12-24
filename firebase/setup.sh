@@ -35,7 +35,9 @@ again() {
 }
 
 # The part of an answer from Google that is needed: pick '<what to print, from r>' < answer
-pick() { node -e "const r = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log($1 ?? '')"; }
+pick() {
+  node -e "const r = JSON.parse(require('fs').readFileSync(0, 'utf8')); if (r.status === 'error') { console.error(r.error); process.exit(1); } console.log($1 ?? '')"
+}
 google() {
   curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "X-Goog-User-Project: $project" -H 'Content-Type: application/json' "$@"
 }
@@ -44,6 +46,17 @@ allow_site() {
   domains=$(google "$config" | pick "JSON.stringify({ authorizedDomains: [...new Set([...(r.authorizedDomains ?? []), '$SITE'])] })") || return 1
   google -X PATCH "$config?updateMask=authorizedDomains" -d "$domains" > /dev/null
 }
+
+# Each project with Firebase, a line each: its id, a tab, its name.
+projects() {
+  fire projects:list --json < /dev/null | pick "(r.result ?? []).map((p) => p.projectId + '\t' + (p.displayName ?? '')).join('\n')"
+}
+# Firebase also says that all went well when it could not make the database yet: look for it.
+database() {
+  fire deploy --only firestore --project "$project" --non-interactive < /dev/null &&
+    google "https://firestore.googleapis.com/v1/projects/$project/databases/(default)" > /dev/null
+}
+web_app() { app=$(fire apps:list WEB --project "$project" --json < /dev/null | pick 'r.result?.[0]?.appId') && [ -n "$app" ]; }
 
 main() {
   command -v gcloud > /dev/null || stop 'Run this in Google Cloud Shell: https://shell.cloud.google.com'
@@ -66,18 +79,25 @@ main() {
   [[ $admin =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$ ]] || stop "\"$admin\" is not an email address. Run this again."
   say "No limit for: $admin"
 
-  say '1 of 5: looking for your project'
-  # Each project with Firebase, a line each: its id, a tab, its name.
-  list=$(fire projects:list --json < /dev/null | pick "(r.result ?? []).map((p) => p.projectId + '\t' + (p.displayName ?? '')).join('\n')")
+  say '1 of 5: looking for your project. This can take two minutes.'
+  if ! list=$(projects); then
+    say 'Firebase wants you to log in here, too. Follow its steps:'
+    { fire login --no-localhost < /dev/tty && list=$(projects); } || stop 'Your projects could not be read. Send a picture of this page to Claude.'
+  fi
   project=$(grep -i noctave <<< "$list" | head -n 1 | cut -f 1) || true
   if [ -z "$project" ] && [ -n "$list" ]; then
-    say 'Which of these is for Noctave? Type its number, or press Enter to make a new one:'
+    say 'Which of these is for Noctave? Not one that something else uses: the rules of its database are replaced.'
     nl -w 3 -s '  ' <<< "$list"
-    number=
-    { read -r number < /dev/tty; } 2> /dev/null || true
-    if [[ $number =~ ^[0-9]+$ ]]; then project=$(sed -n "${number}p" <<< "$list" | cut -f 1); fi
+    while [ -z "$project" ]; do
+      say 'Type its number, or press Enter to make a new one:'
+      number=
+      { read -r number < /dev/tty; } 2> /dev/null || true
+      [ -n "$number" ] || break
+      project=$(awk -F '\t' -v n="$number" 'NR == n { print $1 }' <<< "$list")
+    done
   fi
   if [ -z "$project" ]; then
+    [ "${1:-}" != rules ] || stop 'There is no project for Noctave yet: run this without "rules" first.'
     project="noctave-$(node -p 'Math.random().toString(36).slice(2, 8)')"
     fire projects:create "$project" --display-name Noctave --non-interactive < /dev/null ||
       stop 'Google wants to ask you something first. Open https://console.firebase.google.com, create a project named noctave there, and run this again.'
@@ -86,7 +106,7 @@ main() {
 
   beside=${BASH_SOURCE[0]:+$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/firestore.rules}
   cd "$(mktemp -d)"
-  if [ -f "$beside" ]; then cat "$beside"; else curl -fsSL "$RULES"; fi | sed "s/admin@example\.com/$admin/" > firestore.rules
+  if [ -f "$beside" ]; then cat "$beside"; else curl -fsSL "$RULES"; fi | sed "s/admin@example\.com/$admin/" > firestore.rules || true
   grep -qF "'$admin'" firestore.rules || stop 'The rules did not arrive. Run this again.'
   cat > firebase.json <<JSON
 {
@@ -110,7 +130,7 @@ JSON
     again fire deploy --only auth --project "$project" --non-interactive < /dev/null || failed+=('2 (login with Google)')
   fi
   say '3 of 5: the database and its rules'
-  again fire deploy --only firestore --project "$project" --non-interactive < /dev/null || failed+=('3 (database)')
+  again database || failed+=('3 (database)')
   if [ "${1:-}" = rules ]; then
     [ ${#failed[@]} = 0 ] || stop 'The rules could not be changed. Send a picture of this page to Claude.'
     say "ALL DONE. No limit for: $admin"
@@ -119,7 +139,8 @@ JSON
   say '4 of 5: the address of the site'
   { again allow_site && echo "$SITE is allowed"; } || failed+=("4 ($SITE)")
   say '5 of 5: the settings for the site'
-  app=$(fire apps:list WEB --project "$project" --json < /dev/null | pick 'r.result?.[0]?.appId') || true
+  web_app || # none in a project that was made for a phone app
+    { google -X POST "https://firebase.googleapis.com/v1beta1/projects/$project/webApps" -d '{"displayName":"Noctave"}' > /dev/null && again web_app; } || true
   settings=$(fire apps:sdkconfig WEB "$app" --project "$project" --json < /dev/null |
     pick "JSON.stringify((({ apiKey, authDomain, projectId, appId }) => ({ apiKey, authDomain, projectId, appId }))(r.result.sdkConfig))") || true
   if [[ $settings == *apiKey* ]]; then echo "$settings"; else failed+=('5 (settings)'); fi

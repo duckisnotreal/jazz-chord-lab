@@ -49,6 +49,7 @@ const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const LIVE_COUNTS = 20; // s of listening after which it counts as a song
+const COUNTS_FROM = 10; // notes; a finished song with fewer, a cough or a test, is free
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
 const DEFAULT_SPLIT = 60;
@@ -455,7 +456,8 @@ export function initTranscribe(root, account = OPEN) {
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
       const song = account.on ? mark || (await songMark(pcm22)) : '';
-      const may = await account.may(song);
+      const goOn = () => runPipeline(pcm, sr, title, song); // after a login: a recording cannot be made again
+      const may = await account.may(song, goOn);
       if (stale()) return run;
       if (!may) {
         refuse();
@@ -466,8 +468,8 @@ export function initTranscribe(root, account = OPEN) {
       let shown = false;
       const show = async (notes, close, second) => {
         // The first sheet of a song counts as one of the free songs.
-        while (notes.length) {
-          const answer = await account.take(song);
+        while (notes.length >= COUNTS_FROM) {
+          const answer = await account.take(song, goOn);
           if (stale()) return;
           if (answer === 'yes') break;
           if (answer === 'no') return refuse();
@@ -789,9 +791,7 @@ export function initTranscribe(root, account = OPEN) {
     const answer = await account.take(state.song);
     if (cap !== state.capture) return;
     if (answer === 'offline') state.counted = false; // at the end, then
-    if (answer !== 'no') return;
-    stopListening({ discard: true });
-    refuse();
+    if (answer === 'no') stopListening(); // the finished song asks again: its window goes on after a login
   };
 
   const runLive = async () => {

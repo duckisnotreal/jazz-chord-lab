@@ -13,7 +13,8 @@ import { deviceMark, networkMark } from './marks.js';
 const TRIES = 3;
 const PAUSE = 1500; // ms between them
 const ANSWER = 12_000; // ms; no answer after this is a lost line
-const CLASHES = 3; // times that a refused song is counted again
+const CLASHES = 6; // times that a refused song is counted again
+const OTHER_CLOCK = 3; // every third of them as if this device's clock were wrong
 
 /**
  * What the tab that makes the sheets asks, on a site without a login: everything is open. The same with a login:
@@ -23,9 +24,9 @@ export const OPEN = {
   on: false,
   /** Whether a song may start now. If someone has to log in first, a window opens; `then` goes on after that. @type {(then?:()=>void)=>boolean} */
   mayStart: () => true,
-  /** Whether a sheet of this song could be counted. @type {(song:string)=>Promise<boolean>} */
+  /** Whether a sheet of this song could be counted. If not, a window opens; `then` goes on after a login. @type {(song:string, then?:()=>void)=>Promise<boolean>} */
   may: async () => true,
-  /** Count the song, once. @type {(song:string)=>Promise<'yes'|'no'|'offline'>} */
+  /** Count the song, once. `then` as above. @type {(song:string, then?:()=>void)=>Promise<'yes'|'no'|'offline'>} */
   take: async () => 'yes',
 };
 
@@ -45,6 +46,7 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   let here = null; // Promise of the marks
   let turn = 0; // of who is logged in
   const mine = new Set(); // songs that are counted
+  const running = new Map(); // song -> its count that is on the way
 
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const answered = async (work, ms = ANSWER) => {
@@ -139,30 +141,28 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     return state.phase;
   };
 
-  /**
-   * This song gets a sheet. It counts once, also when it is made again.
-   * @param {string} song its mark
-   * @returns {Promise<'yes'|'no'|'offline'>} no: see state for the reason
-   */
-  const take = async (song) => {
+  /** @param {string} song @returns {Promise<'yes'|'no'|'offline'>} */
+  const countOne = async (song) => {
     const phase = await known();
     if (phase === 'lost') return 'offline';
     if (phase !== 'in') return 'no';
-    if (state.admin || mine.has(song)) return 'yes';
+    if (state.admin) return 'yes';
     const own = turn;
     try {
       const use = { song, ...(await here) };
-      // Another tab may count at the same moment: then the server refuses, and it is counted again.
+      // Someone else in this network, or another tab, may count at the same moment: then the server refuses, and it
+      // is counted again. After a while that is not the same for everyone, or they would meet again.
       for (let i = 1; !(await patiently(() => service.knows(song))); i++) {
         const now = await count();
-        if (own !== turn) return take(song); // someone else logged in meanwhile
+        if (own !== turn) return countOne(song); // someone else logged in meanwhile
         set(now);
         if (!now.left) return 'no';
         try {
-          await patiently(() => service.count(use, i === CLASHES));
+          await patiently(() => service.count(use, i % OTHER_CLOCK === 0));
           break;
         } catch (err) {
           if (err.code !== 'permission-denied' || i === CLASHES) throw err;
+          await wait(Math.random() * pause);
         }
       }
       mine.add(song);
@@ -172,6 +172,17 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     } catch (err) {
       return err.code === 'permission-denied' ? 'no' : 'offline';
     }
+  };
+  /**
+   * This song gets a sheet. It counts once: also when it is made again, when a better version of it comes after
+   * its person logged out, and when the live chords and the finished sheet ask at the same moment.
+   * @param {string} song its mark
+   * @returns {Promise<'yes'|'no'|'offline'>} no: see state for the reason
+   */
+  const take = async (song) => {
+    if (mine.has(song)) return 'yes';
+    if (!running.has(song)) running.set(song, countOne(song).finally(() => running.delete(song)));
+    return running.get(song);
   };
 
   return {
@@ -192,9 +203,10 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     take,
     /** Whether a sheet of this song could be counted; true when nobody can tell yet. @param {string} song */
     async may(song) {
+      if (mine.has(song)) return true;
       const phase = await known();
       if (phase !== 'in') return phase === 'lost';
-      if (state.admin || mine.has(song)) return true;
+      if (state.admin) return true;
       const now = renew();
       if (state.left > 0) return true;
       await now;

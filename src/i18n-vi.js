@@ -43,6 +43,7 @@ export const ENTRIES = [
   ['We sent a link to {email}. Open it, then come back here. If it is not there, look in the spam folder.', 'Chúng tôi đã gửi một đường link đến {email}. Hãy mở link đó rồi quay lại đây. Nếu không thấy, hãy xem trong thư rác.'],
   ['I opened the link', 'Tôi đã mở link'],
   ['Send it again', 'Gửi lại'],
+  ['The link to {email} could not be sent. Wait a few minutes, then press "Send it again".', 'Không gửi được đường link đến {email}. Hãy đợi vài phút rồi bấm "Gửi lại".'],
   ['Use another email', 'Dùng email khác'],
   ['The link was not opened yet.', 'Link chưa được mở.'],
   ['A new link is on its way.', 'Link mới đang được gửi đến.'],

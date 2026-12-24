@@ -52,8 +52,8 @@ under **Authentication > Templates**.
 | a network (a home, a school), in 30 days | 12 |
 | the admin | no limit |
 
-A song counts when its first sheet appears. The same recording again is free, and so is one in which nothing is heard.
-Jazzier, Band and Ear training are free without an account.
+A song counts when its first sheet appears, or after 20 seconds of live chords. The same recording again is free, and
+so is one with fewer than ten notes. Jazzier, Band and Ear training are free without an account.
 
 The numbers are in two places that must agree, `src/account/limits.js` for the page and `firebase/firestore.rules` for
 the server; a test compares them.
@@ -61,8 +61,9 @@ the server; a test compares them.
 ## Looking after it
 
 Everything is in **Firestore Database > Data**: `people` (one document for each account), `devices` and `networks`.
-Lower `used` to give someone more songs. Networks are kept as a scrambled code, not as an address. Close an account
-under **Authentication > Users**.
+To give someone more songs, lower `used` in three places: in the person's own document, and in the `devices` and
+`networks` documents that it names under `device` and `network`. The tightest one counts. Networks are kept as a
+scrambled code, not as an address. Close an account under **Authentication > Users**.
 
 ## What the limit can and cannot do
 
