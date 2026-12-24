@@ -40,6 +40,7 @@ function nameChords(lib, rules) {
   rules.setChordSymbolLabelText(ChordSymbolEnum.majorsixth, '6');
   rules.setChordSymbolLabelText(ChordSymbolEnum.majorminor, 'mMaj7');
   rules.setChordSymbolLabelText(ChordSymbolEnum.augmentedseventh, '7\u266f5');
+  rules.RenderMeasureNumbersOnlyAtSystemStart = true;
   rules.CustomChords.length = 0;
   for (const { name, kind, add, alter, subtract } of chordNames()) rules.addChordName(prettySymbol(name), kind.replace(/-/g, ''), signs(add), signs(alter), signs(subtract));
 }
@@ -149,6 +150,8 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     if (paper) {
       osmd.Zoom = names ? PAPER_BAND : PAPER_PIANO;
       osmd.render();
+      // The question marks over unsure chords are for the screen, where the other names are one tap away.
+      for (const text of el.querySelectorAll('svg text')) if (text.textContent === '?') text.remove();
     } else {
       drawnWidth = 0;
       draw();

@@ -4,6 +4,7 @@
 import { dynamics } from '../arrange/dynamics.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
+import { clefs, octaveShifts } from './range.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -134,6 +135,17 @@ function dynamicsXml(mark, offset) {
   );
 }
 
+const CLEFS = { G: '<sign>G</sign><line>2</line>', F: '<sign>F</sign><line>4</line>' };
+const clefXml = (staff, sign) => `<clef number="${staff}">${CLEFS[sign]}</clef>`;
+
+/** "8va" begins ("down": written lower than it sounds) or ends. */
+const octaveXml = (type, staff, offset) =>
+  `<direction placement="above"><direction-type><octave-shift type="${type}" size="8" number="${staff}"/></direction-type>` +
+  `${offset ? `<offset>${offset}</offset>` : ''}<staff>${staff}</staff></direction>`;
+
+/** The end of the piece, after the last bar. */
+export const END = '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
+
 function unsureXml(offset) {
   return (
     '<direction placement="above"><direction-type><words>?</words></direction-type>' +
@@ -221,17 +233,21 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
   const staff = voice < 5 ? 1 : 2;
   const second = voice === 2 || voice === 6;
   const list = written(events, lo, measure);
+  const before = marks.filter((m) => !m.after);
+  const after = marks.filter((m) => m.after);
   if (!list.length) {
     return (
-      marks.map((m) => m.xml(m.div - lo)).join('') +
-      `<note><rest measure="yes"/><duration>${measure}</duration><voice>${voice}</voice><type>whole</type><staff>${staff}</staff></note>`
+      before.map((m) => m.xml(m.div - lo)).join('') +
+      `<note><rest measure="yes"/><duration>${measure}</duration><voice>${voice}</voice><type>whole</type><staff>${staff}</staff></note>` +
+      after.map((m) => m.xml(0)).join('')
     );
   }
   const beam = beams(list);
   let out = '';
   list.forEach((p, i) => {
     const v = VALUES[p.dur];
-    for (const m of marks.filter((m) => m.div >= p.pos && m.div < p.pos + p.dur)) out += m.xml(m.div - p.pos);
+    for (const m of after.filter((m) => m.div > p.pos - (list[i - 1]?.dur ?? 0) && m.div <= p.pos)) out += m.xml(0);
+    for (const m of before.filter((m) => m.div >= p.pos && m.div < p.pos + p.dur)) out += m.xml(m.div - p.pos);
     const bracket = tuplet(p);
     if (!p.notes.length) {
       out +=
@@ -252,7 +268,8 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
         '</note>';
     });
   });
-  return out;
+  const end = list.at(-1).pos;
+  return out + after.filter((m) => m.div > end).map((m) => m.xml(0)).join('');
 }
 
 export function keyXml(key) {
@@ -298,6 +315,17 @@ export function toMusicXML(arr, meta = {}) {
     marks.push({ div, xml: (off) => harmonyXml(span, keyOf(div), off) });
   }
 
+  // Clefs and 8va where a hand plays far from its staff.
+  const staves = [[1, 'G', [...voices[1], ...voices[2]]], [2, 'F', [...voices[5], ...voices[6]]]].map(([staff, home, events]) => {
+    const signs = clefs(events, { measures, measure, home });
+    const shifts = octaveShifts(events, (div) => signs[Math.floor(div / measure)]).flatMap(({ from, to }) => [
+      { div: from, xml: (off) => octaveXml('down', staff, off) },
+      { div: to, after: true, xml: (off) => octaveXml('stop', staff, off) },
+    ]);
+    return { staff, signs, shifts };
+  });
+  const inBar = (list, lo) => list.filter((k) => (k.after ? k.div > lo && k.div <= lo + measure : k.div >= lo && k.div < lo + measure));
+
   if (arr.touched) {
     // How loud: at the first note of the bar where it changes, between the staves.
     const struck = Array.from({ length: measures }, () => []);
@@ -322,13 +350,16 @@ export function toMusicXML(arr, meta = {}) {
       xml +=
         `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(keyOf(0))}` +
         `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
-        '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>' +
+        `${staves.map((s) => clefXml(s.staff, s.signs[0])).join('')}</attributes>` +
         tempoXml(bpm, swing);
-    } else if (keys.some((k) => k.div === lo)) xml += `<attributes>${keyXml(keyOf(lo))}</attributes>`;
-    const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', marks.filter((k) => k.div >= lo && k.div < hi))];
-    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : ''));
+    } else {
+      const signs = (keys.some((k) => k.div === lo) ? keyXml(keyOf(lo)) : '') + staves.filter((s) => s.signs[m] !== s.signs[m - 1]).map((s) => clefXml(s.staff, s.signs[m])).join('');
+      if (signs) xml += `<attributes>${signs}</attributes>`;
+    }
+    const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', inBar([...staves[0].shifts, ...marks], lo))];
+    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : '', v === 5 ? inBar(staves[1].shifts, lo) : []));
     xml += parts.join(`<backup><duration>${measure}</duration></backup>`);
-    body += `${xml}</measure>`;
+    body += `${xml}${m === measures - 1 ? END : ''}</measure>`;
   }
 
   return fileXml(
