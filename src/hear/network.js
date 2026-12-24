@@ -174,6 +174,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
         const [, steps, cols] = h.shape;
         const all = cols + TARGETS.length;
         const { seen, asked } = placesFor(steps, cols);
+        await rest();
         h = chain(h, (x) => tf.concat([x.reshape([steps * cols, SIZE]).add(seen).reshape([steps, cols, SIZE]), asked.reshape([steps, TARGETS.length, SIZE])], 1).reshape([steps * all, SIZE]));
         for (const [across, along] of layers) {
           const from = swap(h, steps, all);
