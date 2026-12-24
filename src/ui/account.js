@@ -39,7 +39,7 @@ const songs = (n) => (n === 1 ? '1 free song left' : n ? `${n} free songs left` 
 /**
  * @param {(id:string)=>any} $
  * @param {ReturnType<import('../account/account.js').createAccount>} account
- * @returns {{mayStart:(then?:()=>void)=>boolean, may:(song:string)=>Promise<boolean>, take:(song:string)=>Promise<'yes'|'no'|'offline'>, on:boolean}}
+ * @returns {typeof import('../account/account.js').OPEN} for the tab that makes the sheets
  */
 export function initAccount($, account) {
   const ui = {

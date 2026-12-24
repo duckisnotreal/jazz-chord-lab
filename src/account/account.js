@@ -12,8 +12,19 @@ import { deviceMark, networkMark } from './marks.js';
 const TRIES = 3;
 const PAUSE = 1500; // ms between them
 
-/** An account for a site without a login: everything is open. */
-export const OPEN = { on: false, mayStart: () => true, may: async () => true, take: async () => 'yes' };
+/**
+ * What the tab that makes the sheets asks, on a site without a login: everything is open. The same with a login:
+ * src/ui/account.js.
+ */
+export const OPEN = {
+  on: false,
+  /** Whether a song may start now. If someone has to log in first, a window opens; `then` goes on after that. @type {(then?:()=>void)=>boolean} */
+  mayStart: () => true,
+  /** Whether a sheet of this song could be counted. @type {(song:string)=>Promise<boolean>} */
+  may: async () => true,
+  /** Count the song, once. @type {(song:string)=>Promise<'yes'|'no'|'offline'>} */
+  take: async () => 'yes',
+};
 
 /**
  * @param {{connect:()=>Promise<any>, marks?:()=>Promise<{device:string, network:string}>, pause?:number}} from
