@@ -6,6 +6,18 @@ import { noteName } from '../music/theory.js';
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const isBlack = (midi) => BLACK.has(((midi % 12) + 12) % 12);
 
+/** Where the middle of a key is on the keyboard from low to high: 0 = its left end, 1 = its right end. */
+export function keyCenter(midi, low = 21, high = 108) {
+  let before = 0;
+  let whites = 0;
+  for (let m = low; m <= high; m++) {
+    if (isBlack(m)) continue;
+    whites++;
+    if (m < midi) before++;
+  }
+  return (before + (isBlack(midi) ? 0 : 0.5)) / whites;
+}
+
 /**
  * @param {HTMLElement} el container (gets the keys)
  * @param {{low?:number, high?:number, onTap?:(midi:number)=>void, labels?:boolean}} [opts]
