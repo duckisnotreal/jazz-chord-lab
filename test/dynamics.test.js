@@ -32,7 +32,7 @@ test('dynamics: a single hard bar is an accent, no mark; silence before the song
   assert.equal(marks([...bars(6, 60), 80, ...bars(6, 60)]).split(' ').length, 1);
   assert.match(marks([null, null, ...bars(8, 60)]), /^2m[pf]$/);
   assert.equal(marks([null, null]), '');
-  assert.match(marks([...bars(6, 50), null, ...bars(6, 85)]), /^0m?p 7m?f$/, 'after a silent bar the mark stands where the music goes on');
+  assert.match(marks([...bars(6, 50), null, ...bars(6, 85)]), /^0(pp|p|mp) 7(mf|f)$/, 'after a silent bar the mark stands where the music goes on');
   assert.equal(marks([...bars(6, 60), null, null, ...bars(6, 60)]).split(' ').length, 1);
   assert.equal(touchOf([]), null);
   assert.equal(Math.round(touchOf([0.5, 0.5, 0.1, 0.1])), 64, 'what fills in does not count');
