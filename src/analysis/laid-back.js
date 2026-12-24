@@ -11,6 +11,7 @@ const NEAR = 0.02; // s around the usual delay
 const LEAST = 0.025; // s: less is only a loose touch or a rolled chord
 const FEW = 8; // notes that show it
 const SHARE = 0.6; // of the tune notes that go with a note of the other hand
+const PART = 0.4; // of the time between two strikes of the other hand: more is an arpeggio, a tremolo or a rolled chord
 
 /**
  * How far the tune is behind the other hand, in seconds; 0 when it is not, or not steadily.
@@ -18,22 +19,29 @@ const SHARE = 0.6; // of the tune notes that go with a note of the other hand
  * @param {number[]} others when the rest is struck, in order
  */
 function delayOf(tune, others) {
-  const delays = [];
+  const delays = []; // {delay, gap}: gap = to the strike before or after the one it follows
   let i = 0;
   for (const { start } of tune) {
     while (i < others.length && others[i] < start - FAR) i++;
-    let nearest = Infinity;
-    for (let k = i; k < others.length && others[k] < start + TOP; k++) if (Math.abs(start - others[k]) < Math.abs(nearest)) nearest = start - others[k];
-    if (nearest < Infinity) delays.push(nearest);
+    let near = -1;
+    for (let k = i; k < others.length && others[k] < start + TOP; k++) if (near < 0 || Math.abs(start - others[k]) < Math.abs(start - others[near])) near = k;
+    if (near < 0) continue;
+    // Notes of one chord are never struck at exactly the same moment.
+    let first = near;
+    while (first > 0 && others[near] - others[first - 1] < NEAR) first--;
+    let next = near + 1;
+    while (next < others.length && others[next] - others[near] < NEAR) next++;
+    delays.push({ delay: start - others[near], gap: Math.min(others[near] - (others[first - 1] ?? -Infinity), (others[next] ?? Infinity) - others[near]) });
   }
-  delays.sort((a, b) => a - b);
+  delays.sort((a, b) => a.delay - b.delay);
   let best = [];
   for (let from = 0, to = 0; from < delays.length; from++) {
-    while (to < delays.length && delays[to] <= delays[from] + 2 * NEAR) to++;
+    while (to < delays.length && delays[to].delay <= delays[from].delay + 2 * NEAR) to++;
     if (to - from > best.length) best = delays.slice(from, to);
   }
-  const usual = best[best.length >> 1] ?? 0;
-  return best.length >= FEW && best.length >= SHARE * delays.length && usual >= LEAST ? usual : 0;
+  const usual = best[best.length >> 1]?.delay ?? 0;
+  if (best.length < FEW || best.length < SHARE * delays.length || usual < LEAST) return 0;
+  return best.filter((x) => usual < PART * x.gap).length > best.length / 2 ? usual : 0;
 }
 
 /**

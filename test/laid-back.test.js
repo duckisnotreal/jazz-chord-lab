@@ -41,6 +41,22 @@ test('onTime: a tune on the beat, a rolled chord or too few notes change nothing
   same(Array.from({ length: 24 }, (_, i) => [48, 55, 60, 64, 67].map((m, k) => n(m, i + k * 0.02, i + 0.9, 0.6))).flat());
 });
 
+test('onTime: arpeggios, tremolos, rolled chords and broken octaves are played as written', () => {
+  const chord = (i) => [[48, 55, 60, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 62]][i % 4].map((m) => m + 7);
+  /** The notes of each beat one after the other, `step` seconds apart. */
+  const run = (beat, step, notes) => Array.from({ length: 32 }, (_, i) => notes(i).map((m, k) => n(m, i * beat + k * step(beat), i * beat + (k + 1) * step(beat), 0.6))).flat();
+  for (const bpm of [60, 100, 140, 200]) {
+    const beat = 60 / bpm;
+    const patterns = {
+      arpeggio: run(beat, (b) => b / 5, chord),
+      tremolo: run(beat, (b) => b / 4, () => [60, 72, 60, 72]),
+      rolled: run(beat, () => 0.03, chord),
+      octaves: run(beat, (b) => b / 4, (i) => [55 + (i % 5), 67 + (i % 5), 57 + (i % 5), 69 + (i % 5)]),
+    };
+    for (const [name, notes] of Object.entries(patterns)) assert.equal(onTime(notes), notes, `${name} at ${bpm}`);
+  }
+});
+
 test('arrange: a tune behind the beat is written on the beat, in the tempo that is played', () => {
   for (const bpm of [80, 92, 104, 140]) {
     const { bpm: found, ...arr } = arrange(song(0.08, bpm), { net: chordNet() });
