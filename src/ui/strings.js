@@ -6,6 +6,7 @@ const LOW = 21;
 const HIGH = 108;
 const KEEP = 0.7; // how bright a held note stays, of its first light
 const FADE = 1.1; // seconds until a swing is down to a third
+const AGAIN = 0.08; // s: the same note, begun this much later, is a new stroke
 const LET_GO = 0.35; // the same for the light after the note
 const OPENING = [48, 55, 59, 64, 67, 71, 74, 79, 86]; // Cmaj9, from the bass up
 
@@ -25,7 +26,7 @@ export function createStrings(canvas, board) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const css = getComputedStyle(canvas);
   const [rest, right, left] = ['--brass', '--rh', '--lh'].map((name) => css.getPropertyValue(name).trim());
-  const strings = Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ x: keyCenter(LOW + i), light: 0, swing: 0, held: 0, color: right }));
+  const strings = Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ x: keyCenter(LOW + i), light: 0, swing: 0, held: 0, since: 0, color: right }));
   let width = 0;
   let height = 0;
   let last = 0;
@@ -125,8 +126,11 @@ export function createStrings(canvas, board) {
       strings.forEach((s, i) => {
         const n = on.get(i);
         const amp = n ? Math.min(1, Math.max(0.2, n.amp ?? 1)) : 0;
-        if (n && !s.held) strike(s, amp, n.cls === 'lh' ? left : right);
+        const since = n?.start ?? 0;
+        // A repeated note follows without a gap: it is struck again.
+        if (n && (!s.held || Math.abs(since - s.since) > AGAIN)) strike(s, amp, n.cls === 'lh' ? left : right);
         s.held = amp;
+        s.since = since;
       });
       wake();
     },
