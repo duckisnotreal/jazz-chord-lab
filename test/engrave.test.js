@@ -149,6 +149,28 @@ test('engrave: notes of a voice never overlap, whatever is played', () => {
   }
 });
 
+test('engrave: a quick note before its neighbour is a grace note, a rolled chord is a chord', () => {
+  const arr = arrOf({ melody: [n(71, 0.93, 0.07), n(72, 1, 0.9)], voicing: [n(64, 1, 0.9)], bass: [n(36, 1, 0.9), n(43, 1.05, 0.9), n(52, 1.09, 0.85)] });
+  const { voices } = engrave({ ...arr, beats: [0, 1, 2, 3], bpm: 60, bar: { perBar: 4, first: 0 } });
+  const [e] = voices[1];
+  assert.deepEqual([e.grace.map((x) => x.midi), e.notes.map((x) => x.midi)], [[71], [64, 72]]);
+  assert.deepEqual(voices[5].map((x) => [x.startDiv, x.notes.map((y) => y.midi), x.grace]), [[12, [36, 43, 52], undefined]]);
+  const xml = toMusicXML({ ...arr, beats: [0, 1, 2, 3], bpm: 60, bar: { perBar: 4, first: 0 } });
+  assert.equal(xml.match(/<grace /g).length, 1);
+  checkScore(xml);
+});
+
+test('engrave: a broken chord of the left hand is one voice, chords over a held bass are two', () => {
+  const broken = [36, 43, 48, 52].map((m, i) => n(m, i / 2, 2 - i / 2)); // pedal down
+  const one = engrave(arrange([...broken, n(76, 0, 1.9)], { bpm: 120 })).voices;
+  assert.deepEqual(one[5].map((e) => e.notes.map((x) => x.midi)), [[36], [43], [48], [52]]);
+  assert.equal(one[6].length, 0);
+  const held = [n(36, 0, 1.95), ...[0.5, 1, 1.5].flatMap((t) => chord([52, 55, 58], t, 0.45)), n(76, 0, 1.9)];
+  const two = engrave(arrange(held, { bpm: 120 })).voices;
+  assert.deepEqual(two[5].map((e) => [e.durDiv, e.notes.length]), [[MEASURE, 1]]);
+  assert.equal(two[6].length, 3);
+});
+
 test('engrave: a fading last chord does not add a bar', () => {
   assert.equal(engrave(arrOf({ melody: [n(76, 0, 2.6)], bass: [n(36, 0, 2.7)] })).measures, 1);
 });
@@ -194,7 +216,7 @@ function checkScore(xml) {
     const sums = {};
     for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
       const v = /<voice>(\d)/.exec(x)[1];
-      if (!x.includes('<chord/>')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
+      if (!x.includes('<chord/>') && !x.includes('<grace ')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
     }
     for (const s of Object.values(sums)) assert.equal(s, bar);
     const count = (re) => (m.match(re) ?? []).length;

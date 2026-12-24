@@ -8,7 +8,8 @@ import { handsOf, strikesOf } from './hands.js';
 
 const UNDER = 7; // semitones: further down than this, under a held note of the tune, is accompaniment
 const LEGATO = 0.15; // s, how long a note of the tune may ring into the next
-const NEW_BASS = 1.5; // s after which the lowest note of the left hand is a bass again, wherever it is
+const NEW_BASS = 6; // s after which a bass that still rings is no longer the bass
+const LET_GO = 0.1; // s
 const BASS_RANGE = 2; // semitones above the last bass that still count as the bass line
 
 /**
@@ -36,7 +37,7 @@ function bassOf(strikes) {
   for (const { notes } of strikes) {
     const low = notes[0];
     const prev = line.at(-1);
-    if (prev && low.start - prev.start < NEW_BASS && low.midi > prev.midi + BASS_RANGE) continue;
+    if (prev && prev.end > low.start + LET_GO && low.start - prev.start < NEW_BASS && low.midi > prev.midi + BASS_RANGE) continue;
     line.push(low);
   }
   return line;

@@ -36,7 +36,7 @@ function voiceSums(xml) {
   return [...xml.matchAll(/<measure number="(\d+)">([\s\S]*?)<\/measure>/g)].map(([, num, body]) => {
     const sums = {};
     for (const [, note] of body.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)) {
-      if (note.includes('<chord/>')) continue;
+      if (note.includes('<chord/>') || note.includes('<grace ')) continue; // take no time
       const voice = /<voice>(\d+)<\/voice>/.exec(note)[1];
       sums[voice] = (sums[voice] ?? 0) + Number(/<duration>(\d+)<\/duration>/.exec(note)[1]);
     }
