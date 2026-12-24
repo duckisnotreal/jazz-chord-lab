@@ -92,15 +92,29 @@ export function createSheetPlayer({ onTime, onState }) {
     if (!run) return;
     place = now();
     clearInterval(run.timer);
-    const { ctx, out, sources } = run;
-    out.gain.setTargetAtTime(0, ctx.currentTime, SWITCH);
+    const { ctx, sources } = run;
+    for (const part of [run.sheet, run.recording]) part.gain.setTargetAtTime(0, ctx.currentTime, SWITCH);
     for (const s of sources) s.stop(Math.max(ctx.currentTime, s.begins) + 0.15);
     run = null;
   };
 
-  const levels = () => {
-    for (const name in run.heard) run.heard[name].gain.setTargetAtTime(name === hear ? 1 : 0, run.ctx.currentTime, SWITCH);
+  /** The way to the speakers, one for all starts: a room takes 16 MB. The recording has its own room. */
+  let way = null;
+  const wayOut = (ctx) => {
+    if (way?.ctx === ctx) return way;
+    const limiter = createLimiter(ctx);
+    limiter.connect(ctx.destination);
+    const heard = { sheet: ctx.createGain(), recording: ctx.createGain() };
+    for (const name in heard) {
+      heard[name].gain.value = hear === name ? 1 : 0;
+      heard[name].connect(limiter);
+    }
+    return (way = { ctx, heard, room: createStage(ctx, heard.sheet, { ...STAGE, level: 1 }) });
   };
+  const levels = () => {
+    for (const name in way?.heard) way.heard[name].gain.setTargetAtTime(name === hear ? 1 : 0, way.ctx.currentTime, SWITCH);
+  };
+  const soundsHere = () => piano.arrived(song.notes.map((x) => ({ midi: x.midi, touch: touch.of(x) })));
 
   const tick = () => {
     const { ctx } = run;
@@ -110,7 +124,7 @@ export function createSheetPlayer({ onTime, onState }) {
       const start = Math.max(x.start, run.from);
       if (x.until - start < (x.start < run.from ? RINGING : 0)) continue;
       const at = Math.max(ctx.currentTime, run.time + start - run.from);
-      const { source } = piano.note(ctx, run.sheet, { midi: x.midi, at, dur: x.until - start, touch: touch.of(x) });
+      const { source } = piano.note(ctx, run.sheet, { midi: x.midi, at, dur: x.until - start, touch: touch.of(x), since: start - x.start });
       source.begins = at;
       run.sources.add(source);
       const { sources } = run;
@@ -127,17 +141,12 @@ export function createSheetPlayer({ onTime, onState }) {
   };
 
   const start = (ctx) => {
-    const out = ctx.createGain();
-    out.connect(createLimiter(ctx)).connect(ctx.destination);
-    // The recording has its own room.
-    const heard = { sheet: ctx.createGain(), recording: ctx.createGain() };
-    for (const name in heard) {
-      heard[name].gain.value = hear === name ? 1 : 0;
-      heard[name].connect(out);
-    }
-    const { recording } = heard;
-    const sheet = createStage(ctx, heard.sheet, { ...STAGE, level: STAGE.level * touch.level });
-    run = { ctx, out, heard, sheet, recording, from: place, time: ctx.currentTime + START, next: 0, sources: new Set(), timer: 0 };
+    const { heard, room } = wayOut(ctx);
+    const [sheet, recording] = [ctx.createGain(), ctx.createGain()];
+    sheet.gain.value = STAGE.level * touch.level;
+    sheet.connect(room);
+    recording.connect(heard.recording);
+    run = { ctx, sheet, recording, from: place, time: ctx.currentTime + START, next: 0, sources: new Set(), timer: 0 };
     if (song.pcm?.length) {
       if (!sound) {
         sound = ctx.createBuffer(1, song.pcm.length, song.sr);
@@ -166,7 +175,7 @@ export function createSheetPlayer({ onTime, onState }) {
     if (place >= song.length - NOTHING_LEFT) place = 0;
     onState(true);
     waiting = true;
-    await piano.arrived(song.notes.map((x) => ({ midi: x.midi, touch: touch.of(x) })));
+    await soundsHere();
     if (mine !== turn) return;
     waiting = false;
     start(ctx); // from the place it is at by now
@@ -189,7 +198,7 @@ export function createSheetPlayer({ onTime, onState }) {
     /** @param {'sheet'|'recording'} which */
     listenTo(which) {
       hear = which;
-      if (run) levels();
+      levels();
     },
     /** Go to a place in the song; goes on playing from there. */
     seek(t) {
@@ -213,8 +222,10 @@ export function createSheetPlayer({ onTime, onState }) {
       song = { notes, pcm, sr, length: Math.max(length, pcm.length / sr), level: same ? song.level : undefined };
       touch = touches(notes);
       if (!same) place = 0;
-      if (same && ctx) start(ctx);
-      else if (soon) play();
+      if (same && ctx) {
+        soundsHere(); // what is new in this sheet
+        start(ctx);
+      } else if (soon) play();
       else onState(false);
       onTime(place);
     },
