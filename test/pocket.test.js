@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FRAME, KEYS, LOW_MIDI, MELS, POCKET_SR, bandAt, melFrames, toPocketRate } from '../src/hear/pocket.js';
-import { chanceOf, ownStrikes, playedNotes, possible } from '../src/hear/judge.js';
+import { chanceOf, lengthOf, ownStrikes, playedNotes, possible, ringFacts } from '../src/hear/judge.js';
 import { unpackWeights } from '../src/hear/weights.js';
 import { pack } from '../scripts/pack-pocket-ear.mjs';
 import { n } from './helpers.js';
@@ -69,16 +69,16 @@ test('possible: a key struck harder is louder', () => {
 
 test('playedNotes: what the judge believes, ending when the key stops or is struck again', () => {
   const heard = heardOf([{ midi: 60, t: 0.5, long: 1 }, { midi: 60, t: 2, long: 1.9 }, { midi: 60, t: 3 }, { midi: 72, t: 0.5, chance: 0.3 }]);
-  const notes = playedNotes(heard, [], (facts) => (facts[1] > 0.5 ? 0.9 : 0.1));
+  const notes = playedNotes(heard, [], { chance: (facts) => (facts[1] > 0.5 ? 0.9 : 0.1), length: (facts) => facts[1] });
   assert.deepEqual(notes.map((x) => x.midi), [60, 60, 60]);
   assert.ok(Math.abs(notes[0].end - 1.5) < 0.06);
   assert.ok(Math.abs(notes[1].end - notes[2].start) < 1e-9);
-  assert.deepEqual(playedNotes(heardOf([]), [], () => 1), []);
+  assert.deepEqual(playedNotes(heardOf([]), [], { chance: () => 1, length: () => 0 }), []);
 });
 
 test('playedNotes: one strike that both ears place a little differently is one note', () => {
   const heard = heardOf([{ midi: 60, t: 1 }]);
-  assert.equal(playedNotes(heard, [n(60, 1.05, 0.5, 0.6)], () => 0.9).length, 1);
+  assert.equal(playedNotes(heard, [n(60, 1.05, 0.5, 0.6)], { chance: () => 0.9, length: () => 0 }).length, 1);
 });
 
 test('the judge on file fits its facts: sure notes are kept, a faint overtone is not', () => {
@@ -86,9 +86,19 @@ test('the judge on file fits its facts: sure notes are kept, a faint overtone is
   const strikes = [0.5, 1.5, 2.5].flatMap((t) => [{ midi: 48, t, long: 0.9 }, { midi: 60, t, long: 0.9 }, { midi: 64, t, long: 0.9 }, { midi: 67, t, long: 0.9 }, { midi: 79, t, chance: 0.06, long: 0.1, db: -30 }]);
   const light = strikes.filter((x) => x.midi < 79).map((x) => n(x.midi, x.t, 0.9, 0.6));
   const list = possible(heardOf(strikes), light);
-  assert.equal(list[0].facts.length, judge.mean.length);
-  const notes = playedNotes(heardOf(strikes), light, (facts) => chanceOf(judge, facts));
+  assert.equal(list[0].facts.length, judge.chance.mean.length);
+  assert.equal(ringFacts(heardOf(strikes), light, list)[0].length, judge.length.mean.length);
+  const notes = playedNotes(heardOf(strikes), light, { chance: (facts) => chanceOf(judge.chance, facts), length: (facts) => lengthOf(judge.length, facts) });
   assert.deepEqual(notes.map((x) => x.midi), [48, 60, 64, 67, 48, 60, 64, 67, 48, 60, 64, 67]);
+  assert.ok(notes.every((x) => x.end - x.start > 0.5 && x.end - x.start < 1.1), 'and they last about as long as they ring');
+});
+
+test('playedNotes: no note lasts longer than the recording or into the next strike of its key', () => {
+  const heard = heardOf([{ midi: 60, t: 1 }, { midi: 60, t: 2 }, { midi: 64, t: 2.7 }], 3);
+  const notes = playedNotes(heard, [], { chance: (facts) => (facts[1] > 0.5 ? 0.9 : 0.1), length: () => Math.log(5) });
+  assert.deepEqual(notes.map((x) => x.midi), [60, 60, 64]);
+  assert.equal(notes[0].end, notes[1].start);
+  assert.ok(notes.every((x) => x.end < 3 + FRAME && x.end > x.start)); // the last frame may be half empty
 });
 
 test('pack and unpackWeights: 8 bits with a scale for each column', () => {
