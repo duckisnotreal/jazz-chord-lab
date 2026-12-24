@@ -68,3 +68,10 @@ test('recordingLevel: a quiet recording is made louder, but never distorts', () 
   assert.ok(recordingLevel(tone(0.9)) < 1);
   assert.equal(recordingLevel(new Float32Array(100)), 1);
 });
+
+test('sheetNotes: every note knows the hand that plays it', () => {
+  const { notes } = sheetNotes(song());
+  assert.ok(notes.filter((x) => x.midi >= 72).every((x) => x.cls === ''));
+  assert.ok(notes.some((x) => x.cls === 'lh'));
+  assert.ok(notes.filter((x) => x.cls === 'lh').every((x) => x.midi < 72));
+});

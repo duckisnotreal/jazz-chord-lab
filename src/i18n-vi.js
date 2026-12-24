@@ -8,8 +8,9 @@ export const ENTRIES = [
   ['Ear training', 'Luyện tai'],
   ['Band', 'Phối khí'],
   ['Sections', 'Các mục'],
-  ['Best results: solo or jazz piano recordings. Full band songs work, but less accurately.', 'Tốt nhất với bản thu piano độc tấu hoặc piano jazz. Bài có cả ban nhạc vẫn dùng được nhưng kém chính xác hơn.'],
-  ['Jazz Chord Lab. Runs entirely in your browser; your audio never leaves your device.', 'Jazz Chord Lab. Chạy hoàn toàn trong trình duyệt của bạn; âm thanh không bao giờ rời khỏi máy bạn.'],
+  ['For recordings of a piano alone. Singing or other instruments make the sheet less exact.', 'Dành cho bản thu chỉ có tiếng piano. Có giọng hát hoặc nhạc cụ khác thì bản nhạc sẽ kém chính xác hơn.'],
+  ['Made by Liber', 'Sản phẩm của Liber'],
+  ['Noctave. Runs entirely in your browser; your audio never leaves your device.', 'Noctave. Chạy hoàn toàn trong trình duyệt của bạn; âm thanh không bao giờ rời khỏi máy bạn.'],
 
   // Transcribe
   ['Upload a song or video', 'Tải bài hát hoặc video lên'],

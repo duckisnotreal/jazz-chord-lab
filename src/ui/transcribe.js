@@ -16,6 +16,7 @@ import { estimateKey } from '../music/key.js';
 import { keyAt } from '../music/key-changes.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
+import { createStrings } from './strings.js';
 import { createBarFix } from './bar-fix.js';
 import { createCompare } from './compare.js';
 import { createScore } from './score.js';
@@ -121,7 +122,17 @@ export function initTranscribe(root) {
 
   const play = (midis) => piano.playChord(midis).catch(() => {});
 
-  const keyboard = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
+  const keys = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
+  const strings = createStrings($('tx-strings'), $('tx-keyboard'));
+  const keyboard = {
+    /** The sheet knows the hand of its notes; what is only heard is split where the hands usually meet. */
+    highlight(heard) {
+      const split = state.arr?.split ?? DEFAULT_SPLIT;
+      const notes = heard.map((n) => ({ ...n, cls: n.cls ?? (n.midi < split ? 'lh' : '') }));
+      keys.highlight(notes);
+      strings.highlight(notes);
+    },
+  };
   const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') }, { onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)) });
   const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
 
@@ -951,6 +962,7 @@ export function initTranscribe(root) {
   });
   ui.print.addEventListener('click', () => window.print());
   root.dataset.ready = 'true';
+  if (!root.hidden) strings.strum();
   // Load ahead while the visitor looks for a song, but only for this tab.
   const loadAhead = () => root.hidden || prepare();
   setTimeout(loadAhead, LOAD_AFTER);
