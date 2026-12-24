@@ -11,7 +11,8 @@ const LAYERS = 6;
 const PATCH = 8; // frames per step of the transformer
 export const KEYS = 88;
 export const LOW_KEY = 21;
-const PEDALS = 2; // the model also follows the two pedals
+/** The model also follows two pedals: row 0 of what it makes is the right one, which lets the strings ring; the keys come after them. */
+export const PEDALS = 2;
 const TARGETS = [-64, -67, ...Array.from({ length: KEYS }, (_, i) => LOW_KEY + i)];
 const PICKS = 256; // rows are fetched in blocks of this many, so shapes repeat
 
@@ -157,7 +158,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
     /**
      * @param {Float32Array} features frames x BANDS x WINDOWS
      * @param {number} frames
-     * @returns {Promise<any>} what it makes of each key at each step: KEYS x steps x SIZE. Dispose it.
+     * @returns {Promise<any>} what it makes of each pedal and key at each step: PEDALS + KEYS x steps x SIZE. Dispose it.
      */
     async listen(features, frames) {
       let h = chain(tf.tensor4d(features, [1, frames, BANDS, WINDOWS]),
@@ -185,20 +186,20 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
           h = chain(h, (x) => think(x, along), (x) => swap(x, all, steps));
           await rest();
         }
-        return chain(h, (x) => x.reshape([steps, all, SIZE]).slice([1, cols + PEDALS, 0], [steps - 1, KEYS, SIZE]).transpose([1, 0, 2]));
+        return chain(h, (x) => x.reshape([steps, all, SIZE]).slice([1, cols, 0], [steps - 1, TARGETS.length, SIZE]).transpose([1, 0, 2]));
       } catch (err) {
         if (!h.isDisposed) h.dispose();
         throw err;
       }
     },
     /**
-     * The scores of some keys: count x frames x frames numbers (key, last frame,
+     * The scores of some rows: count x frames x frames numbers (row, last frame,
      * first frame). All keys at once would be 42 million numbers, too many for
      * smaller graphics cards.
      */
-    async scores(heard, frames, key, count) {
+    async scores(heard, frames, row, count) {
       const y = tf.tidy(() => {
-        const x = chain(heard.slice([key, 0, 0], [count, -1, SIZE]).reshape([-1, SIZE]), unfold,
+        const x = chain(heard.slice([row, 0, 0], [count, -1, SIZE]).reshape([-1, SIZE]), unfold,
           (z) => z.reshape([count, -1, SIZE]).slice([0, 0, 0], [count, frames, SIZE]).reshape([count * frames, SIZE]),
           (z) => apply(z, scorer).reshape([count, frames, 2 * SIZE + 1]));
         const q = chain(x.slice([0, 0, 0], [-1, -1, SIZE]), (z) => z.mul(1 / Math.sqrt(SIZE)));
@@ -215,7 +216,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
       y.dispose();
       return data;
     },
-    /** What it makes of some moments, in plain numbers. @param {number[]} indices key * frames + frame */
+    /** What it makes of some moments, in plain numbers. @param {number[]} indices row * frames + frame */
     async pick(heard, frames, indices) {
       const out = new Float32Array(indices.length * SIZE);
       const steps = heard.shape[1];
@@ -227,7 +228,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
           step[j] = Math.floor(at / frames) * steps + Math.floor(frame / PATCH);
           inside[j] += frame % PATCH;
         });
-        const got = tf.tidy(() => unfold(heard.reshape([KEYS * steps, SIZE]).gather(tf.tensor1d(step, 'int32'))).gather(tf.tensor1d(inside, 'int32')));
+        const got = tf.tidy(() => unfold(heard.reshape([TARGETS.length * steps, SIZE]).gather(tf.tensor1d(step, 'int32'))).gather(tf.tensor1d(inside, 'int32')));
         const data = await got.data();
         got.dispose();
         out.set(data.subarray(0, Math.min(PICKS, indices.length - i) * SIZE), i * SIZE);

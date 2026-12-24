@@ -2,8 +2,8 @@
 // seconds at a time (it was trained on exactly that, and one frame more or less
 // makes it miss notes), each piece starting 8 seconds after the one before.
 import { FRAME, HEAR_SR, HOP, createFeatures } from './features.js';
-import { KEYS, createNetwork } from './network.js';
-import { createTouch, pieceNotes, possibleNotes, settle } from './decode.js';
+import { KEYS, PEDALS, createNetwork } from './network.js';
+import { createTouch, pedalDown, pieceNotes, possibleNotes, settle, settlePedal } from './decode.js';
 
 const SIZE = 256;
 export const PIECE = 690; // hops the model hears at once
@@ -69,18 +69,19 @@ export function createListener(tf, w, opts) {
       for (let key = 0; key < KEYS; key += KEYS_AT_ONCE) {
         if (shouldStop) await breathe();
         if (shouldStop?.()) return null;
-        const s = await network.scores(heard, FRAMES, key, KEYS_AT_ONCE);
+        const s = await network.scores(heard, FRAMES, PEDALS + key, KEYS_AT_ONCE);
         // A real result always has some sure "no note here" in it.
         if (!Number.isFinite(s[0]) || !Number.isFinite(s[s.length - 1]) || !s.some((v) => v < 0)) throw new Error('This device gave no usable result');
         possible.push(...possibleNotes(s, FRAMES, at));
       }
+      const pedal = pedalDown(possibleNotes((await network.scores(heard, FRAMES, 0, KEYS_AT_ONCE)).subarray(0, FRAMES * FRAMES), FRAMES, at)[0]);
       const found = pieceNotes(possible);
-      const where = found.flatMap((list, key) => list.flatMap(([a, b]) => [key * FRAMES + a - at, key * FRAMES + b - at]));
+      const where = found.flatMap((list, key) => list.flatMap(([a, b]) => [a, b].map((t) => (PEDALS + key) * FRAMES + t - at)));
       const r = await network.pick(heard, FRAMES, where);
       let i = 0;
       const next = () => r.subarray(i * SIZE, ++i * SIZE);
       const touches = found.map((list) => list.map(([first, last]) => ({ first, last, inside: Math.min(first - at, PIECE - first + at), ...touch(next(), next()) })));
-      return { at, possible, touches };
+      return { at, possible, touches, pedal };
     } finally {
       heard.dispose();
     }
@@ -100,12 +101,15 @@ export function createListener(tf, w, opts) {
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
      * @param {Parameters<typeof hearAll>[2]} [opts] onPiece: a piece with sound was heard, and how long that took
-     * @returns {Promise<import('../music/theory.js').Note[]|null>} null when stopped
+     * @returns {Promise<{notes:import('../music/theory.js').Note[], pedal:{start:number, end:number}[]}|null>} null when
+     *   stopped; pedal: when the right pedal is down, s
      */
     async listen(pcm, opts = {}) {
       const plan = planPieces(pcm.length);
       const pieces = await hearAll(plan.length, (k) => hearPiece(pcm, plan[k], opts.shouldStop ?? (() => false)), opts);
-      return pieces && settle(pieces.filter(Boolean), PIECE, pcm.length / HOP);
+      if (!pieces) return null;
+      const loud = pieces.filter(Boolean);
+      return { notes: settle(loud, PIECE, pcm.length / HOP), pedal: settlePedal(loud, PIECE) };
     },
   };
 }
