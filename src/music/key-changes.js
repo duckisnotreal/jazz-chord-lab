@@ -7,7 +7,7 @@ import { pc, spellNote, spellRoot } from './theory.js';
 /** @typedef {import('./theory.js').ChordSpan} ChordSpan */
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
-// What a new key signature costs. With 7: of 202 pop performances 21 get a new signature, and each time
+// What a new key signature costs. With 7: of 202 pop performances 24 get a new signature, and each time
 // the notes fit it far better; 97% of 588 jazz standards keep one signature, as they are printed (93%
 // of them as slow ballads).
 const CHANGE = 7;
