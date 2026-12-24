@@ -2,6 +2,7 @@
 // with the recording span by span, re-name mismatching chords once from the
 // source notes, and mark anything that still mismatches "unsure". The written
 // notes are what was played and stay as they are.
+import { FAR } from '../analysis/laid-back.js';
 import { pc } from '../music/theory.js';
 import { keyAt } from '../music/key-changes.js';
 import { nameChord } from '../music/chords.js';
@@ -123,7 +124,8 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { r
     const heardSrc = sourceNotes.filter((x) => overlaps(x, s));
     const heard = heardSrc.map((x) => ({ start: Math.max(x.start, s.start), end: Math.min(x.end, s.end), midi: x.midi, amp: x.amp }));
     // The melody line weighs less, as in arrange(), so it does not rename the chord.
-    const isMelody = (x) => out.melody.some((m) => m.midi === x.midi && Math.abs(m.start - x.start) < 1e-6);
+    // A tune played behind the beat stands a little earlier in the arrangement than it was heard.
+    const isMelody = (x) => out.melody.some((m) => m.midi === x.midi && x.start - m.start > -1e-6 && x.start - m.start < FAR);
     const weighted = heard.map((x, i) => ({
       ...x,
       amp: x.amp * (1 + want[pc(x.midi)]) * (isMelody(heardSrc[i]) ? MELODY_WEIGHT : 1),

@@ -45,12 +45,14 @@ test('onTime: arpeggios, tremolos, rolled chords and broken octaves are played a
   const chord = (i) => [[48, 55, 60, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 62]][i % 4].map((m) => m + 7);
   /** The notes of each beat one after the other, `step` seconds apart. */
   const run = (beat, step, notes) => Array.from({ length: 32 }, (_, i) => notes(i).map((m, k) => n(m, i * beat + k * step(beat), i * beat + (k + 1) * step(beat), 0.6))).flat();
-  for (const bpm of [60, 100, 140, 200]) {
+  for (const bpm of [60, 104, 120, 138, 176, 200]) {
     const beat = 60 / bpm;
     const patterns = {
       arpeggio: run(beat, (b) => b / 5, chord),
       tremolo: run(beat, (b) => b / 4, () => [60, 72, 60, 72]),
       rolled: run(beat, () => 0.03, chord),
+      'bass, then 16ths': run(beat, (b) => b / 4, () => [52, 79, 76, 72]),
+      'bass, then triplets': run(beat, (b) => b / 3, () => [52, 76, 72]),
       octaves: run(beat, (b) => b / 4, (i) => [55 + (i % 5), 67 + (i % 5), 57 + (i % 5), 69 + (i % 5)]),
     };
     for (const [name, notes] of Object.entries(patterns)) assert.equal(onTime(notes), notes, `${name} at ${bpm}`);
