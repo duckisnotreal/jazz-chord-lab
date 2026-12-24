@@ -465,6 +465,19 @@ const PARTS = {
     check(true, 'and Try again draws it');
   },
 
+  /** A phone where the pocket ear never arrives keeps the first version. */
+  async slowphone({ base, open, check }) {
+    const phone = await open({ context: { ...devices['Pixel 7'] } });
+    await phone.route(/pocket-ear\/weights\.bin/, () => {}); // no answer, ever
+    await phone.goto(`${base}/#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await phone.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    check(await phone.isVisible('#tx-status'), 'a phone shows the first version while the pocket ear loads');
+    await phone.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: 60_000 });
+    check((await phone.textContent('#tx-song-ear')).startsWith('First version.') && await phone.isHidden('#tx-status'), 'and keeps it when it never comes');
+  },
+
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });
@@ -474,8 +487,9 @@ const PARTS = {
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
-    await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
+    await page.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: 60_000 });
     check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+    check((await page.textContent('#tx-song-ear')).startsWith('Good version.'), 'and the pocket ear corrects the sheet instead');
     // Without its engine nothing can be heard: an error with a button, not endless loading.
     const dead = await open();
     await dead.route(/tf\.min\.js/, () => {}); // no answer, ever

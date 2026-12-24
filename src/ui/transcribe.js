@@ -37,6 +37,7 @@ const PATIENCE = 4000; // ms the piano ear may take to get ready before the quic
 const STUCK = 12_000; // ms without progress before a first version is made
 const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
 const ALMOST = 12_000; // ms: worth waiting for before a first version is shown
+const STARTS = 2000; // ms the pocket ear may take to start listening for that
 const SLOW_LINE = 6000; // ms: when the small files take longer, the big one waits until the listening is over
 const LOAD_AFTER = 1000; // ms after the page is there
 const LIVE_PATIENCE = 8000; // ms for one live answer
@@ -440,12 +441,22 @@ export function initTranscribe(root) {
       const together = async () => {
         let done = null; // 0..1
         let began = 0;
-        const say = () => light && done !== null && onItsWay(done, done ? ((performance.now() - began) * (1 - done)) / done / 60_000 : 1);
+        let starts;
+        const listening = new Promise((resolve) => (starts = resolve));
+        const say = () => {
+          if (!light) return;
+          if (done === null) loading();
+          else onItsWay(done, done ? ((performance.now() - began) * (1 - done)) / done / 60_000 : 1);
+        };
         const pocket = hearInPocket(pcm22, tune, {
           shouldStop: stale,
-          onLoading: (f) => light && loading(f),
+          onLoading: (f) => {
+            loaded = f;
+            say();
+          },
           onProgress: (f) => {
             began ||= performance.now();
+            starts();
             done = f;
             say();
           },
@@ -454,7 +465,8 @@ export function initTranscribe(root) {
           await listenQuickly();
           if (stale()) return;
           say();
-          if ((await within(pocket, ALMOST)) === undefined && !stale()) {
+          await within(Promise.race([pocket, listening]), STARTS);
+          if ((done === null || (await within(pocket, ALMOST)) === undefined) && !stale()) {
             first = true;
             await show(light, false);
             say();
