@@ -21,7 +21,7 @@ const PROBLEMS = {
   'auth/email-already-in-use': 'This email already has an account. Log in instead.',
   'auth/too-many-requests': 'Too many tries. Wait a few minutes.',
   'auth/network-request-failed': "Can't reach the login service. Check your connection.",
-  'auth/popup-blocked': 'The browser blocked the Google window. Allow it, or use your email.',
+  'auth/popup-blocked': 'The Google window did not open. Press the button again, or use your email.',
   'auth/user-disabled': 'This account is closed.',
   'auth/popup-closed-by-user': '',
   'auth/cancelled-popup-request': '',
@@ -43,7 +43,7 @@ const songs = (n) => (n === 1 ? '1 free song left' : n ? `${n} free songs left` 
  */
 export function initAccount($, account) {
   const ui = {
-    open: $('ac-open'), left: $('ac-left'), box: $('ac-dialog'), close: $('ac-close'), title: $('ac-title'), lead: $('ac-lead'), note: $('ac-note'),
+    open: $('ac-open'), left: $('ac-left'), box: $('ac-dialog'), close: $('ac-close'), title: $('ac-title'), lead: $('ac-lead'), more: $('ac-more'), note: $('ac-note'),
     enter: $('ac-enter'), google: $('ac-google'), inside: $('ac-inside'), form: $('ac-form'), email: $('ac-email'), password: $('ac-password'),
     submit: $('ac-submit'), change: $('ac-switch'), forgot: $('ac-forgot'),
     confirm: $('ac-confirm'), confirmed: $('ac-confirmed'), resend: $('ac-resend'), other: $('ac-other'),
@@ -51,6 +51,7 @@ export function initAccount($, account) {
   };
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
+  let entering = false; // the window is open to log in
   let next = null; // what to go on with once someone is logged in
   let looking = 0;
 
@@ -87,7 +88,7 @@ export function initAccount($, account) {
     if (isIn) ui.lead.textContent = none ? USED_UP[limit] : admin ? 'You can make as many sheets as you like.' : songs(left);
     else if (unconfirmed) ui.lead.textContent = `We sent a link to ${email}. Open it, then come back here. If it is not there, look in the spam folder.`;
     else ui.lead.textContent = busy ? 'One moment' : `${FREE_SONGS} songs are free.`;
-    if (none) say('More songs cannot be bought yet. Jazzier, Band and Ear training stay free.');
+    ui.more.hidden = !none;
     ui.submit.textContent = isNew ? 'Create account' : 'Log in';
     ui.change.textContent = isNew ? 'I have an account' : 'Create an account';
     ui.forgot.hidden = isNew;
@@ -110,9 +111,12 @@ export function initAccount($, account) {
     const app = INSIDE_APP.test(navigator.userAgent);
     ui.google.hidden = app;
     ui.inside.hidden = !app;
+    entering = account.state.phase !== 'in';
     draw(account.state);
+    if (entering && !app) account.service?.prepare();
     if (account.state.phase === 'unconfirmed') look();
-    if (account.state.phase === 'lost') account.again();
+    // The line may be back, and this may be another network by now.
+    if (account.state.phase === 'lost' || (account.state.limit === 'network' && !refused)) account.again();
   };
   ui.box.addEventListener('close', () => {
     clearInterval(looking);
@@ -125,10 +129,11 @@ export function initAccount($, account) {
     draw(state);
     if (!ui.box.open) return;
     if (state.phase === 'unconfirmed') look();
-    if (state.phase === 'in' && next && (state.admin || state.left)) {
+    if (state.phase === 'out') entering = true;
+    if (state.phase === 'in' && entering && (state.admin || state.left)) {
       const go = next;
       ui.box.close();
-      go();
+      go?.();
     }
   });
 

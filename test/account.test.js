@@ -246,9 +246,25 @@ test('two tabs that count at the same moment: the refused one counts again', asy
   };
   assert.equal(await account.take(hex('1')), 'yes');
   assert.deepEqual([service.store.person, account.state.left], [2, 2]);
-  // Refused again and again, for whatever reason: no endless loop.
-  service.count = async () => { throw code('permission-denied'); };
+  // Refused again and again, for whatever reason: no endless loop. The last try takes this device's clock for wrong.
+  const tries = [];
+  service.count = async (_, otherwise) => { tries.push(otherwise); throw code('permission-denied'); };
   assert.equal(await account.take(hex('2')), 'no');
+  assert.deepEqual(tries, [false, false, true]);
+});
+
+test('on another network the free songs of that one count', async () => {
+  const service = fakeService();
+  service.person = ANNA;
+  let network = 'school';
+  service.used = async (at) => ({ person: 1, device: 1, network: { used: at.network === 'school' ? NETWORK_SONGS : 3, since: Date.now() } });
+  const account = createAccount({ connect: async () => service, marks: async () => ({ device: 'dev', network }), pause: 0 });
+  await account.start();
+  assert.deepEqual([account.state.left, account.state.limit], [0, 'network']);
+  assert.equal(await account.may(hex('1')), false);
+  network = 'home';
+  assert.equal(await account.may(hex('1')), true);
+  assert.deepEqual([account.state.left, account.state.limit], [3, '']);
 });
 
 test('the same song twice at once is counted once', async () => {

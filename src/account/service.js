@@ -1,5 +1,6 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
+import { download } from '../hear/download.js';
 import { newMonth } from './limits.js';
 import { UNKNOWN } from './marks.js';
 
@@ -7,13 +8,24 @@ import { UNKNOWN } from './marks.js';
 /** @typedef {{song:string, device:string, network:string}} Use one song on one device */
 /** @typedef {{person:number, device:number, network:{used:number, since:number, start?:any}|null}} Used */
 
-const library = (part) => import(new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
+const PARTS = ['app', 'auth', 'firestore-lite'].map((part) => new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
+/** Fetched first: a browser does not try an import again that failed once, and a fetch can be tried again. */
+const library = async () => {
+  await Promise.all(PARTS.map((url) => download(url)));
+  return Promise.all(PARTS.map((url) => import(url)));
+};
 
 /** @param {any} config see config.js; `emulators` is for tests */
 export async function createService(config) {
-  const [app, A, S] = await Promise.all(['app', 'auth', 'firestore-lite'].map(library));
+  const [app, A, S] = await library();
   const site = app.initializeApp(config);
-  const auth = A.getAuth(site);
+  const auth = A.initializeAuth(site, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
+  // Google's window needs a helper from Google. On a phone the library would load it for every visitor, and say
+  // nothing about who is here until it has come. So it is a part of its own, fetched when the login window opens.
+  let helper = null;
+  const Helper = function () {
+    return (helper ??= new A.browserPopupRedirectResolver());
+  };
   const db = S.getFirestore(site);
   if (config.emulators) {
     A.connectAuthEmulator(auth, config.emulators.auth, { disableWarnings: true });
@@ -44,11 +56,13 @@ export async function createService(config) {
       if (auth.currentUser === user) tell(who(user));
     }),
     speak: (language) => { auth.languageCode = language; }, // for its mails and windows
+    /** Fetch the helper of Google's window before it is needed: Safari only opens a window right after a tap. */
+    prepare: () => new Helper()._initialize(auth).catch(() => {}),
     /** Inside a tap: it opens a window. */
     async google() {
       const provider = new A.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      await A.signInWithPopup(auth, provider);
+      await A.signInWithPopup(auth, provider, Helper);
     },
     enter: (email, password) => A.signInWithEmailAndPassword(auth, email, password),
     async create(email, password) {
@@ -72,8 +86,12 @@ export async function createService(config) {
     used,
     /** Whether this person already has a sheet of this song. */
     knows: async (song) => (await read('people', auth.currentUser.uid, 'songs', song)).exists(),
-    /** Count one song. The rules refuse it (permission-denied) when a limit is reached. @param {Use} use */
-    async count({ song, device, network }) {
+    /**
+     * Count one song. The rules refuse it (permission-denied) when a limit is reached.
+     * @param {Use} use
+     * @param {boolean} [otherwise] this device's clock may be wrong: take the other side of the month's end
+     */
+    async count({ song, device, network }, otherwise = false) {
       const { uid } = auth.currentUser;
       const before = await used({ device, network });
       const at = S.serverTimestamp();
@@ -82,7 +100,7 @@ export async function createService(config) {
       batch.set(S.doc(db, 'people', uid, 'songs', song), { at });
       batch.set(S.doc(db, 'devices', device), { used: before.device + 1, at });
       if (network !== UNKNOWN) {
-        const first = newMonth(before.network, Date.now());
+        const first = !before.network || newMonth(before.network, Date.now()) !== otherwise;
         batch.set(S.doc(db, 'networks', network), first ? { used: 1, since: at, at } : { used: before.network.used + 1, since: before.network.start, at });
       }
       await batch.commit();

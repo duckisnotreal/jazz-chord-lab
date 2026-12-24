@@ -1,5 +1,5 @@
 // The rules of the free songs, against Google's own simulator:
-//   npx firebase-tools@16 emulators:exec --config firebase/firebase.json --project demo-noctave --only firestore "node test/firebase/rules.mjs"
+//   cd firebase; npx firebase-tools@14 emulators:exec --config firebase.json --project demo-noctave --only firestore "node ../test/firebase/rules.mjs"
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 
@@ -23,7 +23,12 @@ const put = (path, fields, now = ['at']) => ({
   update: { name: `${ROOT}/${path}`, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, field(v)])) },
   updateTransforms: now.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })),
 });
-const commit = async (who, writes) => (await call(`${ROOT}:commit`, who, { writes })).ok;
+/** Whether the rules allow it. Any other answer is a mistake of this test. */
+const commit = async (who, writes) => {
+  const { ok, status, body } = await call(`${ROOT}:commit`, who, { writes });
+  if (!ok && status !== 403) throw new Error(`${status}: ${JSON.stringify(body)}`);
+  return ok;
+};
 const read = async (who, path) => call(`${ROOT}/${path}`, who);
 /** All that one new song writes. `n` = the counts after it. */
 const song = ({ uid, device, network = 'unknown', id = hash(randomUUID()), n = {} }) => [

@@ -1,0 +1,379 @@
+// The login in a real browser, against Google's own simulators:
+//   cd firebase; npx firebase-tools@14 emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/login.mjs"
+// Makes accounts, opens the links in the simulated mails and makes sheets until the free songs are used up.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const PROJECT = 'demo-noctave';
+const CONFIG = { apiKey: 'demo', projectId: PROJECT, authDomain: `${PROJECT}.firebaseapp.com`, emulators: { auth: 'http://127.0.0.1:9099', firestore: ['127.0.0.1', 8080] } };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
+const PICTURES = process.env.PICTURES; // a folder
+
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (path === '/src/account/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(`export const FIREBASE = ${JSON.stringify(CONFIG)};`);
+  try {
+    const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+let checks = 0;
+const check = (ok, what) => {
+  if (!ok) throw new Error(`FAIL: ${what}`);
+  checks++;
+  console.log(`ok - ${what}`);
+};
+const errors = [];
+
+/** The mail of the simulator: the newest link for an address. */
+async function link(email, type) {
+  const { oobCodes } = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/oobCodes`)).json();
+  return oobCodes.filter((c) => c.email === email && c.requestType === type).at(-1)?.oobLink;
+}
+
+/** A short song as a file: notes of a plain chord, so that something is heard. */
+function song(root) {
+  const rate = 22050;
+  const pcm = new Int16Array(rate * 6);
+  for (let beat = 0; beat < 10; beat++) {
+    for (const midi of [root, root + 4, root + 7, root + 12 + (beat % 3) * 2]) {
+      const f = 440 * 2 ** ((midi - 69) / 12);
+      const from = Math.round((0.25 + beat * 0.55) * rate);
+      for (let i = 0; i < rate * 0.5; i++) {
+        const t = i / rate;
+        pcm[from + i] += 5000 * Math.exp(-5 * t) * Math.min(1, t * 200) * (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(4 * Math.PI * f * t) + 0.2 * Math.sin(6 * Math.PI * f * t));
+      }
+    }
+  }
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.byteLength, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.byteLength, 40);
+  return { name: `song-${root}.wav`, mimeType: 'audio/wav', buffer: Buffer.concat([head, Buffer.from(pcm.buffer)]) };
+}
+
+/**
+ * Stands in for the script of Google that carries messages between a page and a frame inside it: both sides of the
+ * login use it, and this machine has no line to Google.
+ */
+function carrier() {
+  const listeners = new Map(); // name -> Promise of what listens: a message waits until someone does
+  const listener = (name) => {
+    if (!listeners.has(name)) {
+      let found;
+      listeners.set(name, Object.assign(new Promise((resolve) => (found = resolve)), { found: (listen) => found(listen) }));
+    }
+    return listeners.get(name);
+  };
+  const waiting = new Map();
+  let count = 0;
+  const side = (other) => ({
+    restyle: async () => {},
+    ping: async (done) => done?.(),
+    register: (name, listen) => listener(name).found(listen),
+    send(name, data, done) {
+      waiting.set(++count, done);
+      other().postMessage({ carrier: 'ask', id: count, name, data }, '*');
+    },
+  });
+  addEventListener('message', async ({ data, source }) => {
+    if (data?.carrier === 'ask') source.postMessage({ carrier: 'answer', id: data.id, answer: await (await listener(data.name))(data.data) }, '*');
+    if (data?.carrier !== 'answer') return;
+    try {
+      waiting.get(data.id)?.([data.answer]);
+    } catch { /* like the real one; the library throws in here even when all is well */ }
+  });
+  const context = {
+    getParentIframe: () => side(() => parent),
+    open({ where, url, attributes }, done) {
+      const frame = document.createElement('iframe');
+      Object.assign(frame.style, attributes.style);
+      frame.src = url;
+      return new Promise((ready) => {
+        frame.onload = () => ready(done(side(() => frame.contentWindow)));
+        where.append(frame);
+      });
+    },
+  };
+  window.gapi = { load: (_, { callback }) => callback(), iframes: { getContext: () => context, CROSS_ORIGIN_IFRAMES_FILTER: 0, Iframe: true } };
+  const onload = new URL(document.currentScript.src).searchParams.get('onload');
+  (window[onload] ?? window.gapi_onload)?.();
+}
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+/** A new device: its own storage. `network` = what the tellers of the address say. */
+async function device({ phone = false, network = '203.0.113.7', google = true } = {}) {
+  const context = await browser.newContext({ ...(phone ? devices['iPhone 14'] : { viewport: { width: 1280, height: 900 } }), locale: 'en' });
+  await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => {
+    const { host } = new URL(route.request().url());
+    if (host === 'apis.google.com') return google ? route.fulfill({ status: 200, contentType: 'text/javascript', body: `(${carrier})()` }) : route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    if (host === 'api64.ipify.org') return network ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ip: network }) }) : route.abort();
+    return network === null && host === 'www.cloudflare.com' ? route.abort() : route.fulfill({ status: 200, contentType: 'text/html', body: '' });
+  });
+  await context.route(/\/vendor\/(piano-model|pocket-model)\//, (route) => route.fulfill({ status: 404, body: '' }));
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(BASE);
+  return page;
+}
+const text = (page, id) => page.locator(id).textContent();
+const picture = (page, name) => PICTURES && page.screenshot({ path: `${PICTURES}/${name}.png` });
+const left = (page, words) => page.waitForFunction((w) => document.querySelector('#ac-left').textContent === w, words, { timeout: 20_000 });
+
+/** Create an account and open the link in the mail. */
+async function join1(page, email, password = 'a-long-password') {
+  await page.click('#ac-open');
+  if ((await text(page, '#ac-submit')) !== 'Create account') await page.click('#ac-switch');
+  await page.fill('#ac-email', email);
+  await page.fill('#ac-password', password);
+  await page.click('#ac-submit');
+  await page.waitForSelector('#ac-confirm:not([hidden])', { timeout: 20_000 });
+}
+const confirmMail = async (email) => {
+  const url = await link(email, 'VERIFY_EMAIL');
+  if (!url) throw new Error(`no mail for ${email}`);
+  await fetch(url);
+};
+/** Give the page a file; what comes of it: a sheet, or the window of the account. */
+async function make(page, root) {
+  await page.evaluate(() => document.querySelectorAll('#tx-score svg').forEach((svg) => { svg.dataset.old = ''; }));
+  await page.setInputFiles('#tx-file', song(root));
+  await page.waitForFunction(() => document.querySelector('#ac-dialog').open || document.querySelector(`#transcribe[data-stage="done"] #tx-score svg:not([data-old])`), null, { timeout: 90_000 });
+  return (await page.evaluate(() => document.querySelector('#ac-dialog').open)) ? 'refused' : 'sheet';
+}
+
+const PARTS = {
+  /** Mail and password, four songs, no fifth; then a second address on the same device. */
+  async mail() {
+    const page = await device();
+    await left(page, 'Log in first. 4 songs are free.');
+    check(await page.locator('#ac-open').isVisible(), 'nobody is logged in: the header says Log in');
+    await picture(page, 'out');
+    // Press "upload" first: the window comes, and the song goes on by itself after the login.
+    await page.setInputFiles('#tx-file', song(60));
+    await page.waitForSelector('#ac-dialog[open]');
+    check((await text(page, '#ac-title')) === 'Log in to make your sheet', 'a file without a login opens the window');
+    await page.click('#ac-submit');
+    await page.waitForSelector('#ac-note.problem:not([hidden])');
+    check(/email address/.test(await text(page, '#ac-note')), `an empty form: ${await text(page, '#ac-note')}`);
+    await page.click('#ac-switch');
+    await page.fill('#ac-email', 'anna@example.com');
+    await page.fill('#ac-password', 'short');
+    await page.click('#ac-submit');
+    await page.waitForFunction(() => /6 characters/.test(document.querySelector('#ac-note').textContent));
+    check(true, 'a password that is too short is explained');
+    await picture(page, 'create');
+    await page.fill('#ac-password', 'a-long-password');
+    await page.click('#ac-submit');
+    await page.waitForSelector('#ac-confirm:not([hidden])', { timeout: 20_000 });
+    check(/anna@example\.com/.test(await text(page, '#ac-lead')), 'the window asks to look at the mail');
+    await picture(page, 'confirm');
+    await page.click('#ac-confirmed');
+    await page.waitForFunction(() => /not opened yet/.test(document.querySelector('#ac-note').textContent), null, { timeout: 20_000 });
+    check(true, 'without opening the link nothing happens');
+    await confirmMail('anna@example.com');
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 30_000 });
+    check(true, 'the page notices the opened link by itself');
+    await page.waitForSelector('#tx-score svg', { timeout: 90_000 });
+    await left(page, '3 free songs left');
+    check(true, 'the file from before the login became a sheet, and counted');
+    await picture(page, 'sheet');
+    check((await make(page, 60)) === 'sheet' && (await page.locator('#ac-left').textContent()) === '3 free songs left', 'the same file again is free');
+    for (const [root, words] of [[62, '2 free songs left'], [64, '1 free song left'], [65, 'No free songs left']]) {
+      check((await make(page, root)) === 'sheet', `song ${root}: a sheet`);
+      await left(page, words);
+      check(true, words);
+    }
+    check((await make(page, 67)) === 'refused', 'a fifth song gets no sheet');
+    check(/You made 4 sheets with this account/.test(await text(page, '#ac-lead')), 'and the window says why');
+    check(await page.evaluate(() => document.querySelector('#transcribe').dataset.stage === 'start' && !document.querySelector('#tx-score svg')), 'nothing of it is shown');
+    await picture(page, 'used-up');
+    await page.click('#ac-close');
+    check((await make(page, 62)) === 'sheet', 'an old song still works');
+    // Another address on the same device.
+    await page.click('#ac-open');
+    await page.click('#ac-leave');
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 10_000 });
+    check(true, 'logging out closes the window');
+    await left(page, 'Log in first. 4 songs are free.');
+    await join1(page, 'anna2@example.com');
+    await confirmMail('anna2@example.com');
+    await left(page, 'No free songs left');
+    check(true, 'a second address on the same device has no free songs');
+    if (!(await page.locator('#ac-dialog').isVisible())) await page.click('#ac-open');
+    check(/This device has used/.test(await text(page, '#ac-lead')), 'and the window says that it is the device');
+    // The same after the ordinary storage is cleared: the other places still know the device.
+    await page.evaluate(() => { localStorage.removeItem('noctave-device'); });
+    await page.reload();
+    await left(page, 'No free songs left');
+    check(true, 'also when one of the marks is removed');
+  },
+
+  /** Google's window, on a phone, in Vietnamese; the password that was forgotten. */
+  async google() {
+    const page = await device({ phone: true, network: '198.51.100.4' });
+    await left(page, 'Log in first. 4 songs are free.');
+    await page.tap('#ac-open');
+    await page.waitForSelector('#ac-dialog[open]');
+    await picture(page, 'phone');
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.tap('#ac-google')]);
+    await popup.waitForLoadState();
+    await popup.locator('.js-new-account').click();
+    await popup.locator('#email-input').fill('binh@example.com');
+    await popup.locator('#display-name-input').fill('Binh');
+    await popup.locator('#sign-in').click();
+    await left(page, '4 free songs left');
+    check(true, 'the window of Google logs in');
+    check((await make(page, 57)) === 'sheet', 'a sheet after the login with Google');
+    await left(page, '3 free songs left');
+    await page.reload();
+    await left(page, '3 free songs left');
+    check(true, 'still logged in after loading the page again');
+    await page.tap('#ac-open');
+    await page.tap('#ac-leave');
+    await left(page, 'Log in first. 4 songs are free.');
+    await page.tap('#ac-open');
+    await page.tap('#ac-forgot');
+    await page.waitForFunction(() => /Type your email first/.test(document.querySelector('#ac-note').textContent));
+    check(true, 'a forgotten password needs an address');
+    await page.fill('#ac-email', 'anna@example.com');
+    await page.tap('#ac-forgot');
+    await page.waitForFunction(() => /on its way/.test(document.querySelector('#ac-note').textContent), null, { timeout: 20_000 });
+    check(true, 'and then a link is sent');
+    await page.tap('#ac-close');
+    await page.tap('#language');
+    await page.tap('#ac-open');
+    check((await text(page, '#ac-title')) === 'Đăng nhập để tạo bản nhạc', 'the window in Vietnamese');
+    const size = page.viewportSize();
+    const wide = async () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('#ac-dialog').scrollWidth - document.querySelector('#ac-dialog').clientWidth]);
+    await page.setViewportSize({ width: 320, height: 568 });
+    check((await wide()).every((over) => over <= 0), 'it fits the smallest phone');
+    await picture(page, 'small-vi');
+    await page.setViewportSize(size);
+    await picture(page, 'phone-vi');
+    await page.fill('#ac-email', 'binh@example.com');
+    await page.fill('#ac-password', 'not-the-password');
+    await page.tap('#ac-submit');
+    await page.waitForSelector('#ac-note.problem:not([hidden])', { timeout: 20_000 });
+    check(/^Sai email hoặc mật khẩu/.test(await text(page, '#ac-note')), 'a wrong password, in Vietnamese');
+  },
+
+  /** Many people in one network: 12 songs in 30 days, however many devices. */
+  async network() {
+    for (let i = 0; i < 4; i++) {
+      const email = `school${i}@example.com`;
+      const page = await device({ network: '192.0.2.9' });
+      await left(page, 'Log in first. 4 songs are free.');
+      await join1(page, email);
+      await confirmMail(email);
+      await left(page, i < 3 ? '4 free songs left' : 'No free songs left');
+      if (i === 3) {
+        check(/from your network this month/.test(await text(page, '#ac-lead')), 'the 13th song of one network is refused, and the window says why');
+        break;
+      }
+      // Making sheets is tested above; here the songs are only counted.
+      await page.evaluate(async () => {
+        const load = (file) => import(new URL(`src/account/${file}.js`, location.href).href);
+        const [{ createService }, { FIREBASE }, marks] = await Promise.all(['service', 'config', 'marks'].map(load));
+        const service = await createService(FIREBASE);
+        const here = { device: await marks.deviceMark(), network: await marks.networkMark() };
+        for (let n = 0; n < 4; n++) await service.count({ song: marks.newSongMark(), ...here });
+      });
+      await page.reload();
+      await left(page, 'No free songs left');
+    }
+    check(true, 'three people made 12 songs');
+    // A network that cannot be named (the tellers are blocked): the other two limits still hold.
+    const page = await device({ network: null });
+    await left(page, 'Log in first. 4 songs are free.');
+    await join1(page, 'quiet@example.com');
+    await confirmMail('quiet@example.com');
+    await left(page, '4 free songs left');
+    check((await make(page, 60)) === 'sheet', 'without the mark of the network a song still works');
+    await left(page, '3 free songs left');
+  },
+
+  /** The admin: no limit. The rules of this test name admin@example.com. */
+  async admin() {
+    const page = await device({ network: '198.51.100.77' });
+    await left(page, 'Log in first. 4 songs are free.');
+    await join1(page, 'admin@example.com');
+    await confirmMail('admin@example.com');
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 30_000 });
+    check(true, 'the window closes by itself after the login');
+    await page.click('#ac-open');
+    check(/as many sheets as you like/.test(await text(page, '#ac-lead')), 'the admin reads that there is no limit');
+    check(!(await page.locator('#ac-left').isVisible()), 'and no count under the button');
+    await picture(page, 'admin');
+    await page.click('#ac-close');
+    check((await make(page, 60)) === 'sheet', 'a sheet for the admin');
+    check(!(await page.locator('#ac-left').isVisible()), 'which is not counted');
+  },
+
+  /** A blocker that swallows the script of Google: the page must not wait for it. Mail still works. */
+  async blocked() {
+    const page = await device({ phone: true, network: '198.51.100.45', google: false });
+    await left(page, 'Log in first. 4 songs are free.');
+    check(true, 'without the script of Google the page still knows who is here');
+    await join1(page, 'em@example.com');
+    await confirmMail('em@example.com');
+    await left(page, '4 free songs left');
+    check(true, 'and mail works');
+    for (const lang of ['en', 'vi']) {
+      if (lang === 'vi') await page.tap('#language');
+      await page.setViewportSize({ width: 320, height: 568 });
+      const { over, tops } = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tops: ['.site-header h1', '#ac-open', '#language'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => r.top + r.height / 2) }));
+      check(over <= 0 && Math.max(...tops) - Math.min(...tops) < 8, `the header with an account fits one line of the smallest phone (${lang})`);
+      await picture(page, `header-${lang}`);
+    }
+  },
+
+  /** No line to the login service: the song waits, and goes on when the line is back. */
+  async line() {
+    const page = await device({ network: '198.51.100.99' });
+    await left(page, 'Log in first. 4 songs are free.');
+    await join1(page, 'dung@example.com');
+    await confirmMail('dung@example.com');
+    await left(page, '4 free songs left');
+    const cut = (route) => route.abort();
+    await page.context().route('http://127.0.0.1:8080/**', cut);
+    await page.setInputFiles('#tx-file', song(60));
+    await page.waitForFunction(() => /Can't reach the login service/.test(document.querySelector('#tx-status').innerText), null, { timeout: 90_000 });
+    check(!(await page.locator('#tx-score svg').first().isVisible().catch(() => false)), 'without a line: a message, and no sheet yet');
+    await picture(page, 'offline');
+    await page.context().unroute('http://127.0.0.1:8080/**', cut);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)));
+    await page.click('#tx-status button');
+    await page.waitForSelector('#tx-score svg', { timeout: 60_000 });
+    await left(page, '3 free songs left');
+    check(true, 'Retry goes on with the same song, without hearing it again');
+  },
+};
+
+const wanted = process.argv.slice(2);
+let failed = false;
+await Promise.all(Object.entries(PARTS).filter(([name]) => !wanted.length || wanted.includes(name)).map(async ([name, run]) => {
+  try {
+    await run();
+    console.log(`passed: ${name}`);
+  } catch (err) {
+    failed = true;
+    console.log(`FAILED: ${name}: ${err.message}`);
+    for (const c of browser.contexts()) for (const p of c.pages()) console.log('   ', await p.evaluate(() => `${document.querySelector('#ac-title')?.textContent} | ${document.querySelector('#ac-lead')?.textContent} | ${document.querySelector('#ac-note')?.textContent} | ${document.querySelector('#ac-left')?.textContent} | ${document.querySelector('#tx-status')?.innerText}`).catch(() => ''));
+  }
+}));
+await browser.close();
+server.close();
+if (errors.length) console.log(`errors in the page: ${[...new Set(errors)].join(' | ')}`);
+console.log(failed || errors.length ? 'login: not right' : `login: ${checks} checks`);
+process.exit(failed || errors.length ? 1 : 0);

@@ -1,0 +1,62 @@
+# Switching the login on
+
+The site has a login and a limit of free songs, but both stay off until it knows a Firebase project
+(`src/account/config.js` says `null`). Firebase is Google's login and database service; the free plan is enough
+and asks for no bank card.
+
+## Once, in the [Firebase console](https://console.firebase.google.com)
+
+1. **Create a project**, for example `noctave`. Google Analytics is not needed.
+2. **Authentication > Sign-in method**: switch on **Google** and **Email/Password** (without "email link").
+3. **Authentication > Settings > Authorized domains**: add the address of the site, `duckisnotreal.github.io`.
+4. **Firestore Database > Create database**: production mode, in a place near the visitors (Singapore for Vietnam).
+5. **Firestore Database > Rules**: replace everything with `firebase/firestore.rules`, put the admin's address where
+   it says `admin@example.com`, and press Publish. Keep that address out of this repository: it is public.
+6. **Project settings > Your apps > `</>`**: register the site and copy the `firebaseConfig` that is shown.
+7. Put it in `src/account/config.js`:
+
+   ```js
+   export const FIREBASE = { apiKey: '…', authDomain: '…', projectId: '…', appId: '…' };
+   ```
+
+   These values are not secret. Every visitor's browser gets them; the rules decide who may do what.
+
+The mails ("open this link") come from `noreply@<project>.firebaseapp.com`. Their text and the name of the sender are
+under **Authentication > Templates**.
+
+## What counts
+
+| | Free songs |
+| --- | --- |
+| an account | 4 |
+| a device, whoever uses it | 4 |
+| a network (a home, a school), in 30 days | 12 |
+| the admin | no limit |
+
+A song counts when its first sheet appears. The same recording again is free, and so is one in which nothing is heard.
+Jazzier, Band and Ear training are free without an account.
+
+The numbers are in two places that must agree, `src/account/limits.js` for the page and `firebase/firestore.rules` for
+the server; a test compares them.
+
+## Looking after it
+
+Everything is in **Firestore Database > Data**: `people` (one document for each account), `devices` and `networks`.
+Lower `used` to give someone more songs. Networks are kept as a scrambled code, not as an address. Close an account
+under **Authentication > Users**.
+
+## What the limit can and cannot do
+
+- A web page cannot read a device's hardware number. The site leaves a mark in the browser, in three places, and looks
+  at the network. A private window or another browser is a new device until the network's limit is reached.
+- The notes are found in the visitor's browser, not on a server. The limit stops ordinary use, not a programmer who
+  changes the page. Before songs are sold, the last step (writing the sheet) has to move to a server.
+
+## Trying it without a project
+
+With Google's simulators (Java 21 or newer):
+
+```bash
+cd firebase
+npx firebase-tools@14 emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/rules.mjs && node ../test/firebase/login.mjs"
+```

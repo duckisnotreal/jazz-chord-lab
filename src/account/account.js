@@ -1,4 +1,5 @@
 // Who is here and what they may still do. No page in here: src/ui/account.js draws it.
+import { within } from '../hear/download.js';
 import { songsLeft } from './limits.js';
 import { deviceMark, networkMark } from './marks.js';
 
@@ -11,6 +12,8 @@ import { deviceMark, networkMark } from './marks.js';
 
 const TRIES = 3;
 const PAUSE = 1500; // ms between them
+const ANSWER = 12_000; // ms; no answer after this is a lost line
+const CLASHES = 3; // times that a refused song is counted again
 
 /**
  * What the tab that makes the sheets asks, on a site without a login: everything is open. The same with a login:
@@ -44,11 +47,16 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   const mine = new Set(); // songs that are counted
 
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const answered = async (work, ms = ANSWER) => {
+    const answer = await within(work().then((value) => ({ value })), ms);
+    if (!answer) throw Object.assign(new Error('No answer'), { code: 'unavailable' });
+    return answer.value;
+  };
   /** Again when the line drops for a moment. What the server refuses stays refused. */
   const patiently = async (work) => {
     for (let i = 1; ; i++) {
       try {
-        return await work();
+        return await answered(work);
       } catch (err) {
         if (err.code === 'permission-denied' || i === TRIES) throw err;
         await wait(pause);
@@ -57,8 +65,15 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   };
   const count = async () => {
     here ??= marks();
-    const now = await patiently(async () => service.used(await here));
-    return songsLeft(now, Date.now());
+    const at = await here;
+    return songsLeft(await patiently(() => service.used(at)), Date.now());
+  };
+  /** Count again, on the network that this device is on by now. */
+  const renew = async () => {
+    const own = turn;
+    here = null;
+    const now = await count().catch(() => null);
+    if (now && own === turn && state.phase === 'in' && !state.admin) set(now);
   };
 
   /** Someone came or left. */
@@ -68,6 +83,7 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     if (!person) return set({ ...nobody, phase: 'out' });
     if (!person.verified) return set({ ...nobody, phase: 'unconfirmed', email: person.email });
     if (state.phase !== 'in' || state.email !== person.email) set({ ...nobody, phase: 'loading', email: person.email });
+    here = null;
     try {
       const [admin, songs] = await Promise.all([patiently(() => service.isAdmin()), count()]);
       if (own === turn) set({ phase: 'in', email: person.email, admin, ...(admin ? { left: Infinity, limit: '' } : songs) });
@@ -81,15 +97,14 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   const start = () => {
     started ??= (async () => {
       set({ phase: 'loading' });
-      service ??= await patiently(connect);
-      await new Promise((resolve) => {
-        let first = true;
-        service.watch(async (person) => {
-          await meet(person);
-          if (first) resolve(undefined);
-          first = false;
+      for (let i = 1; !service; i++) {
+        service = await connect().catch(async (err) => {
+          if (i === TRIES) throw err;
+          await wait(pause);
+          return null;
         });
-      });
+      }
+      await answered(() => new Promise((resolve) => service.watch((person) => resolve(meet(person)))), 4 * ANSWER);
     })().catch(() => set({ phase: 'lost' }));
     return started;
   };
@@ -138,16 +153,16 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     try {
       const use = { song, ...(await here) };
       // Another tab may count at the same moment: then the server refuses, and it is counted again.
-      for (let i = 0; !(await patiently(() => service.knows(song))); i++) {
+      for (let i = 1; !(await patiently(() => service.knows(song))); i++) {
         const now = await count();
         if (own !== turn) return take(song); // someone else logged in meanwhile
         set(now);
         if (!now.left) return 'no';
         try {
-          await patiently(() => service.count(use));
+          await patiently(() => service.count(use, i === CLASHES));
           break;
         } catch (err) {
-          if (err.code !== 'permission-denied' || i === 1) throw err;
+          if (err.code !== 'permission-denied' || i === CLASHES) throw err;
         }
       }
       mine.add(song);
@@ -179,7 +194,11 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     async may(song) {
       const phase = await known();
       if (phase !== 'in') return phase === 'lost';
-      return state.admin || state.left > 0 || mine.has(song) || patiently(() => service.knows(song)).catch(() => true);
+      if (state.admin || mine.has(song)) return true;
+      const now = renew();
+      if (state.left > 0) return true;
+      await now;
+      return state.left > 0 || patiently(() => service.knows(song)).catch(() => true);
     },
   };
 }
