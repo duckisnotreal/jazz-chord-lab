@@ -1,6 +1,7 @@
 // MusicXML writer: one piano part on a grand staff, chord symbols as <harmony>.
 // Staff 1 (treble): voice 1 = right hand, voice 2 = what it plays under a held note.
 // Staff 2 (bass):   voice 5 = left hand,  voice 6 = its chords over a held bass.
+import { dynamics } from '../arrange/dynamics.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 
@@ -122,6 +123,14 @@ export function harmonyXml(span, key, offset) {
     degrees +
     (offset ? `<offset>${offset}</offset>` : '') +
     '<staff>1</staff></harmony>'
+  );
+}
+
+function dynamicsXml(mark, offset) {
+  return (
+    `<direction placement="below"><direction-type><dynamics><${mark}/></dynamics></direction-type>` +
+    (offset ? `<offset>${offset}</offset>` : '') +
+    '<staff>1</staff></direction>'
   );
 }
 
@@ -287,6 +296,16 @@ export function toMusicXML(arr, meta = {}) {
   for (const [div, span] of [...byDiv].sort((a, b) => a[0] - b[0])) {
     if (span.unsure) marks.push({ div, xml: (off) => unsureXml(off) });
     marks.push({ div, xml: (off) => harmonyXml(span, keyOf(div), off) });
+  }
+
+  if (arr.touched) {
+    // How loud: at the first note of the bar where it changes, between the staves.
+    const struck = Array.from({ length: measures }, () => []);
+    for (const e of Object.values(voices).flat()) struck[Math.floor(e.startDiv / measure)].push(e);
+    for (const { bar, mark } of dynamics(struck.map((events) => events.flatMap((e) => e.notes.map((x) => x.amp))))) {
+      marks.push({ div: Math.min(...struck[bar].map((e) => e.startDiv)), xml: (off) => dynamicsXml(mark, off) });
+    }
+    marks.sort((a, b) => a.div - b.div);
   }
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.

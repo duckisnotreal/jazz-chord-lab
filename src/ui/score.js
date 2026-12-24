@@ -15,7 +15,7 @@ const SCROLL_ROOM = 90; // px
 const PLAYER_ROOM = 130; // px at the bottom, behind the player
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
-const PAPER_PIANO = 1.25;
+const PAPER_PIANO = 1.08;
 const PAPER_BAND = 0.85;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
