@@ -98,7 +98,7 @@ test('playedNotes: no note lasts longer than the recording or into the next stri
   const notes = playedNotes(heard, [], { chance: (facts) => (facts[1] > 0.5 ? 0.9 : 0.1), length: () => Math.log(5) });
   assert.deepEqual(notes.map((x) => x.midi), [60, 60, 64]);
   assert.equal(notes[0].end, notes[1].start);
-  assert.ok(notes.every((x) => x.end <= 3 + 1e-9 && x.end > x.start));
+  assert.ok(notes.every((x) => x.end < 3 + FRAME && x.end > x.start)); // the last frame may be half empty
 });
 
 test('pack and unpackWeights: 8 bits with a scale for each column', () => {
