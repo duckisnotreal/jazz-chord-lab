@@ -23,12 +23,35 @@ export function planPieces(samples) {
 }
 
 /**
+ * Hear one piece after the other.
+ * @param {number} count
+ * @param {(k:number)=>Promise<any>} hear what is heard in piece k; null in silence
+ * @param {{heard?:any[], onProgress?:(f:number)=>void, onPiece?:(seconds:number)=>void, shouldStop?:()=>boolean}} [opts]
+ *   heard: the pieces that were heard so far. It goes on after them, and adds its own: so nothing is heard twice when an
+ *   engine has to start again.
+ * @returns {Promise<any[]|null>} null when stopped
+ */
+export async function hearAll(count, hear, { heard = [], onProgress = () => {}, onPiece = () => {}, shouldStop = () => false } = {}) {
+  while (heard.length < count) {
+    await breathe();
+    const began = performance.now();
+    const piece = shouldStop() ? null : await hear(heard.length);
+    if (shouldStop()) return null;
+    if (piece) onPiece((performance.now() - began) / 1000);
+    heard.push(piece);
+    onProgress(heard.length / count);
+  }
+  return heard;
+}
+
+/**
  * @param {any} tf
  * @param {Record<string, {data:Float32Array, shape:number[]}>} w
+ * @param {{parts?:number, rest?:()=>Promise<void>}} [opts] for a device with little memory, see createNetwork
  */
-export function createListener(tf, w) {
+export function createListener(tf, w, opts) {
   const features = createFeatures(w['window.sigma'].data, w['window.center'].data);
-  const network = createNetwork(tf, w);
+  const network = createNetwork(tf, w, opts);
   const touch = createTouch(w);
 
   /** What the model hears in the piece of `pcm` that starts at hop `at`; null in silence, or when stopped. */
@@ -38,26 +61,26 @@ export function createListener(tf, w) {
     const part = pcm.subarray(begin, Math.max(begin, (at + PIECE) * HOP));
     if (!part.some((v) => Math.abs(v) > SILENT)) return null;
     slice.set(part, begin - at * HOP);
-    const rows = network.listen(features(slice, FRAMES), FRAMES);
+    const heard = await network.listen(features(slice, FRAMES), FRAMES);
     try {
       const possible = [];
       for (let key = 0; key < KEYS; key += KEYS_AT_ONCE) {
         if (shouldStop) await breathe();
         if (shouldStop?.()) return null;
-        const s = await network.scores(rows, FRAMES, key, KEYS_AT_ONCE);
+        const s = await network.scores(heard, FRAMES, key, KEYS_AT_ONCE);
         // A real result always has some sure "no note here" in it.
         if (!Number.isFinite(s[0]) || !Number.isFinite(s[s.length - 1]) || !s.some((v) => v < 0)) throw new Error('This device gave no usable result');
         possible.push(...possibleNotes(s, FRAMES, at));
       }
       const found = pieceNotes(possible);
       const where = found.flatMap((list, key) => list.flatMap(([a, b]) => [key * FRAMES + a - at, key * FRAMES + b - at]));
-      const r = await network.pick(rows, where);
+      const r = await network.pick(heard, FRAMES, where);
       let i = 0;
       const next = () => r.subarray(i * SIZE, ++i * SIZE);
       const touches = found.map((list) => list.map(([first, last]) => ({ first, last, inside: Math.min(first - at, PIECE - first + at), ...touch(next(), next()) })));
       return { at, possible, touches };
     } finally {
-      rows.dispose();
+      heard.dispose();
     }
   }
 
@@ -74,24 +97,13 @@ export function createListener(tf, w) {
     },
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
-     * @param {{onProgress?:(f:number)=>void, onPiece?:(seconds:number)=>void, shouldStop?:()=>boolean}} [opts] onPiece: a piece with sound was heard, and how long that took
+     * @param {Parameters<typeof hearAll>[2]} [opts] onPiece: a piece with sound was heard, and how long that took
      * @returns {Promise<import('../music/theory.js').Note[]|null>} null when stopped
      */
-    async listen(pcm, { onProgress = () => {}, onPiece = () => {}, shouldStop = () => false } = {}) {
+    async listen(pcm, opts = {}) {
       const plan = planPieces(pcm.length);
-      const pieces = [];
-      for (let k = 0; k < plan.length; k++) {
-        await breathe();
-        const began = performance.now();
-        const piece = shouldStop() ? null : await hearPiece(pcm, plan[k], shouldStop);
-        if (shouldStop()) return null;
-        if (piece) {
-          pieces.push(piece);
-          onPiece((performance.now() - began) / 1000);
-        }
-        onProgress((k + 1) / plan.length);
-      }
-      return settle(pieces, PIECE, pcm.length / HOP);
+      const pieces = await hearAll(plan.length, (k) => hearPiece(pcm, plan[k], opts.shouldStop ?? (() => false)), opts);
+      return pieces && settle(pieces.filter(Boolean), PIECE, pcm.length / HOP);
     },
   };
 }

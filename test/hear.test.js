@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { averageScores, bestNotes, possibleNotes, settle } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
-import { PIECE, STEP, planPieces } from '../src/hear/hear.js';
+import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
+import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
 import { agreement } from '../src/hear/agree.js';
@@ -196,4 +197,37 @@ test('the piano ear rests after it crashed this tab, not because another tab use
   } finally {
     for (const [name, value] of old) use(name, value);
   }
+});
+
+test('an engine that has to start again goes on where it was', async () => {
+  const heard = [];
+  const asked = [];
+  const seen = [];
+  const hear = (breaks) => async (k) => {
+    asked.push(k);
+    if (k === breaks) throw new Error('the graphics chip is gone');
+    return k === 1 ? null : { at: k };
+  };
+  const opts = { heard, onProgress: (f) => seen.push(f) };
+  await assert.rejects(hearAll(4, hear(2), opts), /gone/);
+  assert.deepEqual(await hearAll(4, hear(-1), opts), [{ at: 0 }, null, { at: 2 }, { at: 3 }]);
+  assert.deepEqual(asked, [0, 1, 2, 2, 3]);
+  assert.deepEqual(seen, [0.25, 0.5, 0.75, 1]);
+  let stop = false;
+  assert.equal(await hearAll(3, async () => { stop = true; return {}; }, { shouldStop: () => stop }), null);
+});
+
+test('the test tune: a device that hears it wrong is found out', () => {
+  const pcm = tuneSound(PIECE);
+  assert.equal(pcm.length, PIECE * 512);
+  const loudest = pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(loudest > 0.05 && loudest < 1, `loudest ${loudest}`);
+  const right = TUNE.map(([midi, start]) => ({ midi, start: start - 0.006 }));
+  assert.equal(hearsRight(right), true);
+  assert.equal(hearsRight(right.slice(1)), true); // one may be missing
+  assert.equal(hearsRight(right.slice(2)), false);
+  assert.equal(hearsRight([]), false);
+  assert.equal(hearsRight(right.map((x) => ({ ...x, start: x.start + 0.1 }))), false);
+  assert.equal(hearsRight(right.map((x, i) => (i % 5 ? x : { ...x, midi: x.midi + 1 }))), false);
+  assert.equal(hearsRight([...right, { midi: 90, start: 3 }, { midi: 30, start: 5 }]), false);
 });
