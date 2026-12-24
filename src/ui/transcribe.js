@@ -7,7 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, timeFor, warmPocket, warmUp } from '../hear/ears.js';
+import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -558,11 +558,15 @@ export function initTranscribe(root, account = OPEN) {
         loaded = f;
         if (stale() || state.retry) return; // an error with its Try again button stays
         const percent = `${Math.round(f * 100)}%`;
-        if (first && state.cache?.notes.length) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
+        if (f === 1 && (first || !late)) setStatus('Getting the piano ear ready…', { progress: first ? 100 : 10 }); // it is tried out, which takes a while
+        else if (first && state.cache?.notes.length) setStatus(`This is a first version. The piano ear for a more exact one is loading: ${percent}`, { progress: f * 100 });
         else if (first || !late) setStatus(`Loading the piano ear ${percent} (only the first time)`, { progress: f * 10 });
       };
       let late = false;
-      const warm = prepare().then(() => warmUp(loading)).catch(() => null);
+      // A phone that has not run the full model yet gets its sheet from the small ones first. Loading and trying the full
+      // one can take minutes and may fail: it comes after that, and can only make the sheet better.
+      const careful = unsure();
+      const warm = prepare().then(() => (careful ? null : warmUp(loading))).catch(() => null);
       let speed = await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
       if (stale()) return run;
       if (speed === undefined) {
@@ -575,11 +579,18 @@ export function initTranscribe(root, account = OPEN) {
         speed = await warm;
         if (stale()) return run;
       }
-      const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
+      let wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
       let slow = first || wait > SOON;
       // On a slow device: a first version now, and a better one when it is ready.
       if (wait > SOON) await together();
       if (stale()) return run;
+      if (careful) {
+        first = true;
+        loading(0);
+        speed = await warmUp(loading).catch(() => null);
+        if (stale()) return run;
+        if (speed) wait = timeFor(pcm22.length / BP_SR, speed);
+      }
       const finish = () => state.retry || setStatus(''); // an error of the first version stays
       const heardBy = (text) => (ui.songEar.textContent = state.cache?.notes.length ? text : '');
       const needsMore = () => heardBy(corrected ? 'Good version. A computer can make an even more exact one.' : 'First version. A computer can make a more exact one.');
@@ -613,7 +624,7 @@ export function initTranscribe(root, account = OPEN) {
       if (stale()) return run;
       if (close) await show(close, true);
       else {
-        if (!corrected) await together();
+        if (!corrected && !careful) await together();
         if (stale()) return run;
         finish(); // the pocket ear may have had nothing to add
       }

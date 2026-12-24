@@ -33,10 +33,12 @@ export function planPieces(samples) {
  */
 export async function hearAll(count, hear, { heard = [], onProgress = () => {}, onPiece = () => {}, shouldStop = () => false } = {}) {
   while (heard.length < count) {
+    const k = heard.length;
     await breathe();
     const began = performance.now();
-    const piece = shouldStop() ? null : await hear(heard.length);
+    const piece = shouldStop() ? null : await hear(k);
     if (shouldStop()) return null;
+    if (heard.length !== k) continue; // the engine was given up meanwhile, and the next one was faster
     if (piece) onPiece((performance.now() - began) / 1000);
     heard.push(piece);
     onProgress(heard.length / count);

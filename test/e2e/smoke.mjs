@@ -504,6 +504,30 @@ const PARTS = {
     check(await ended(page, 'Heard as any instrument'), 'no piano and no pocket ear: the page says so and is done');
   },
 
+  /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */
+  async silentphone({ base, open, check }) {
+    const page = await open({ model: true, context: { ...devices['Pixel 7'] } });
+    let asked = 0;
+    await page.route(/hear-worker\.js/, (r) => (asked++, r.fulfill({ contentType: 'text/javascript', body: 'onmessage = () => {};' })));
+    await page.clock.install();
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    const good = () => page.waitForFunction(() => document.querySelector('#tx-score-area').dataset.ear === 'pocket' && document.querySelector('#tx-score svg'), null, { timeout: TIMEOUT });
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await good();
+    await page.waitForFunction(() => /piano ear/.test(document.querySelector('#tx-status').textContent), null, { timeout: 10_000 });
+    check(asked === 1, 'the good version is there before the full model is tried');
+    await page.clock.runFor(95_000);
+    await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-status').hidden, null, { timeout: 10_000 });
+    check((await page.textContent('#tx-song-ear')).startsWith('Good version.'), 'after a minute and a half it is given up, and the page says what the sheet is');
+    await page.setInputFiles('#tx-file', []);
+    await page.evaluate(() => document.querySelector('#tx-score-area').removeAttribute('data-ear'));
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await good();
+    await page.waitForFunction(() => document.querySelector('#tx-status').hidden, null, { timeout: 10_000 });
+    check(asked === 1, 'the next song does not wait for it again');
+  },
+
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });

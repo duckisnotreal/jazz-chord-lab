@@ -173,7 +173,7 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     use('sessionStorage', store());
     noticeCrash(0);
     assert.equal(tooMuch(0), false, 'a first visit');
-    sessionStorage.setItem('piano-ear', 'working');
+    sessionStorage.setItem('piano-ear-2', 'working');
     const crashed = sessionStorage;
     use('sessionStorage', store()); // another tab opens
     noticeCrash(0);
@@ -194,6 +194,9 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     assert.equal(mark(), null);
     guard.left(false);
     assert.equal(mark(), 'working', 'back in sight');
+    assert.equal(guard.tooMuch(50 * day), false);
+    guard.giveUp(50 * day);
+    assert.equal(guard.tooMuch(51 * day), true, 'a phone that cannot run it is not asked again tomorrow');
   } finally {
     for (const [name, value] of old) use(name, value);
   }
@@ -212,6 +215,14 @@ test('an engine that has to start again goes on where it was', async () => {
   await assert.rejects(hearAll(4, hear(2), opts), /gone/);
   assert.deepEqual(await hearAll(4, hear(-1), opts), [{ at: 0 }, null, { at: 2 }, { at: 3 }]);
   assert.deepEqual(asked, [0, 1, 2, 2, 3]);
+  // An engine that was given up answers after all, while the next one works on the same piece.
+  const both = [];
+  const late = (ms) => async (k) => (await new Promise((resolve) => setTimeout(resolve, ms)), { at: k });
+  for (const [slow, fast] of [[30, 8], [9, 8], [0, 0]]) {
+    both.length = 0;
+    await Promise.all([hearAll(3, late(slow), { heard: both }), hearAll(3, late(fast), { heard: both })]);
+    assert.deepEqual(both, [{ at: 0 }, { at: 1 }, { at: 2 }], 'every piece once, in order');
+  }
   assert.deepEqual(seen, [0.25, 0.5, 0.75, 1]);
   let stop = false;
   assert.equal(await hearAll(3, async () => { stop = true; return {}; }, { shouldStop: () => stop }), null);
