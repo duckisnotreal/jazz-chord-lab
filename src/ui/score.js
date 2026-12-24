@@ -4,6 +4,7 @@
 import { loadScript } from '../audio/load-script.js';
 import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
+import { prettySymbol } from '../music/theory.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -30,13 +31,17 @@ function loadOsmd() {
   return osmdLib;
 }
 
-/** Chord symbols on the drawn score as on the chart: C6, G7alt, G7b9. */
+/** Chord symbols on the drawn score as on the chart: C6, G7alt, B\u266d7\u266d9. */
 function nameChords(lib, rules) {
   const { ChordSymbolEnum } = lib;
+  const signs = (list) => list.map((x) => x.replace('#', '\u266f').replace('b', '\u266d')); // the library compares them as text
+  rules.resetChordAccidentalTexts(rules.ChordAccidentalTexts, true);
+  rules.resetChordSymbolLabelTexts(rules.ChordSymbolLabelTexts);
   rules.setChordSymbolLabelText(ChordSymbolEnum.majorsixth, '6');
-  rules.setChordSymbolLabelText(ChordSymbolEnum.augmentedseventh, '7#5');
+  rules.setChordSymbolLabelText(ChordSymbolEnum.majorminor, 'mMaj7');
+  rules.setChordSymbolLabelText(ChordSymbolEnum.augmentedseventh, '7\u266f5');
   rules.CustomChords.length = 0;
-  for (const { name, kind, add, alter, subtract } of chordNames()) rules.addChordName(name, kind.replace(/-/g, ''), add, alter, subtract);
+  for (const { name, kind, add, alter, subtract } of chordNames()) rules.addChordName(prettySymbol(name), kind.replace(/-/g, ''), signs(add), signs(alter), signs(subtract));
 }
 
 /**
