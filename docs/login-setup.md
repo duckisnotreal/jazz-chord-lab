@@ -4,7 +4,20 @@ The site has a login and a limit of free songs, but both stay off until it knows
 (`src/account/config.js` says `null`). Firebase is Google's login and database service; the free plan is enough
 and asks for no bank card.
 
-## Once, in the [Firebase console](https://console.firebase.google.com)
+## The quick way
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project named `noctave`. (Google wants its
+   terms accepted there once.)
+2. Open [Google Cloud Shell](https://shell.cloud.google.com), a window with a command line that is logged in as you,
+   paste this line and press Enter:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash
+   ```
+
+3. It asks which address has no limit, does steps 2 to 6 below, and prints the settings for `src/account/config.js`.
+
+## By hand, in the [Firebase console](https://console.firebase.google.com)
 
 1. **Create a project**, for example `noctave`. Google Analytics is not needed.
 2. **Authentication > Sign-in method**: switch on **Google** and **Email/Password** (without "email link").
