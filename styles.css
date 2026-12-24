@@ -446,6 +446,26 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
   .tx-score { padding: 0.75rem 0.5rem; }
   .tx-score-head, .tx-cmp-help, #tx-unsure-note { padding-inline: 0.5rem; }
   .tx-score-paper { padding: 0.25rem; }
+  /* A finished song: what is above the sheet is small, so that the sheet comes soon */
+  [data-stage="done"] .tx-input { padding: 0.75rem 1rem; }
+  [data-stage="done"] .tx-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 0.75rem;
+    padding: 0.25rem 0;
+    text-align: left;
+  }
+  [data-stage="done"] .tx-hero .eyebrow { display: none; }
+  [data-stage="done"] .tx-now { margin: 0; padding: 0; font-size: 2rem; }
+  [data-stage="done"] .tx-now-notes { min-height: 0; text-align: right; }
+  [data-stage="done"] .tx-empty { grid-column: 1 / -1; }
+  [data-stage="done"] .kb-wrap.full .kb { min-height: 4.25rem; max-height: 4.25rem; }
+  [data-stage="done"] .tx-chart-wrap { margin: 0.5rem 0; }
+  [data-stage="done"] .chart-chord { min-width: 4.5rem; padding: 0.35rem 0.6rem; }
+  [data-stage="done"] .chart-symbol { font-size: 1.1rem; }
+  .tx-next { flex-wrap: nowrap; margin-bottom: 0.75rem; }
+  .tx-next .btn { flex: 1 1 0; padding: 0.35rem 0.5rem; font-size: 0.9rem; line-height: 1.2; text-align: center; }
 }
 
 @media print {
