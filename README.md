@@ -71,9 +71,9 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - Where the player waits or hurries, the barlines follow. If the song moves to another key, the sheet gets a new key signature.
 - Export as MusicXML or MIDI, or print the score.
 
-## What "unsure" means
+## What the "?" means
 
-Some bars carry an **unsure** mark. It means the app re-checked that section against the recording and the arrangement still did not match well enough. The chord may be right, but check it by ear. Notes are also shaded by how confident the detection was.
+Some chords carry a **?**. It means the app checked that section against the recording a second time and the chord still did not match well enough. The chord may be right, but check it by ear. Notes are also shaded by how confident the detection was.
 
 If nothing is heard (a quiet intro, or the wrong tab shared) the site says "No notes heard yet".
 

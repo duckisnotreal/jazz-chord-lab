@@ -125,8 +125,8 @@ test('B-flat: fifths -2, Bb7 root B/-1, all pitches spelled with flats, unsure m
   assert.match(xml, /<step>B<\/step><alter>-1<\/alter><octave>4<\/octave>/);
   assert.match(xml, /<step>A<\/step><alter>-1<\/alter><octave>4<\/octave>/);
   assert.match(xml, /<step>E<\/step><alter>-1<\/alter><octave>2<\/octave>/);
-  assert.equal(xml.match(/<words>unsure<\/words>/g).length, 1);
-  assert.match(xml, /<direction placement="above"><direction-type><words>unsure<\/words><\/direction-type>/);
+  assert.equal(xml.match(/<words>\?<\/words>/g).length, 1);
+  assert.match(xml, /<direction placement="above"><direction-type><words>\?<\/words><\/direction-type>/);
   assertValidScore(xml);
 });
 

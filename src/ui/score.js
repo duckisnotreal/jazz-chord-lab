@@ -11,6 +11,7 @@ const NARROW = 500; // px: on a phone the notes are smaller, so that two bars fi
 const MARK_ROOM = 2; // staff spaces around the bar that is played
 const TAP_ROOM = 7; // staff spaces above or below a bar that still count as the bar
 const SCROLL_ROOM = 90; // px
+const PLAYER_ROOM = 130; // px at the bottom, behind the player
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
 const PAPER_PIANO = 1.25;
@@ -114,7 +115,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     for (const [k, v] of Object.entries(box)) marker.style[k] = `${v}px`;
     if (!watched) return;
     const r = marker.getBoundingClientRect();
-    if (r.top < SCROLL_ROOM || r.bottom > window.innerHeight - SCROLL_ROOM) window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: 'smooth' });
+    if (r.top < SCROLL_ROOM || r.bottom > window.innerHeight - PLAYER_ROOM) window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: 'smooth' });
   }
   if (onBar) {
     el.addEventListener('click', (e) => {

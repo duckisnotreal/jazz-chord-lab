@@ -127,7 +127,7 @@ export function harmonyXml(span, key, offset) {
 
 function unsureXml(offset) {
   return (
-    '<direction placement="above"><direction-type><words>unsure</words></direction-type>' +
+    '<direction placement="above"><direction-type><words>?</words></direction-type>' +
     (offset ? `<offset>${offset}</offset>` : '') +
     '<staff>1</staff></direction>'
   );
@@ -204,7 +204,7 @@ export const pitched = (spell, octaves = 0) => ({ pitch: (midi, div) => pitchXml
 
 /**
  * The XML of one voice in one measure, plus the measure-level marks
- * (harmony, unsure) placed before the first note at each position.
+ * (harmony, ? where unsure) placed before the first note at each position.
  * stem is '' where the hand has one voice. A hand's second voice has no visible rests.
  * @param {{pitch:(midi:number, div:number)=>string, instrument?:(midi:number)=>string, head?:(midi:number)=>string}} how
  */
@@ -280,7 +280,7 @@ export function toMusicXML(arr, meta = {}) {
 
   const keyOf = (div) => keyIn(keys, div);
 
-  // Marks attached to voice 1: one harmony per position (the later span wins), unsure words.
+  // Marks attached to voice 1: one harmony per position (the later span wins), ? where unsure.
   const byDiv = new Map();
   for (const c of chords) byDiv.set(Math.min(c.div, total - 1), c.span);
   const marks = [];
