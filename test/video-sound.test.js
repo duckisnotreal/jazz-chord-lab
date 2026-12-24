@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openAsBlob, readFileSync } from 'node:fs';
 import { videoSound } from '../src/input/video-sound.js';
 
-const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
+const fixture = (name) => new URL(`./clips/${name}`, import.meta.url).pathname;
 
 /** A file that counts what is read of it. */
 const counted = (blob) => {
@@ -28,7 +28,7 @@ for (const name of ['clip.mp4', 'clip.mov']) {
 }
 
 test('videoSound: other files are left to the browser', async () => {
-  assert.equal(await videoSound(await openAsBlob(fixture('ii-v-i.wav'))), null);
+  assert.equal(await videoSound(new Blob(['RIFF\x24\x00\x00\x00WAVEfmt ', new Uint8Array(500)])), null);
   assert.equal(await videoSound(new Blob([])), null);
   assert.equal(await videoSound(new Blob([new Uint8Array(100).fill(7)])), null);
   const cut = new Uint8Array(readFileSync(fixture('clip.mp4'))).subarray(0, 3000);

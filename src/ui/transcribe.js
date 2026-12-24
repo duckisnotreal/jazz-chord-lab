@@ -111,7 +111,7 @@ export function initTranscribe(root) {
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
-    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
+    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
     tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
@@ -151,6 +151,7 @@ export function initTranscribe(root) {
   const setSong = (name, seconds = 0) => {
     ui.songName.textContent = name;
     ui.songLength.textContent = seconds ? clock(Math.round(seconds)) : '';
+    ui.songEar.textContent = '';
   };
 
   // --- Status line ---------------------------------------------------------
@@ -447,8 +448,11 @@ export function initTranscribe(root) {
       if (slow && !first) await quickly();
       if (stale()) return run;
       const finish = () => state.retry || setStatus(''); // an error of the first version stays
+      const heardBy = (text) => (ui.songEar.textContent = state.cache?.notes.length ? text : '');
+      const NEEDS_MORE = 'First version. A computer can make a more exact one.';
       if (wait > TOO_LONG) {
         finish();
+        heardBy(NEEDS_MORE);
         return run;
       }
       const started = performance.now();
@@ -469,8 +473,10 @@ export function initTranscribe(root) {
         slow = true;
         rescue = quickly().then(() => progress(0), () => {});
       }, STUCK);
+      let failed = false;
       const close = await hearClosely(pcm22, tune, { exclusive, shouldStop: stale, onProgress: progress }).catch((err) => {
         if (stale()) throw err;
+        failed = true;
         return null; // the quick ear is still there
       });
       clearTimeout(watch);
@@ -479,6 +485,8 @@ export function initTranscribe(root) {
       if (close) await show(close, true);
       else if (slow) finish();
       else await quickly();
+      if (stale()) return run;
+      heardBy(close ? 'Exact version.' : failed ? NEEDS_MORE : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
     }
@@ -542,7 +550,10 @@ export function initTranscribe(root) {
     state.working = false;
     stayAwake();
     setStatus('');
-    if (state.arr) return setStage('done');
+    if (state.arr) {
+      ui.songEar.textContent = 'First version.';
+      return setStage('done');
+    }
     resetResults();
     setStage('start');
   });
