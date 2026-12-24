@@ -5,7 +5,8 @@ import { fromHalf, unpackWeights } from '../src/hear/weights.js';
 import { PIECE, STEP, planPieces } from '../src/hear/hear.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
-import { agreement, noticeCrash, tooMuch } from '../src/hear/ears.js';
+import { agreement } from '../src/hear/agree.js';
+import { createGuard, noticeCrash, tooMuch } from '../src/hear/ears.js';
 import { estimateTuning } from '../src/analysis/chroma.js';
 import { retune } from '../src/audio/detect.js';
 import { chordNet } from './chord-net-helper.js';
@@ -180,6 +181,18 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     noticeCrash(10 * day);
     assert.equal(tooMuch(11 * day), true);
     assert.equal(tooMuch(41 * day), false, 'another chance after a month');
+    // In another app: a phone may drop the page there, which is no crash.
+    const guard = createGuard('test-ear');
+    const mark = () => sessionStorage.getItem('test-ear');
+    guard.left(true);
+    guard.left(false);
+    assert.equal(mark(), null, 'nothing works');
+    guard.run(() => new Promise(() => {}));
+    assert.equal(mark(), 'working');
+    guard.left(true);
+    assert.equal(mark(), null);
+    guard.left(false);
+    assert.equal(mark(), 'working', 'back in sight');
   } finally {
     for (const [name, value] of old) use(name, value);
   }

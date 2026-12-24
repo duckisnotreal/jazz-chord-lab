@@ -255,6 +255,8 @@ const PARTS = {
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
+    await phone.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: TIMEOUT });
+    check((await phone.textContent('#tx-song-ear')).startsWith('Good version.') && (await phone.getAttribute('#tx-score-area', 'data-ear')) === 'pocket', 'phone: the pocket ear corrected the sheet');
   },
 
   /** Jazzier chords, at phone width. */
@@ -463,6 +465,33 @@ const PARTS = {
     check(true, 'and Try again draws it');
   },
 
+  /** The pocket ear, or a small file of it, never arrives: the first version stays and nothing says that more is coming. */
+  async slowphone({ base, open, check }) {
+    const song = async (page) => {
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+      await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+      await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    };
+    const ended = async (page, text) => {
+      await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done', null, { timeout: 60_000 });
+      return (await page.textContent('#tx-song-ear')).startsWith(text) && await page.isHidden('#tx-status');
+    };
+    await Promise.all([/pocket-ear\/weights\.bin/, /pocket-ear\/judge\.json/].map(async (file) => {
+      const phone = await open({ context: { ...devices['Pixel 7'] } });
+      await phone.route(file, () => {}); // no answer, ever
+      await song(phone);
+      check(await ended(phone, 'First version.'), `a phone keeps the first version when ${file.source.split('/').at(-1).replaceAll('\\', '')} never comes`);
+    }));
+    // The full model says that it is no piano, and there is no pocket ear either.
+    const page = await open({ model: true });
+    await page.route(/pocket-ear\/weights\.bin/, (r) => r.fulfill({ status: 404, body: '' }));
+    await page.route(/hear-worker\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: `onmessage = ({ data: { id, type } }) =>
+      setTimeout(() => postMessage({ id, engine: 'webgl', done: type === 'ready' ? { seconds: 0.1 } : { notes: [{ midi: 100, start: 0, end: 1, amp: 0.5 }], seconds: 0.1 } }), 300);` }));
+    await song(page);
+    check(await ended(page, 'Heard as any instrument'), 'no piano and no pocket ear: the page says so and is done');
+  },
+
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });
@@ -472,8 +501,9 @@ const PARTS = {
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
-    await page.waitForFunction(() => !document.querySelector('#tx-status-text').textContent.includes('loading'), null, { timeout: 60_000 });
+    await page.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: 60_000 });
     check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
+    check((await page.textContent('#tx-song-ear')).startsWith('Good version.'), 'and the pocket ear corrects the sheet instead');
     // Without its engine nothing can be heard: an error with a button, not endless loading.
     const dead = await open();
     await dead.route(/tf\.min\.js/, () => {}); // no answer, ever

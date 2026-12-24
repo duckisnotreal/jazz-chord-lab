@@ -68,17 +68,31 @@ function withNinth(s, notes, types) {
   return held ? { ...s, chord: s.chord - (s.chord % types.length) + ninth } : s;
 }
 
+/** What several looks at the same music say together: the mean, as chances that add up to 1 again. */
+function agreed(looks, size) {
+  if (looks.length === 1) return looks[0];
+  const mean = (name) => looks[0][name].map((_, i) => looks.reduce((a, x) => a + x[name][i], 0) / looks.length);
+  const chords = mean('chords');
+  for (let at = 0; at < chords.length; at += size) {
+    const step = chords.subarray(at, at + size);
+    const all = Math.log(step.reduce((a, v) => a + Math.exp(v), 0));
+    step.forEach((v, i) => (step[i] = v - all));
+  }
+  return { chords, change: mean('change') };
+}
+
 /**
  * @param {Note[]} notes
  * @param {number[]} beats
  * @param {{types:string[], read:(p:Uint8Array)=>{chords:Float32Array, change:Float32Array}}} net from createChordNet
+ * @param {Note[][]} [others] the same music as another ear heard it, for a second opinion
  * @returns {{key:Key, chords:ChordSpan[]}}
  */
-export function readChords(notes, beats, net) {
+export function readChords(notes, beats, net, others = []) {
   const end = Math.max(...notes.map((x) => x.end));
   const times = stepTimes(beats, end);
-  const heard = net.read(chordPicture(notes, times));
   const K = net.types.length;
+  const heard = agreed([notes, ...others].filter((x) => x.length).map((x) => net.read(chordPicture(x, times))), 12 * K);
   const first = Math.min(...notes.map((x) => x.start));
   const spans = bestLine(heard, K)
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))

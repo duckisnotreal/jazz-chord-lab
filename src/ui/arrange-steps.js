@@ -12,6 +12,7 @@ import { loadChordNet } from '../music/chord-model.js';
 // How long the chord network may still be loading before chords are named by rules, in ms.
 const LIVE_PATIENCE = 1500;
 const SHEET_PATIENCE = 5000;
+const LONG = 7 * 60; // s: from here on one opinion about the chords is enough, a second one doubles the wait
 const chordNet = (ms) => within(loadChordNet().catch(() => null), ms);
 
 /**
@@ -19,21 +20,21 @@ const chordNet = (ms) => within(loadChordNet().catch(() => null), ms);
  * depend on the split or the tempo.
  */
 export function createSteps() {
-  let clean = null; // {id, notes}
+  let clean = null; // {id, notes, others}
   let live = null; // {session, chart}
   return {
     /**
      * @param {Source} src
-     * @param {{notes:any[], notesId:number, close?:boolean, split:number, bpm?:number}} job close: from the
-     *   piano model, which needs no cleaning
+     * @param {{notes:any[], notesId:number, close?:boolean, second?:any[], split:number, bpm?:number}} job close: from
+     *   a piano model, which needs no cleaning; second: what the quick ear heard, a second opinion for the chords
      * @param {()=>void} onCheck when the check starts
      * @returns the arrangement; byRules: the chord network was not there, a second try can be better
      */
-    async arrange(src, { notes: heard, notesId, close, split, bpm }, onCheck) {
-      if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src) };
-      const { notes } = clean;
+    async arrange(src, { notes: heard, notesId, close, second, split, bpm }, onCheck) {
+      if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src), others: second && src.pcm.length < LONG * src.sr ? [cleanNotes(second, src)] : [] };
+      const { notes, others } = clean;
       const net = await chordNet(SHEET_PATIENCE);
-      const arr = arrange(notes, { split, bpm, heard, net });
+      const arr = arrange(notes, { split, bpm, heard, net, others });
       onCheck();
       return { ...verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }), byRules: !net };
     },

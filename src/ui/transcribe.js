@@ -7,7 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, timeFor, warmUp } from '../hear/ears.js';
+import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, timeFor, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -36,6 +36,8 @@ const QUIET_SECONDS = 8; // of silence before we say that nothing is heard
 const PATIENCE = 4000; // ms the piano ear may take to get ready before the quick one starts
 const STUCK = 12_000; // ms without progress before a first version is made
 const SOON = 90; // s: a sheet that takes longer than this gets a quick first version
+const ALMOST = 12_000; // ms: worth waiting for before a first version is shown
+const STARTS = 2000; // ms the pocket ear may take to start listening for that
 const SLOW_LINE = 6000; // ms: when the small files take longer, the big one waits until the listening is over
 const LOAD_AFTER = 1000; // ms after the page is there
 const LIVE_PATIENCE = 8000; // ms for one live answer
@@ -373,7 +375,7 @@ export function initTranscribe(root) {
     }
     if (run !== state.arrangeId) return;
     compare.show(arr, cache.src);
-    $('tx-score-area').dataset.ear = cache.close ? 'close' : 'quick'; // which ear wrote it
+    $('tx-score-area').dataset.ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
@@ -402,12 +404,15 @@ export function initTranscribe(root) {
       const pcm22 = await toBasicPitchRate(pcm, sr);
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
-      const show = async (notes, close) => {
-        state.cache = { notes, close, src, title };
+      let shown = false;
+      const show = async (notes, close, second) => {
+        shown = true;
+        state.cache = { notes, close, second, src, title };
         await rearrange();
       };
-      const quickly = async () => {
-        const notes = await exclusive(() =>
+      let light = null; // what the quick ear heard
+      const listenQuickly = async () => {
+        light = await exclusive(() =>
           detectNotes(
             pcm22,
             (f) => {
@@ -416,7 +421,64 @@ export function initTranscribe(root) {
             { shouldStop: stale, tune },
           ),
         );
-        if (!stale()) await show(notes, false);
+      };
+      const quickly = async () => {
+        if (!light) await listenQuickly();
+        if (!stale()) await show(light, false);
+      };
+      /** On its way to a better version: said once there is a first one, or nothing else to say. */
+      const onItsWay = (f, left) => {
+        if (stale() || state.retry) return; // an error with its Try again button stays
+        const percent = `${Math.round(f * 100)}%`;
+        if (!state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
+      };
+      /**
+       * The sheet of the two small ears, for devices that cannot run the full piano model: the quick one,
+       * corrected by the pocket ear, which listens at the same time.
+       */
+      let corrected = false; // by the pocket ear
+      const together = async () => {
+        let done = null; // 0..1
+        let began = 0;
+        let starts;
+        const listening = new Promise((resolve) => (starts = resolve));
+        const say = () => {
+          if (!light) return;
+          if (done === null) loading();
+          else onItsWay(done, done ? ((performance.now() - began) * (1 - done)) / done / 60_000 : 1);
+        };
+        const pocket = hearInPocket(pcm22, tune, {
+          shouldStop: stale,
+          onLoading: (f) => {
+            loaded = f;
+            say();
+          },
+          onProgress: (f) => {
+            began ||= performance.now();
+            starts();
+            done = f;
+            say();
+          },
+        }).catch(() => null);
+        if (!light) {
+          await listenQuickly();
+          if (stale()) return;
+          say();
+          await within(Promise.race([pocket, listening]), STARTS);
+          if ((done === null || (await within(pocket, ALMOST)) === undefined) && !stale()) {
+            first = true;
+            await show(light, false);
+            say();
+          }
+        }
+        const heard = await pocket;
+        if (stale()) return;
+        const notes = await heard?.correct(light).catch(() => null);
+        if (stale()) return;
+        if (notes) await show(notes, true, light);
+        else if (!shown) await show(light, false);
+        corrected = Boolean(notes);
       };
 
       let first = false; // the first version is on the page
@@ -445,25 +507,21 @@ export function initTranscribe(root) {
       const wait = speed ? timeFor(pcm22.length / BP_SR, speed) : Infinity;
       let slow = first || wait > SOON;
       // On a slow device: a first version now, and a better one when it is ready.
-      if (slow && !first) await quickly();
+      if (wait > SOON) await together();
       if (stale()) return run;
       const finish = () => state.retry || setStatus(''); // an error of the first version stays
       const heardBy = (text) => (ui.songEar.textContent = state.cache?.notes.length ? text : '');
-      const NEEDS_MORE = 'First version. A computer can make a more exact one.';
+      const needsMore = () => heardBy(corrected ? 'Good version. A computer can make an even more exact one.' : 'First version. A computer can make a more exact one.');
       if (wait > TOO_LONG) {
         finish();
-        heardBy(NEEDS_MORE);
+        needsMore();
         return run;
       }
       const started = performance.now();
       let moved = false;
       const progress = (f) => {
         if (f) moved = true;
-        if (stale() || state.retry) return;
-        const percent = `${Math.round(f * 100)}%`;
-        if (!slow || !state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
-        const left = f ? ((performance.now() - started) * (1 - f)) / f / 60_000 : wait / 60;
-        setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
+        onItsWay(f, f ? ((performance.now() - started) * (1 - f)) / f / 60_000 : wait / 60);
       };
       progress(0);
       // Not as fast as it was the last time: a first version after all.
@@ -483,10 +541,14 @@ export function initTranscribe(root) {
       await rescue;
       if (stale()) return run;
       if (close) await show(close, true);
-      else if (slow) finish();
-      else await quickly();
+      else {
+        if (!corrected) await together();
+        if (stale()) return run;
+        finish(); // the pocket ear may have had nothing to add
+      }
       if (stale()) return run;
-      heardBy(close ? 'Exact version.' : failed ? NEEDS_MORE : "Heard as any instrument, because it doesn't sound like a piano alone.");
+      if (failed) needsMore();
+      else heardBy(close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
     }
@@ -551,7 +613,7 @@ export function initTranscribe(root) {
     stayAwake();
     setStatus('');
     if (state.arr) {
-      ui.songEar.textContent = 'First version.';
+      ui.songEar.textContent = state.cache?.second ? 'Good version.' : 'First version.';
       return setStage('done');
     }
     resetResults();
@@ -770,7 +832,7 @@ export function initTranscribe(root) {
     state.follower = { ear: '', session: 0, chart: [] };
     // The piano ear is ready a little later; until then the quick ear listens. On a
     // weak line it waits: the video needs the line too.
-    prepare().then(() => !state.slowLine && warmUp()).catch(() => {});
+    prepare().then(() => !state.slowLine && warmUp().catch(() => warmPocket())).catch(() => {});
     const run = state.runId;
     ui.listen.disabled = true; // one share box at a time
     const pending = state.mic ? openMicrophone(onPcm) : openAndCapture(url, onPcm);

@@ -1,8 +1,8 @@
 // Vendor the browser libraries into vendor/ (no CDN at runtime).
 // Fetches exact versions with `npm pack`, extracts them and copies the files
 // the site loads. Run: node scripts/vendor.mjs   (then commit vendor/)
-// Two folders are made in other ways and left alone: vendor/piano-model
-// (scripts/convert-ear.py) and vendor/band (single notes, see its LICENSE.md).
+// Three folders are made in other ways and left alone: vendor/piano-model
+// (scripts/convert-ear.py), vendor/pocket-ear (scripts/pack-pocket-ear.mjs) and vendor/band (single notes, see its LICENSE.md).
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, readdirSync } from 'node:fs';

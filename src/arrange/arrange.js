@@ -162,9 +162,9 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[], net?:any}} [opts] net = the chord network
- *   (createChordNet), heard = everything the
- *   model heard, before cleaning: faint chord notes still help to name chords
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, others?:Note[][]}} [opts] net = the chord network
+ *   (createChordNet), heard = everything the model heard, before cleaning: faint chord notes still help to name
+ *   chords, others = the same music as another ear heard it: a second opinion for the chords
  * @returns {Arrangement}
  */
 export function arrange(notes, opts = {}) {
@@ -181,7 +181,7 @@ export function arrange(notes, opts = {}) {
     if (beats.length) beats = trackBeats(notes, bpm);
     if (opts.net && beats.length) {
       // The chords do not depend much on the tempo, and tell which one is right.
-      read = readChords(notes, beats, opts.net);
+      read = readChords(notes, beats, opts.net, opts.others);
       const better = chooseTempo(notes, bpm, read.chords.map((s) => s.start));
       if (better !== bpm) {
         bpm = better;
@@ -191,11 +191,11 @@ export function arrange(notes, opts = {}) {
     }
   }
   if (opts.net && beats.length) {
-    read ??= readChords(notes, beats, opts.net);
+    read ??= readChords(notes, beats, opts.net, opts.others);
     const better = onTheBeat(beats, read.chords, notes);
     if (better !== beats) {
       beats = better;
-      read = readChords(notes, beats, opts.net);
+      read = readChords(notes, beats, opts.net, opts.others);
     }
   }
   notes = holdBass(notes, beats);

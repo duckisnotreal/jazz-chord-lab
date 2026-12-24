@@ -232,6 +232,7 @@ input[type="url"], input[type="number"], select {
 .tx-song { display: none; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-song-text { flex: 1 1 8rem; min-width: 0; }
 .tx-song p { margin: 0; }
+#tx-song-ear { display: block; }
 .tx-song-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1rem; font-weight: 700; }
 .tx-song .btn { min-height: 44px; }
 .tx-stay { display: none; margin: 0; }

@@ -60,7 +60,7 @@ The **Tiếng Việt** button at the top shows the whole site in Vietnamese. The
 
 ## How it listens
 
-A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes. It needs a graphics card or a fast processor; on slower devices the site first shows a version from a lighter model and replaces it when the exact one is ready. If the recording is not a piano, the lighter model is used. A small neural network then reads the chords from the notes, and the tempo is chosen so that the chords and the bass make sense in bars.
+A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes. It needs a graphics card or a fast processor. Where it is slow or cannot run, as on most phones, two smaller models listen instead: Basic Pitch, which knows any instrument, and the "pocket ear" (Onsets and Frames, 11 MB), which knows the piano. A small network, the judge, decides note by note which of them is right, and the chords are read from both. If the recording is not a piano, the exact model leaves it to these two. A small neural network then reads the chords from the notes, and the tempo is chosen so that the chords and the bass make sense in bars.
 
 ## What you get
 
@@ -120,10 +120,10 @@ Folder map:
 - `src/ear`: ear-training drills and progress
 - `src/ui`: on-screen keyboard, score, tab wiring
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
-- `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; single notes for the band
+- `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
 
-Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and in finding the tempo and the bars.
+Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
 
 Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".
