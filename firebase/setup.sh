@@ -5,6 +5,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash
 #
+# or shorter, to type it on a phone: npx github:duckisnotreal/jazz-chord-lab
 # or, in a copy of the site: bash firebase/setup.sh
 #
 # It can be run again: what is there already stays.
@@ -72,7 +73,7 @@ main() {
   fi
   echo "Your project: $project"
 
-  beside=${BASH_SOURCE[0]:+$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/firestore.rules}
+  beside=${BASH_SOURCE[0]:+$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/firestore.rules}
   cd "$(mktemp -d)"
   if [ -f "$beside" ]; then cat "$beside"; else curl -fsSL "$RULES"; fi | sed "s/admin@example\.com/$admin/" > firestore.rules
   grep -qF "'$admin'" firestore.rules || stop 'The rules did not arrive. Run this again.'

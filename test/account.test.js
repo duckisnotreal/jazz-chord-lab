@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { FREE_SONGS, NETWORK_DAYS, NETWORK_SONGS, songsLeft } from '../src/account/limits.js';
 import { UNKNOWN, deviceMark, networkMark, networkOf, newSongMark, songMark } from '../src/account/marks.js';
 import { OPEN, createAccount } from '../src/account/account.js';
+import { FIREBASE } from '../src/account/config.js';
 
 const DAY = 24 * 3600 * 1000;
 const hex = (c) => c.repeat(64);
@@ -29,6 +30,12 @@ test('the page and the server have the same limits', () => {
   assert.equal(value('freeSongs'), FREE_SONGS);
   assert.equal(value('networkSongs'), NETWORK_SONGS);
   assert.equal(Number(/duration\.value\((\d+), 'd'\)/.exec(rules)?.[1]), NETWORK_DAYS);
+});
+
+test('the settings of the login are whole, or there is no login', () => {
+  if (!FIREBASE) return;
+  for (const part of ['apiKey', 'authDomain', 'projectId', 'appId']) assert.equal(typeof FIREBASE[part], 'string', part);
+  assert.ok(!('emulators' in FIREBASE), 'not the simulators');
 });
 
 test('nobody\'s address is in the public files', () => {
