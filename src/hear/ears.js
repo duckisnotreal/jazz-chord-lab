@@ -18,19 +18,20 @@ const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the mu
 export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
 
 // A phone that runs out of memory closes the page without a word and opens it
-// again. So a mark is left in this tab while the model works; found again when
+// again. So a mark is left in this tab while the model works in sight; found again when
 // the page starts, it means that the model is too much for this device. After a
 // month it gets another chance.
 const REST = 30 * 24 * 3600 * 1000; // ms
 const tab = () => sessionStorage;
 const device = () => localStorage;
-function createGuard(mark) {
+const hidden = () => globalThis.document?.visibilityState === 'hidden';
+export function createGuard(mark) {
   const put = (store, value) => { try { value ? store().setItem(mark, value) : store().removeItem(mark); } catch { /* private window */ } };
   const get = (store) => { try { return store().getItem(mark); } catch { return null; } };
   let working = 0;
   return {
     async run(work) {
-      if (!working++) put(tab, 'working');
+      if (!working++ && !hidden()) put(tab, 'working');
       try {
         return await work();
       } finally {
@@ -42,7 +43,8 @@ function createGuard(mark) {
       put(tab, '');
     },
     tooMuch: (now) => now - Number(get(device) ?? -Infinity) < REST,
-    closed: () => working && put(tab, ''), // by the person, not by a crash
+    /** The person closed the page or went to another app, where a phone may drop it: no crash. Or came back. */
+    left: (gone) => working && put(tab, gone ? '' : 'working'),
   };
 }
 const guards = { close: createGuard('piano-ear'), pocket: createGuard('pocket-ear') };
@@ -52,7 +54,9 @@ export const noticeCrash = (now = Date.now()) => Object.values(guards).forEach((
 export const tooMuch = (now = Date.now()) => guards.close.tooMuch(now);
 if (typeof window !== 'undefined') {
   noticeCrash();
-  window.addEventListener('pagehide', () => Object.values(guards).forEach((g) => g.closed()));
+  const left = (gone) => Object.values(guards).forEach((g) => g.left(gone));
+  window.addEventListener('pagehide', () => left(true));
+  document.addEventListener('visibilitychange', () => left(hidden()));
 }
 
 // How fast the model is here, so that the next visit need not measure it again.

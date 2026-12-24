@@ -375,7 +375,7 @@ export function initTranscribe(root) {
     }
     if (run !== state.arrangeId) return;
     compare.show(arr, cache.src);
-    $('tx-score-area').dataset.ear = cache.close ? 'close' : 'quick'; // which ear wrote it
+    $('tx-score-area').dataset.ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
@@ -541,11 +541,14 @@ export function initTranscribe(root) {
       await rescue;
       if (stale()) return run;
       if (close) await show(close, true);
-      else if (corrected) finish();
-      else await together();
+      else {
+        if (!corrected) await together();
+        if (stale()) return run;
+        finish(); // the pocket ear may have had nothing to add
+      }
       if (stale()) return run;
       if (failed) needsMore();
-      else heardBy(close ? 'Exact version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
+      else heardBy(close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
     }
@@ -610,7 +613,7 @@ export function initTranscribe(root) {
     stayAwake();
     setStatus('');
     if (state.arr) {
-      ui.songEar.textContent = 'First version.';
+      ui.songEar.textContent = state.cache?.second ? 'Good version.' : 'First version.';
       return setStage('done');
     }
     resetResults();

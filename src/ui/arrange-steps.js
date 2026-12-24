@@ -12,6 +12,7 @@ import { loadChordNet } from '../music/chord-model.js';
 // How long the chord network may still be loading before chords are named by rules, in ms.
 const LIVE_PATIENCE = 1500;
 const SHEET_PATIENCE = 5000;
+const LONG = 7 * 60; // s: from here on one opinion about the chords is enough, a second one doubles the wait
 const chordNet = (ms) => within(loadChordNet().catch(() => null), ms);
 
 /**
@@ -30,7 +31,7 @@ export function createSteps() {
      * @returns the arrangement; byRules: the chord network was not there, a second try can be better
      */
     async arrange(src, { notes: heard, notesId, close, second, split, bpm }, onCheck) {
-      if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src), others: second ? [cleanNotes(second, src)] : [] };
+      if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src), others: second && src.pcm.length < LONG * src.sr ? [cleanNotes(second, src)] : [] };
       const { notes, others } = clean;
       const net = await chordNet(SHEET_PATIENCE);
       const arr = arrange(notes, { split, bpm, heard, net, others });

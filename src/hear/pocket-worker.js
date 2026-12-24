@@ -2,23 +2,31 @@
 // of any phone. It keeps what it heard until the quick ear is ready too.
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
+import { download, within } from './download.js';
 import { chanceOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 
 const SR = 22050; // of the sound the page sends
+const PATIENCE = 90_000; // ms for a file whose progress nobody tells
+
+/** What `promise` gives; rejects when it takes too long. */
+const inTime = (promise) => within(promise.then((value) => ({ value })), PATIENCE).then((x) => {
+  if (!x) throw new Error('The pocket ear stopped loading');
+  return x.value;
+});
 
 let model; // Promise<{ear, judge}>
 function getModel(report) {
   model ??= (async () => {
     const [weights, judge] = await Promise.all([
       loadModel('pocket-ear', report),
-      fetch(vendor('pocket-ear/judge.json')).then((r) => r.json()),
-      import(vendor('tf.min.js')),
+      download(vendor('pocket-ear/judge.json')).then((b) => JSON.parse(new TextDecoder().decode(b))),
+      inTime(import(vendor('tf.min.js'))),
     ]);
     const { tf } = globalThis;
-    await useProcessor(tf);
-    if (!(await tf.setBackend('wasm'))) throw new Error('This browser cannot run the pocket ear');
+    await inTime(useProcessor(tf));
+    if (!(await inTime(tf.setBackend('wasm')))) throw new Error('This browser cannot run the pocket ear');
     await tf.ready();
     return { ear: createPocketEar(tf, weights), judge };
   })();
