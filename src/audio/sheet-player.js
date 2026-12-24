@@ -26,14 +26,14 @@ const NOTHING_LEFT = 0.3; // s before the end: Play starts over
  */
 export function sheetNotes(arr) {
   const { voices, measures, measure, seconds } = engrave(arr);
-  const all = Object.values(voices)
-    .flat()
-    .flatMap((e) => {
+  const all = Object.entries(voices)
+    .flatMap(([voice, events]) => events.map((e) => ({ e, cls: Number(voice) >= 5 ? 'lh' : '' })))
+    .flatMap(({ e, cls }) => {
       const at = seconds(e.startDiv);
       const grace = e.grace ?? []; // quick notes just before
       return [
-        ...grace.map((n, i) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7 })),
-        ...e.notes.map((n) => ({ start: at, end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7 })),
+        ...grace.map((n, i) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7, cls })),
+        ...e.notes.map((n) => ({ start: at, end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7, cls })),
       ];
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);

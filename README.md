@@ -1,4 +1,4 @@
-# Jazz Chord Lab
+# Noctave
 
 **Open it here: https://duckisnotreal.github.io/jazz-chord-lab/**
 
@@ -8,7 +8,7 @@ Nothing to install and no account needed.
 
 ## Best results
 
-**Solo or jazz piano recordings work best.** Songs with vocals and a full band are fine too, but the result is best effort.
+**It is made for recordings of a piano alone**: jazz, pop covers or classical. Singing or other instruments make the sheet less exact.
 
 Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords change); for rubato playing, tap the tempo or treat bar lines as approximate.
 
@@ -17,7 +17,7 @@ Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords 
 1. Open the site in Chrome or Edge on a computer. Go to the **Transcribe** tab.
 2. Paste the link to the recording (for example a YouTube video) and press the button.
 3. The video opens in a **new tab**. Start it playing there.
-4. Come back to Jazz Chord Lab. Chrome shows a box asking what to share. Pick the tab with your video.
+4. Come back to Noctave. Chrome shows a box asking what to share. Pick the tab with your video.
 5. Switch on **Also share tab audio** at the bottom of that box. Without this the site hears nothing. If you forget, the site tells you and lets you try again.
 6. Chords and voicings appear a second or two behind the music. Press **Stop** when you are done and the score is written.
 
@@ -25,7 +25,7 @@ Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords 
 
 These browsers cannot share a tab's sound, so the site listens through the microphone instead.
 
-1. Press **Paste** (or, with the site on your Android home screen, share a video to **Chord Lab** from the YouTube app).
+1. Press **Paste** (or, with the site on your Android home screen, share a video to **Noctave** from the YouTube app).
 2. Press **Listen** and allow the microphone.
 3. A YouTube video plays inside the page: turn the sound up and take out headphones. Play other videos on another device next to the phone. With an empty link box you can also just play your piano.
 4. Press **Stop** when the song ends.
@@ -124,6 +124,8 @@ Folder map:
 - `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
+
+Made by Liber.
 
 Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
 

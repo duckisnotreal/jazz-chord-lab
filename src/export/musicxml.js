@@ -265,7 +265,7 @@ export const fileXml = (title, partList, parts) =>
   '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' +
   '<score-partwise version="4.0">' +
   `<work><work-title>${esc(title)}</work-title></work>` +
-  '<identification><encoding><software>Jazz Chord Lab</software></encoding></identification>' +
+  '<identification><encoding><software>Noctave</software></encoding></identification>' +
   `<part-list>${partList}</part-list>${parts}</score-partwise>\n`;
 
 /**
@@ -313,7 +313,7 @@ export function toMusicXML(arr, meta = {}) {
   }
 
   return fileXml(
-    meta.title || 'Jazz Chord Lab transcription',
+    meta.title || 'Noctave transcription',
     '<score-part id="P1"><part-name>Piano</part-name></score-part>',
     `<part id="P1">${body}</part>`,
   );
@@ -331,5 +331,5 @@ export function fileName(title) {
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 60)
     .replace(/^-+|-+$/g, '');
-  return slug || 'jazz-chord-lab-transcription';
+  return slug || 'noctave-transcription';
 }

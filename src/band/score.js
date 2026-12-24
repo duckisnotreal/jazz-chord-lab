@@ -91,7 +91,7 @@ export function bandToMusicXML(song, parts, meta = {}) {
     }
     return `<part id="P${i + 1}">${xml}</part>`;
   });
-  return fileXml(meta.title || 'Jazz Chord Lab band', players.map(partXml).join(''), body.join(''));
+  return fileXml(meta.title || 'Noctave band', players.map(partXml).join(''), body.join(''));
 }
 
 /**

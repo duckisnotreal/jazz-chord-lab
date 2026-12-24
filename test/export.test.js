@@ -230,9 +230,9 @@ test('title is XML-escaped', () => {
 
 test('fileName: a safe base name', () => {
   assert.equal(fileName('My Song! (Live)'), 'my-song-live');
-  assert.equal(fileName(''), 'jazz-chord-lab-transcription');
-  assert.equal(fileName(), 'jazz-chord-lab-transcription');
-  assert.equal(fileName('***'), 'jazz-chord-lab-transcription');
+  assert.equal(fileName(''), 'noctave-transcription');
+  assert.equal(fileName(), 'noctave-transcription');
+  assert.equal(fileName('***'), 'noctave-transcription');
   assert.ok(fileName('x'.repeat(200)).length <= 60);
 });
 
