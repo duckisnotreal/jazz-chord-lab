@@ -42,7 +42,7 @@ allow_site() {
 main() {
   command -v gcloud > /dev/null || stop 'Run this in Google Cloud Shell: https://shell.cloud.google.com'
   gcloud auth print-access-token > /dev/null 2>&1 || stop 'Press "Authorize" in the window of Google, then run this again.'
-  local me admin other app settings
+  local me admin other list number app settings
   me=$(gcloud config get-value account 2> /dev/null)
 
   say "Which address may make as many sheets as it likes? Press Enter for $me, or type another one:"
@@ -52,7 +52,16 @@ main() {
   [[ $admin =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$ ]] || stop "\"$admin\" is not an email address. Run this again."
 
   say '1 of 5: looking for your project'
-  project=$(fire projects:list --json < /dev/null | pick "(r.result ?? []).find((p) => /^noctave/i.test(p.projectId) || /^noctave/i.test(p.displayName ?? ''))?.projectId")
+  # Each project with Firebase, a line each: its id, a tab, its name.
+  list=$(fire projects:list --json < /dev/null | pick "(r.result ?? []).map((p) => p.projectId + '\t' + (p.displayName ?? '')).join('\n')")
+  project=$(grep -i noctave <<< "$list" | head -n 1 | cut -f 1) || true
+  if [ -z "$project" ] && [ -n "$list" ]; then
+    say 'Which of these is for Noctave? Type its number, or press Enter to make a new one:'
+    nl -w 3 -s '  ' <<< "$list"
+    number=
+    { read -r number < /dev/tty; } 2> /dev/null || true
+    if [[ $number =~ ^[0-9]+$ ]]; then project=$(sed -n "${number}p" <<< "$list" | cut -f 1); fi
+  fi
   if [ -z "$project" ]; then
     project="noctave-$(node -p 'Math.random().toString(36).slice(2, 8)')"
     fire projects:create "$project" --display-name Noctave --non-interactive < /dev/null ||
