@@ -9,39 +9,49 @@ const SETTLE = 300; // ms: several presses are drawn once
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
- * @param {{onMove:(arr:Arrangement, t:number)=>Promise<void>, onPick:(t:number)=>void, numberAt:(t:number)=>number}} on
- *   onMove: draw this version, and show the place t; onPick: show the place; numberAt: the bar of the sheet there
+ * @param {{onMove:(arr:Arrangement, t:number|null)=>Promise<void>, onPick:(t:number|null)=>void, numberAt:(t:number)=>number}} on
+ *   onMove: draw this version, and show the place t (null: stay); onPick: show the place (null: none); numberAt: the
+ *   bar of the sheet there
  */
 export function createBarFix($, { onMove, onPick, numberAt }) {
-  const ui = { open: $('tx-bars-open'), box: $('tx-bars'), from: $('tx-bars-from'), earlier: $('tx-bars-earlier'), later: $('tx-bars-later'), done: $('tx-bars-done') };
+  const ui = { open: $('tx-bars-open'), box: $('tx-bars'), from: $('tx-bars-from'), moved: $('tx-bars-moved'), help: $('tx-cmp-help'), earlier: $('tx-bars-earlier'), later: $('tx-bars-later'), done: $('tx-bars-done') };
   let found = null; // the arrangement as it was found
   let moves = new Map();
-  let bar = 0; // from which bar on, as it was found
+  let bar = null; // from which bar on, as it was found; null: the whole song
   let timer = 0;
 
   const isOn = () => !ui.box.hidden;
   const say = () => {
-    ui.from.textContent = bar ? `From bar ${numberAt(startOf(found, moves, bar))} on` : 'Tap the bar where beat 1 goes wrong, or move the whole song.';
+    ui.from.textContent = bar === null ? 'Tap the bar where beat 1 goes wrong, or move the barlines of the whole song.' : `Move the barlines from bar ${numberAt(startOf(found, moves, bar))} on`;
+    const by = moves.get(bar ?? 0) ?? 0;
+    const far = Math.abs(by) === 1 ? '1 beat' : `${Math.abs(by)} beats`;
+    ui.moved.textContent = by ? `${far} ${by > 0 ? 'later' : 'earlier'}` : '';
   };
   const toggle = (on) => {
     ui.box.hidden = !on;
     ui.open.setAttribute('aria-expanded', String(on));
-    bar = 0;
-    if (on) say();
+    ui.help.classList.toggle('visually-hidden', on); // a tap on a bar does something else now
+    bar = null;
+    if (!on) return;
+    onPick(null);
+    say();
   };
   const move = (by) => {
-    moves.set(bar, (moves.get(bar) ?? 0) + by);
+    const from = bar;
+    moves.set(from ?? 0, (moves.get(from ?? 0) ?? 0) + by);
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      await onMove(moveBars(found, moves), startOf(found, moves, bar));
+      await onMove(moveBars(found, moves), from === null ? null : startOf(found, moves, from));
       if (isOn()) say();
     }, SETTLE);
   };
   ui.open.addEventListener('click', () => toggle(!isOn()));
-  ui.done.addEventListener('click', () => {
+  const close = () => {
     toggle(false);
     ui.open.focus({ preventScroll: true });
-  });
+  };
+  ui.done.addEventListener('click', close);
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && isOn() && close());
   ui.earlier.addEventListener('click', () => move(-1));
   ui.later.addEventListener('click', () => move(1));
 

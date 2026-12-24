@@ -138,9 +138,9 @@
 
       <div id="tx-compare" class="tx-compare" role="group" aria-label="Listen and compare" hidden>
         <div id="tx-bars" class="tx-bars" role="group" aria-label="Fix the barlines" hidden>
-          <p id="tx-bars-from" class="tx-bars-from" role="status"></p>
-          <button id="tx-bars-earlier" class="btn small" type="button">1 beat earlier</button>
-          <button id="tx-bars-later" class="btn small" type="button">1 beat later</button>
+          <p class="tx-bars-from" role="status"><span id="tx-bars-from"></span> <strong id="tx-bars-moved"></strong></p>
+          <button id="tx-bars-earlier" class="btn small" type="button" aria-label="Barlines 1 beat earlier">← 1 beat</button>
+          <button id="tx-bars-later" class="btn small" type="button" aria-label="Barlines 1 beat later">1 beat →</button>
           <button id="tx-bars-done" class="btn small" type="button">Done</button>
         </div>
         <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">

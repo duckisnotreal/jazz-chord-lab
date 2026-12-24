@@ -199,8 +199,9 @@ export function initTranscribe(root) {
   const compare = createCompare($, {
     score,
     onTime: (t, written) => state.arr && state.cache && follow(t, written),
+    onSeek: (t) => barFix.on && barFix.pick(t),
   });
-  const barFix = createBarFix($, { onMove: (arr, t) => redraw(arr, t), onPick: compare.seek, numberAt: compare.numberAt });
+  const barFix = createBarFix($, { onMove: (arr, t) => redraw(arr, t), onPick: (t) => (t === null ? score.mark(null) : compare.seek(t)), numberAt: compare.numberAt });
 
   const selectSpan = (span) => {
     state.selected = span;
@@ -403,7 +404,7 @@ export function initTranscribe(root) {
     if (state.arranging) return;
     const run = ++state.arrangeId;
     state.arr = arr;
-    if (await write(run)) compare.seek(t);
+    if ((await write(run)) && t !== null) compare.seek(t);
   };
 
   const runPipeline = async (pcm, sr, title) => {

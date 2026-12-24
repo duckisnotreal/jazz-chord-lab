@@ -6,10 +6,11 @@ import { clock } from './clock.js';
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
- * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void}} on
- *   onTime: the place in the song and the written notes that sound there (null while the recording is heard)
+ * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onSeek:(t:number)=>void}} on
+ *   onTime: the place in the song and the written notes that sound there (null while the recording is heard); onSeek:
+ *   the slider was moved into the bar that starts at t
  */
-export function createCompare($, { score, onTime }) {
+export function createCompare($, { score, onTime, onSeek }) {
   const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help') };
   let bars = [];
   let notes = [];
@@ -50,6 +51,7 @@ export function createCompare($, { score, onTime }) {
   ui.seek.addEventListener('change', () => {
     dragging = false;
     player.seek(Number(ui.seek.value));
+    if (bars.length) onSeek(bars[barAt(Number(ui.seek.value))]);
   });
   window.addEventListener('hashchange', () => isOn() && player.pause());
 

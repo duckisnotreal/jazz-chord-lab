@@ -671,13 +671,23 @@ const PARTS = {
       return el.getBoundingClientRect().toJSON();
     });
     await page.touchscreen.tap(mark.x + mark.width / 2, mark.y + mark.height / 2);
-    check(/^From bar 2 on$/.test(await page.textContent('#tx-bars-from')), 'a tap picks the bar');
+    check((await page.textContent('#tx-bars-from')) === 'Move the barlines from bar 2 on', 'a tap picks the bar');
     check((await page.getAttribute('#tx-cmp-play', 'data-on')) !== 'true', 'and does not start the music');
     await press('#tx-bars-later');
     check(onOne(await sheet()) === 1, 'one beat later from there on: only the first chord stays on beat 1');
     await press('#tx-bars-later', 3);
     await press('#tx-bars-earlier', 4);
     check((await sheet()) === first, 'and back again');
+    // A press while a new split is worked out: the sheet gets both.
+    const href = await page.getAttribute('#tx-dl-xml', 'href');
+    await page.$eval('#tx-split', (el) => {
+      el.value = '72';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.tap('#tx-bars-later');
+    await page.waitForFunction((was) => { const a = document.querySelector('#tx-dl-xml'); return a.getAttribute('href') !== was && a.dataset.split === '72' && document.querySelector('#tx-status').hidden; }, href, { timeout: 20_000 });
+    await page.waitForTimeout(600);
+    check(onOne(await sheet()) < 3 && (await page.isHidden('#tx-status')), 'a press while the sheet is worked out again is not lost, and loses nothing');
     await page.tap('#tx-bars-done');
     check(await page.isHidden('#tx-bars'), 'Done puts the buttons away');
   },

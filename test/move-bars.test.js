@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { barAt, moveBars, startOf } from '../src/analysis/move-bars.js';
 import { engrave } from '../src/export/engrave.js';
+import { squareOff } from '../src/analysis/bars.js';
 import { n } from './helpers.js';
 
 const BEAT = 0.5;
@@ -84,5 +85,20 @@ test('moveBars: three beats in a bar, and any moves keep every note', () => {
     assert.ok(moved.bar.first >= 0 && moved.bar.first < moved.bar.perBar, told);
     assert.equal(count(moved), count(arr), `notes: ${told}`);
     assert.deepEqual([moved.melody, moved.bass, moved.chords], [arr.melody, arr.bass, arr.chords]);
+  }
+});
+
+test('moveBars: a bar that was cut short or stretched by mistake comes back whole', () => {
+  // Twelve plain bars; the finder took the fifth for one of 2, 3 or 5 beats.
+  for (const wrong of [2, 3, 5]) {
+    const { arr } = song({ bars: 12 });
+    const starts = [0, 4, 8, 12, 16];
+    for (let b = 16 + wrong; b < arr.beats.length; b += 4) starts.push(b);
+    const { beats, ...bar } = squareOff(arr.beats, starts, [], 4);
+    const found = { ...arr, beats, bar: { perBar: 4, ...bar } };
+    assert.notDeepEqual(places(found).slice(5, 9), [0, 0, 0, 0], `${wrong}: wrong before`);
+    const moved = moveBars(found, new Map([[5, 4 - wrong]]));
+    assert.deepEqual(moved.beats, arr.beats, `${wrong}: the beats as they were played`);
+    assert.ok(places(moved).every((p) => p === 0), `${wrong}: ${places(moved)}`);
   }
 });

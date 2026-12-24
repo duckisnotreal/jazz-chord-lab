@@ -91,7 +91,7 @@ function fillBar(bar, next, perBar) {
  * @param {number[]} starts which of them start a bar, rising
  * @param {number[]} strikes when notes start, in seconds
  * @param {number} perBar
- * @returns {{beats:number[], first:number}} first = the first beat 1
+ * @returns {{beats:number[], first:number, found:{beats:number[], starts:number[]}}} first = the first beat 1; found = what it was made from
  */
 export function squareOff(beats, starts, strikes, perBar) {
   const out = beats.slice(0, starts[0]);
@@ -101,7 +101,7 @@ export function squareOff(beats, starts, strikes, perBar) {
     while (bar.length > perBar + 1) out.push(...bar.splice(0, perBar));
     out.push(...(bar.length > perBar ? dropBeat(bar, next, strikes) : fillBar(bar, next, perBar)));
   }
-  return { beats: [...out, ...beats.slice(starts.at(-1))], first: starts[0] % perBar };
+  return { beats: [...out, ...beats.slice(starts.at(-1))], first: starts[0] % perBar, found: { beats, starts } };
 }
 
 /**
@@ -144,5 +144,5 @@ export function findBars(beats, bpm, played) {
   const { chords, notes } = played;
   const changes = chords.filter((s, i) => i && s.chord.symbol !== chords[i - 1].chord.symbol).map((s) => s.start);
   const even = evenBars(beats, ones, changes, notes.map((x) => x.start));
-  return { beats: even.beats, bar: { perBar: PER_BAR, first: even.first } };
+  return { beats: even.beats, bar: { perBar: PER_BAR, first: even.first, found: even.found } };
 }
