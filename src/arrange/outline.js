@@ -69,7 +69,7 @@ function skyline(notes, all) {
  * Where the melody rests, the top of an accompanying chord is not the melody:
  * a note struck with others right under it, far below the line around it.
  */
-function withoutChordTops(line, all) {
+export function withoutChordTops(line, all) {
   return line.filter((x, i) => {
     const around = line.slice(Math.max(0, i - AROUND), i + AROUND + 1).map((m) => m.midi).sort((a, b) => a - b);
     // The upper quarter: with busy chords, chord tops can be half of the line.

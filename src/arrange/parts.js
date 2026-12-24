@@ -3,6 +3,7 @@
 // the left. Nothing is left out because it is not in the chord, and nothing is
 // added that was not played.
 import { handsOf, strikesOf } from './hands.js';
+import { withoutChordTops } from './outline.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -51,7 +52,7 @@ function bassOf(strikes) {
 export function parts(notes, split) {
   const hands = handsOf(notes, split);
   const hand = (h) => strikesOf(notes.filter((x) => hands.get(x) === h));
-  const melody = tuneOf(hand('R'));
+  const melody = withoutChordTops(tuneOf(hand('R')), notes);
   const bass = bassOf(hand('L'));
   const used = new Set([...melody, ...bass]);
   const copy = ({ start, end, midi, amp }) => ({ start, end, midi, amp });

@@ -151,6 +151,9 @@ test('handsOf: each hand can reach its notes, and a tune under middle C stays in
   const wide = chord([36, 48, 55, 64, 72, 76], 0, 1);
   const h = handsOf(wide, 60);
   assert.deepEqual(wide.map((x) => h.get(x)).join(''), 'LLLRRR');
+  const rootless = [...chord([53, 57, 60, 64], 0, 1), n(74, 0, 1)]; // one chord for one hand
+  const r = handsOf(rootless, 60);
+  assert.deepEqual(rootless.map((x) => r.get(x)).join(''), 'LLLLR');
 });
 test('arrange: the melody is the highest note of an onset even if it starts a little late', () => {
   // E5 starts 12 ms after the chord: it is still the top of the same onset.

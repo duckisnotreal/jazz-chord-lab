@@ -1,4 +1,4 @@
-// "Check twice": play the arrangement's tune, bass and chord notes, compare that
+// "Check twice": play the tune over the chords as they are named, compare that
 // with the recording span by span, re-name mismatching chords once from the
 // source notes, and mark anything that still mismatches "unsure". The written
 // notes are what was played and stay as they are.
@@ -74,12 +74,15 @@ function isQuiet(pcm, span, sr, loud) {
 }
 
 /**
- * Chroma of the arrangement rendered over the recording's length. Of the voicing
- * only the notes in the chord sound: a wrong name must show.
+ * Chroma of the tune over the chords as they are named, for the recording's
+ * length. Not the chords as played: a wrong name must show.
  */
 function renderedChroma(arr, length, sr) {
-  const fits = (x) => arr.chords.some((s) => overlaps(x, s) && s.chord.tones.includes(pc(x.midi)));
-  return chromagram(renderNotes([...arr.melody, ...arr.voicing.filter(fits), ...arr.bass], sr, length / sr), sr, HOP);
+  const chords = arr.chords.filter((s) => s.chord.symbol).flatMap(({ start, end, chord }) => [
+    { start, end, midi: 36 + (chord.bass ?? chord.root), amp: 0.6 },
+    ...chord.tones.map((t) => ({ start, end, midi: 52 + pc(t - 4), amp: 0.5 })),
+  ]);
+  return chromagram(renderNotes([...arr.melody, ...chords], sr, length / sr), sr, HOP);
 }
 
 /**
