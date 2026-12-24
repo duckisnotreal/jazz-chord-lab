@@ -30,6 +30,8 @@ const TYPES = {
 function serve() {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    // Without the login, so that nothing here is counted. It has a test of its own: test/firebase/login.mjs.
+    if (path === '/src/account/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end('export const FIREBASE = null;');
     const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
     if (!file.startsWith(ROOT)) return res.writeHead(403).end();
     try {

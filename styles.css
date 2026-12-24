@@ -211,6 +211,40 @@ input[type="url"], input[type="number"], select {
 @media (pointer: coarse) { .ear-keys { display: none; } }
 @media (pointer: fine) { .tx-choose .tx-choose-drop { display: block; } }
 
+/* ---- Login ---- */
+.header-end { display: flex; align-items: center; gap: 0.5rem; }
+.ac-me { width: 44px; padding: 0; border-color: var(--brass); border-radius: 50%; color: var(--accent-text); }
+.ac-left { margin: 0; text-align: center; }
+.ac-dialog {
+  width: min(27rem, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: linear-gradient(#221c2e, var(--surface) 9rem);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2rem 5rem #000;
+}
+.ac-dialog::backdrop { background: rgba(5, 4, 8, 0.72); backdrop-filter: blur(6px); }
+.ac-dialog h2 { margin: 0 2.5rem 0.4rem 0; font-size: 1.35rem; font-weight: 400; }
+.ac-dialog h2:focus { outline: 0; }
+.ac-dialog p { margin: 0; }
+.ac-dialog > p, .ac-dialog > div { margin-bottom: 0.85rem; }
+.ac-dialog > :last-child { margin-bottom: 0; }
+.ac-dialog.busy > div { opacity: 0.55; pointer-events: none; }
+.ac-close { position: absolute; inset: 0.75rem 0.75rem auto auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.ac-close:hover { color: var(--text); }
+#ac-enter { display: grid; gap: 0.75rem; }
+#ac-enter[hidden] { display: none; }
+#ac-google { background: #fff; border-color: #fff; color: #1f1f1f; gap: 0.7rem; }
+.ac-or { text-align: center; }
+.ac-form { display: grid; gap: 0.75rem; }
+.ac-form label { display: grid; gap: 0.25rem; font-weight: 600; }
+.ac-form input { min-height: 48px; width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+.ac-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.ac-link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.ac-note.problem { color: var(--danger); font-weight: 600; }
+
 /* ---- Transcribe ---- */
 .tx-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } /* a long song name must not widen it */
 .tx-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -522,7 +556,7 @@ body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11r
   :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; color: #000; }
   body { min-height: 0; padding-bottom: 0 !important; }
-  .site-header, .hint, .site-footer, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
+  .site-header, .hint, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, .tx-compare, .tx-score-note, .score-mark, #tx-unsure-note { display: none !important; }
@@ -630,7 +664,7 @@ body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11r
 }
 
 @media (max-width: 45rem) { /* the tabs get a row of their own */
-  .language { order: 1; }
+  .header-end { order: 1; }
   .tabs { order: 2; width: 100%; }
 }
 
