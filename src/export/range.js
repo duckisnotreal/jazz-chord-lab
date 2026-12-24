@@ -1,6 +1,7 @@
 // Notes far above or below their staff are hard to read. As in printed music, a
-// passage that stays up there is written an octave lower with "8va" above it,
-// and a hand that plays where the other one belongs gets the other clef.
+// passage that stays there is written an octave nearer with "8va" above or
+// "8vb" below it, and a hand that plays where the other one belongs gets the
+// other clef.
 
 const LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // of each pitch class, C = 0
 const LINES = { G: [30, 38], F: [18, 26] }; // lowest and highest line of the staff, counted in letters from C-1
@@ -8,6 +9,8 @@ const EASY = 2; // ledger lines that everybody reads
 const CLEF_CHANGE = 6; // ledger lines too many that a passage must save to be worth a sign
 const SHIFT_CHANGE = 2.5;
 const SHIFTED = 0.8; // for each strike under 8va that is easy without it
+/** How a staff can be written an octave nearer: high notes lower in the treble clef, low notes higher in the bass clef. */
+const NEARER = { G: 12, F: -12 };
 
 /** @typedef {import('./hand-voices.js').Event} Event */
 
@@ -57,18 +60,20 @@ export function clefs(events, { measures, measure, home }) {
 }
 
 /**
- * Where "8va" stands.
+ * Where "8va" (by = 12) and "8vb" (by = -12) stand.
  * @param {Event[]} events of both voices of the staff
  * @param {(div:number)=>'G'|'F'} clefAt
- * @returns {{from:number, to:number}[]} divisions
+ * @returns {{from:number, to:number, by:number}[]} from, to: divisions
  */
 export function octaveShifts(events, clefAt) {
   const inOrder = [...events].sort((a, b) => a.startDiv - b.startDiv);
   const starts = [...new Set(inOrder.map((e) => e.startDiv))];
   const at = starts.map((t) => inOrder.filter((e) => e.startDiv === t));
-  const costs = at.map((list, i) =>
-    clefAt(starts[i]) === 'G' ? [0, 12].map((octave) => list.reduce((sum, e) => sum + effort(e, 'G', octave) + (octave && !effort(e, 'G') ? SHIFTED : 0), 0)) : [0, Infinity],
-  );
+  const clef = starts.map(clefAt);
+  const costs = at.map((list, i) => {
+    const cost = (octave) => list.reduce((sum, e) => sum + effort(e, clef[i], octave) + (octave && !effort(e, clef[i]) ? SHIFTED : 0), 0);
+    return [cost(0), cost(NEARER[clef[i]])];
+  });
   const held = (t) => inOrder.some((e) => e.startDiv < t && e.startDiv + e.durDiv > t);
   const usual = [0, Infinity]; // before and after the music
   const way = cheapest([usual, ...costs, usual], (step) => (held(starts[step - 1]) ? Infinity : SHIFT_CHANGE)).slice(1, -1);
@@ -76,8 +81,8 @@ export function octaveShifts(events, clefAt) {
   way.forEach((s, i) => {
     if (!s) return;
     const to = Math.max(...at[i].map((e) => e.startDiv + e.durDiv));
-    if (way[i - 1]) out.at(-1).to = Math.max(out.at(-1).to, to);
-    else out.push({ from: starts[i], to });
+    if (way[i - 1] && clef[i] === clef[i - 1]) out.at(-1).to = Math.max(out.at(-1).to, to);
+    else out.push({ from: starts[i], to, by: NEARER[clef[i]] });
   });
   return out;
 }

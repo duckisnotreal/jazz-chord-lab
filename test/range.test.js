@@ -15,7 +15,7 @@ test('ledger lines: as counted on paper', () => {
 });
 
 test('8va: over a passage that stays high, not over a single high note or notes that are easy to read', () => {
-  assert.deepEqual(octaveShifts([...row(0, [72, 74, 76, 77]), ...row(4, [91, 93, 95, 96]), ...row(8, [76, 74, 72, 71])], treble), [{ from: BAR, to: 2 * BAR }]);
+  assert.deepEqual(octaveShifts([...row(0, [72, 74, 76, 77]), ...row(4, [91, 93, 95, 96]), ...row(8, [76, 74, 72, 71])], treble), [{ from: BAR, to: 2 * BAR, by: 12 }]);
   assert.deepEqual(octaveShifts(row(0, [72, 76, 91, 76, 72, 74]), treble), []);
   assert.deepEqual(octaveShifts(row(0, [79, 81, 84, 81, 79, 84]), treble), []);
   assert.deepEqual(octaveShifts([], treble), []);
@@ -25,7 +25,8 @@ test('8va: a held note is never cut, and low notes of the same hand keep it away
   const held = [e(0, 72, 6), ...row(4, [95, 96, 95, 96])];
   for (const { from } of octaveShifts(held, treble)) assert.ok(from === 0 || from >= 72, 'not while the low note sounds');
   assert.deepEqual(octaveShifts(row(0, [[55, 88], [55, 89], [55, 88], [55, 89]]), treble), [], 'a wide chord is no easier an octave lower');
-  assert.deepEqual(octaveShifts(row(0, [91, 93, 95, 96]), () => 'F'), [], 'only in the treble clef');
+  assert.deepEqual(octaveShifts([...row(0, [48, 43]), ...row(2, [24, 26, 28, 24]), ...row(6, [43, 48])], () => 'F'), [{ from: 24, to: 72, by: -12 }], 'low notes of the left hand');
+  assert.deepEqual(octaveShifts(row(0, [36, 43, 33, 43]), () => 'F'), [], 'a few ledger lines are no trouble');
 });
 
 test('clefs: the other one for bars that stay there, the usual one for the rest', () => {
