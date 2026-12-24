@@ -1,0 +1,82 @@
+# Switching the login on
+
+The site has a login and a limit of free songs, but both stay off until it knows a Firebase project
+(`src/account/config.js` says `null`). Firebase is Google's login and database service; the free plan is enough
+and asks for no bank card.
+
+## The quick way
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project named `noctave`. (Google wants its
+   terms accepted there once.)
+2. Open [Google Cloud Shell](https://shell.cloud.google.com), a window with a command line that is logged in as you,
+   paste this line and press Enter:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash
+   ```
+
+3. It asks which address has no limit, does steps 2 to 6 below, and prints the settings for `src/account/config.js`.
+
+To give the account without a limit to another address, or after a change of the rules, this is enough:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s rules
+```
+
+## By hand, in the [Firebase console](https://console.firebase.google.com)
+
+1. **Create a project**, for example `noctave`. Google Analytics is not needed.
+2. **Authentication > Sign-in method**: switch on **Google** and **Email/Password** (without "email link").
+3. **Authentication > Settings > Authorized domains**: add the address of the site, `duckisnotreal.github.io`.
+4. **Firestore Database > Create database**: production mode, in a place near the visitors (Singapore for Vietnam).
+5. **Firestore Database > Rules**: replace everything with `firebase/firestore.rules`, put the admin's address where
+   it says `admin@example.com`, and press Publish. Keep that address out of this repository: it is public.
+6. **Project settings > Your apps > `</>`**: register the site and copy the `firebaseConfig` that is shown.
+7. Put it in `src/account/config.js`:
+
+   ```js
+   export const FIREBASE = { apiKey: '…', authDomain: '…', projectId: '…', appId: '…' };
+   ```
+
+   These values are not secret. Every visitor's browser gets them; the rules decide who may do what.
+
+The mails ("open this link") come from `noreply@<project>.firebaseapp.com`. Their text and the name of the sender are
+under **Authentication > Templates**.
+
+## What counts
+
+| | Free songs |
+| --- | --- |
+| an account | 4 |
+| a device, whoever uses it | 4 |
+| a network (a home, a school), in 30 days | 12 |
+| the admin | no limit |
+
+A song counts when its first sheet appears, or after 20 seconds of live chords. The same recording again is free, and
+so is one with fewer than ten notes. Jazzier, Band and Ear training are free without an account.
+
+The numbers are in two places that must agree, `src/account/limits.js` for the page and `firebase/firestore.rules` for
+the server; a test compares them.
+
+## Looking after it
+
+Everything is in **Firestore Database > Data**: `people` (one document for each account), `devices` and `networks`.
+To give someone more songs, lower `used` in three places: in the person's own document, and in the `devices` and
+`networks` documents that it names under `device` and `network`. The tightest one counts. Networks are kept as a
+scrambled code, not as an address. Close an account under **Authentication > Users**.
+
+## What the limit can and cannot do
+
+- A web page cannot read a device's hardware number. The site leaves a mark in the browser, in three places, and looks
+  at the network. A private window or another browser is a new device until the network's limit is reached.
+- The notes are found in the visitor's browser, not on a server. The limit stops ordinary use, not a programmer who
+  changes the page. Before songs are sold, the last step (writing the sheet) has to move to a server.
+
+## Trying it without a project
+
+With Google's simulators (Java 21 or newer):
+
+```bash
+cd firebase
+npx firebase-tools@14 emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/rules.mjs && node ../test/firebase/login.mjs"
+```

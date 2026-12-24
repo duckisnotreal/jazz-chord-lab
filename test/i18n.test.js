@@ -30,7 +30,7 @@ test('no text hides in the style sheet, where it cannot be translated', () => {
 
 test('Vietnamese: every text written by the code', () => {
   // Whole sentences and labels in the parts that write to the page.
-  const files = ['ui/transcribe.js', 'ui/jazzier.js', 'ui/band.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
+  const files = ['ui/account.js', 'ui/transcribe.js', 'ui/jazzier.js', 'ui/band.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
   const texts = files.flatMap((f) => {
     const code = read(`../src/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
     const strings = [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${(m[1] ?? m[2]).replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`));

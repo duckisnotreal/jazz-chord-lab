@@ -68,6 +68,14 @@ function main() {
     copy(join(osmd, 'build', 'opensheetmusicdisplay.min.js'), join(VENDOR, 'opensheetmusicdisplay.min.js'));
     copy(join(osmd, 'build', 'opensheetmusicdisplay.min.js.LICENSE.txt'), join(VENDOR, 'opensheetmusicdisplay.min.js.LICENSE.txt'));
 
+    // Firebase: the login and the count of the free songs, loaded only where src/account/config.js names a project.
+    const firebase = fetchPackage('firebase@13.5.1', work);
+    mkdirSync(join(VENDOR, 'firebase'), { recursive: true });
+    for (const part of ['app', 'auth', 'firestore-lite']) {
+      const src = readFileSync(join(firebase, `firebase-${part}.js`), 'utf8');
+      writeFileSync(join(VENDOR, 'firebase', `firebase-${part}.js`), stripSourceMap(src.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\//g, './')));
+    }
+
     // Shims for the bare imports in Basic Pitch (mapped in index.html's import map).
     writeFileSync(join(VENDOR, 'tf-shim.js'), TF_SHIM);
     writeFileSync(join(VENDOR, 'midi-stub.js'), MIDI_STUB);

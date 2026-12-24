@@ -32,7 +32,10 @@
       <a href="#band" data-tab="band">Band</a>
       <a href="#ear" data-tab="ear">Ear training</a>
     </nav>
-    <button id="language" class="language" type="button" lang="vi" translate="no">Tiếng Việt</button>
+    <div class="header-end">
+      <button id="ac-open" class="language" type="button" aria-haspopup="dialog" hidden>Log in</button>
+      <button id="language" class="language" type="button" lang="vi" translate="no">Tiếng Việt</button>
+    </div>
   </header>
 
   <p class="hint">For recordings of a piano alone. Singing or other instruments make the sheet less exact.</p>
@@ -50,6 +53,7 @@
             <span class="tx-choose-sub tx-choose-drop">You can also drop a file here.</span>
           </label>
           <button id="tx-record" class="btn" type="button" hidden>Record with the microphone</button>
+          <p id="ac-left" class="ac-left muted small" role="status" hidden></p>
         </div>
         <form id="tx-listen-form" class="tx-row" novalidate>
           <label class="tx-or" for="tx-link">Or paste a video link</label>
@@ -296,6 +300,44 @@
       </div>
     </section>
   </main>
+
+  <dialog id="ac-dialog" class="ac-dialog" aria-labelledby="ac-title">
+    <button id="ac-close" class="ac-close" type="button" aria-label="Close this window">×</button>
+    <h2 id="ac-title" tabindex="-1"></h2>
+    <p id="ac-lead"></p>
+    <p id="ac-more" hidden>More songs cannot be bought yet. Jazzier, Band and Ear training stay free.</p>
+    <div id="ac-enter" hidden>
+      <button id="ac-google" class="btn" type="button">
+        <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>Continue with Google</span>
+      </button>
+      <p id="ac-inside" class="muted small" hidden>Google does not work inside this app. Open the page in Safari or Chrome, or use your email.</p>
+      <p class="ac-or muted small">or with any email</p>
+      <form id="ac-form" class="ac-form" novalidate>
+        <label>Email
+          <input id="ac-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+        </label>
+        <label>Password
+          <input id="ac-password" type="password" autocomplete="current-password">
+        </label>
+        <button id="ac-submit" class="btn primary" type="submit">Log in</button>
+      </form>
+      <div class="ac-links">
+        <button id="ac-switch" class="ac-link" type="button">Create an account</button>
+        <button id="ac-forgot" class="ac-link" type="button">Forgot password?</button>
+      </div>
+    </div>
+    <div id="ac-confirm" class="ac-links" hidden>
+      <button id="ac-confirmed" class="btn primary" type="button">I opened the link</button>
+      <button id="ac-resend" class="btn" type="button">Send it again</button>
+      <button id="ac-other" class="ac-link" type="button">Use another email</button>
+    </div>
+    <div id="ac-in" class="ac-links" hidden>
+      <button id="ac-leave" class="btn" type="button">Log out</button>
+    </div>
+    <p id="ac-note" class="ac-note" role="status" hidden></p>
+    <p class="muted small">We keep your email, the number of songs you made, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
+  </dialog>
 
   <footer class="site-footer">
     <p>Noctave. Runs entirely in your browser; your audio never leaves your device.</p>

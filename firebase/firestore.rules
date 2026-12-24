@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Who may make a sheet, and how often. Paste this in the Firebase console:
+// Firestore Database > Rules > Publish. How to set it all up: docs/login-setup.md
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- What you may change. The page shows the same numbers (src/account/limits.js). ----
+    function isAdmin() {
+      return verified() && request.auth.token.email.lower() == 'admin@example.com'; // no limit for this account
+    }
+    function freeSongs() { return 4; }     // for each account, and for each device
+    function networkSongs() { return 12; } // for each network (a home, a school) in 30 days
+    // ---------------------------------------------------------------------------------------
+
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    /** The song that this request counts, as this person's document will say. */
+    function counted() {
+      return getAfter(/databases/$(database)/documents/people/$(request.auth.uid)).data;
+    }
+
+    // One new song is one request that writes four documents together: the person, the song, the device and
+    // the network. Each checks that the others are there, so none can be left out.
+    match /people/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if verified() && request.auth.uid == uid && oneSongMore();
+
+      function oneSongMore() {
+        let now = request.resource.data;
+        return now.keys().hasOnly(['used', 'song', 'device', 'network', 'at'])
+          && now.at == request.time
+          && now.used == (resource == null ? 0 : resource.data.used) + 1
+          && now.used <= freeSongs()
+          && !exists(/databases/$(database)/documents/people/$(uid)/songs/$(now.song))
+          && getAfter(/databases/$(database)/documents/people/$(uid)/songs/$(now.song)).data.at == request.time
+          && getAfter(/databases/$(database)/documents/devices/$(now.device)).data.at == request.time
+          && (now.network == 'unknown'
+            || getAfter(/databases/$(database)/documents/networks/$(now.network)).data.at == request.time);
+      }
+
+      // The same song again is free.
+      match /songs/{song} {
+        allow get: if request.auth != null && request.auth.uid == uid;
+        allow create: if verified() && request.auth.uid == uid
+          && song.matches('[0-9a-f]{64}')
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time
+          && counted().at == request.time && counted().song == song;
+      }
+    }
+
+    match /devices/{device} {
+      allow get: if verified();
+      allow create, update: if verified()
+        && device.matches('[0-9a-f-]{36}')
+        && request.resource.data.keys().hasOnly(['used', 'at'])
+        && request.resource.data.at == request.time
+        && request.resource.data.used == (resource == null ? 0 : resource.data.used) + 1
+        && request.resource.data.used <= freeSongs()
+        && counted().at == request.time && counted().device == device;
+    }
+
+    match /networks/{network} {
+      allow get: if verified();
+      allow create, update: if verified()
+        && network.matches('[0-9a-f]{64}')
+        && request.resource.data.keys().hasOnly(['used', 'since', 'at'])
+        && request.resource.data.at == request.time
+        && counted().at == request.time && counted().network == network
+        && (newMonth() || oneMore());
+
+      function newMonth() {
+        return (resource == null || request.time > resource.data.since + duration.value(30, 'd'))
+          && request.resource.data.used == 1
+          && request.resource.data.since == request.time;
+      }
+      function oneMore() {
+        return resource != null
+          && request.resource.data.used == resource.data.used + 1
+          && request.resource.data.used <= networkSongs()
+          && request.resource.data.since == resource.data.since;
+      }
+    }
+
+    // Only the admin may look here: that is how the page knows.
+    match /admin/{any} {
+      allow get: if isAdmin();
+    }
+  }
+}

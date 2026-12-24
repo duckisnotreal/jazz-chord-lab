@@ -24,6 +24,8 @@ import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { arrangeAndCheck, chordsReady, readLive } from './arrange-client.js';
 import { within } from '../hear/download.js';
+import { OPEN } from '../account/account.js';
+import { newSongMark, songMark } from '../account/marks.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -46,6 +48,8 @@ const LIVE_PATIENCE = 8000; // ms for one live answer
 const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
+const LIVE_COUNTS = 20; // s of listening after which it counts as a song
+const COUNTS_FROM = 10; // notes; a finished song with fewer, a cough or a test, is free
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
 const DEFAULT_SPLIT = 60;
@@ -106,8 +110,11 @@ export function chartEntries(spans) {
   return out;
 }
 
-/** @param {HTMLElement} root the #transcribe section */
-export function initTranscribe(root) {
+/**
+ * @param {HTMLElement} root the #transcribe section
+ * @param {typeof OPEN} account who may make a sheet (ui/account.js)
+ */
+export function initTranscribe(root, account = OPEN) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
   const ui = {
     form: $('tx-listen-form'), link: $('tx-link'), paste: $('tx-paste'), listen: $('tx-listen'), stop: $('tx-stop'),
@@ -144,6 +151,7 @@ export function initTranscribe(root) {
   const state = {
     /** @type {{stop:()=>void}|null} */ capture: null,
     /** captured audio at BP_SR */ pcm: createPcmBuffer(), resampler: null,
+    /** the mark of the song that is listened to live */ song: '', counted: false,
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0, /** the run whose arrangement is on its way */ arranging: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
@@ -418,29 +426,57 @@ export function initTranscribe(root) {
     if ((await write(run)) && t !== null) compare.seek(t);
   };
 
-  const runPipeline = async (pcm, sr, title) => {
+  /** No more free songs, or nobody is logged in: the window of the account says so. */
+  const refuse = () => {
+    state.working = false;
+    stayAwake();
+    resetResults();
+    setStage('start');
+    setStatus('');
+  };
+
+  /** @param {string} [mark] of a song that was listened to live */
+  const runPipeline = async (pcm, sr, title, mark) => {
     setSong(title || 'Your recording', pcm.length / sr);
     setStage('busy');
     state.working = true;
     stayAwake();
-    const run = await work(pcm, sr, title);
+    const run = await work(pcm, sr, title, mark);
     if (run !== state.runId) return; // a newer song, or cancelled
     state.working = false;
     stayAwake();
     setStage('done');
   };
 
-  const work = async (pcm, sr, title) => {
+  const work = async (pcm, sr, title, mark) => {
     const run = ++state.runId;
     const stale = () => run !== state.runId; // a newer file or session takes over
     state.arrangeId++;
     setStatus(state.ready ? 'Getting ready' : 'Loading what the site needs to listen. This can take a while on a weak connection.', { progress: 0 });
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
+      const song = account.on ? mark || (await songMark(pcm22)) : '';
+      const goOn = () => runPipeline(pcm, sr, title, song); // after a login: a recording cannot be made again
+      const may = await account.may(song, goOn);
+      if (stale()) return run;
+      if (!may) {
+        refuse();
+        return run;
+      }
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
       let shown = false;
       const show = async (notes, close, second) => {
+        // The first sheet of a song counts as one of the free songs.
+        while (notes.length >= COUNTS_FROM) {
+          const answer = await account.take(song, goOn);
+          if (stale()) return;
+          if (answer === 'yes') break;
+          if (answer === 'no') return refuse();
+          await new Promise((retry) => setStatus("Can't reach the login service. Check your connection.", { error: true, retry }));
+          if (stale()) return;
+          setStatus('One moment', { progress: 0 });
+        }
         shown = true;
         state.cache = { notes, close, second, src, title };
         await rearrange();
@@ -585,7 +621,7 @@ export function initTranscribe(root) {
       if (failed) needsMore();
       else heardBy(close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
-      if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title) });
+      if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title, mark) });
     }
     return run;
   };
@@ -604,6 +640,7 @@ export function initTranscribe(root) {
   // Only with a mouse: iPhones grey out MP3 files when asked for audio and video.
   if (!matchMedia('(any-pointer: coarse)').matches) ui.file.accept = 'audio/*,video/*';
   const takeFile = async (file) => {
+    if (!account.mayStart(() => takeFile(file))) return;
     stopListening({ discard: true });
     resetResults();
     const run = state.runId;
@@ -747,6 +784,16 @@ export function initTranscribe(root) {
     showHeard(heard, end);
   };
 
+  /** Following the music live counts as a song too, once there is something to see. */
+  const countLive = async (cap) => {
+    if (state.counted || state.captured < LIVE_COUNTS || state.liveChart.length < 2) return;
+    state.counted = true;
+    const answer = await account.take(state.song);
+    if (cap !== state.capture) return;
+    if (answer === 'offline') state.counted = false; // at the end, then
+    if (answer === 'no') stopListening(); // the finished song asks again: its window goes on after a login
+  };
+
   const runLive = async () => {
     const cap = state.capture;
     state.liveBusy = true;
@@ -767,6 +814,7 @@ export function initTranscribe(root) {
     }
     if (cap === state.capture) {
       liveStats();
+      countLive(cap);
       // Behind? Jump to the newest window instead of queueing old ones.
       if (state.captured - state.liveDone >= state.liveHop) runLive();
     }
@@ -850,13 +898,15 @@ export function initTranscribe(root) {
       rearrange();
       return;
     }
-    runPipeline(pcm, BP_SR, '');
+    runPipeline(pcm, BP_SR, '', state.song);
   }
 
   // Must run inside the click: the tab and the audio context open before awaiting.
   const startListening = (url) => {
     resetResults();
     setStage('start');
+    state.song = newSongMark();
+    state.counted = false;
     state.captured = 0;
     state.liveDone = 0;
     state.loudAt = 0;
@@ -904,7 +954,7 @@ export function initTranscribe(root) {
   ui.steps.hidden = state.mic;
   ui.micSteps.hidden = !state.mic;
   ui.record.hidden = !(state.mic && canUseMicrophone());
-  ui.record.addEventListener('click', () => startListening(''));
+  ui.record.addEventListener('click', () => account.mayStart() && startListening(''));
   ui.tools.open = matchMedia('(min-width: 48rem)').matches;
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -918,7 +968,7 @@ export function initTranscribe(root) {
       return;
     }
     ui.link.blur(); // puts the phone's keyboard away
-    startListening(url);
+    if (account.mayStart()) startListening(url);
   });
   ui.stop.addEventListener('click', () => stopListening());
 
