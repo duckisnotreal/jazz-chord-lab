@@ -1,4 +1,5 @@
 // Decode an uploaded audio or video file (MP3, WAV, MP4...) to mono PCM.
+import { videoSound } from './video-sound.js';
 
 const DECODE_SR = 44100;
 
@@ -22,10 +23,17 @@ export function mixDown(channels) {
  * @returns {Promise<{pcm:Float32Array, sr:number, duration:number}>}
  */
 export async function decodeFile(file) {
-  const bytes = await file.arrayBuffer();
-  const ctx = new OfflineAudioContext(1, 1, DECODE_SR);
-  const buf = await ctx.decodeAudioData(bytes);
+  const decode = (bytes) => new OfflineAudioContext(1, 1, DECODE_SR).decodeAudioData(bytes);
+  // Of a video only the sound is read: all of it can be too much for a phone.
+  const sound = await videoSound(file).catch(() => null);
+  const track = sound && (await decode(sound.bytes.buffer).catch(() => null));
+  const buf = track ?? (await decode(await file.arrayBuffer()));
   const channels = [];
   for (let c = 0; c < buf.numberOfChannels; c++) channels.push(buf.getChannelData(c));
-  return { pcm: mixDown(channels), sr: buf.sampleRate, duration: buf.duration };
+  let pcm = mixDown(channels);
+  if (track) {
+    const from = Math.round(sound.from * buf.sampleRate);
+    pcm = pcm.subarray(from, Math.min(pcm.length, from + Math.ceil(sound.length * buf.sampleRate)));
+  }
+  return { pcm, sr: buf.sampleRate, duration: pcm.length / buf.sampleRate };
 }

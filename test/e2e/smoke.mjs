@@ -80,7 +80,7 @@ const PARTS = {
   async transcribe({ base, open, check, say }) {
     const page = await open();
     await page.goto(`${base}/#transcribe`);
-    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
 
     // 1. The ii-V-I fixture.
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
@@ -126,7 +126,10 @@ const PARTS = {
     await page.waitForTimeout(400);
     check(!(await playing()) && (await place()) === stopped, 'compare: Pause keeps the place');
     const staff = await page.$eval('#tx-score svg', (el) => ({ width: el.getBoundingClientRect().width }));
-    const mark = await page.$eval('#tx-score .score-mark', (el) => el.getBoundingClientRect().toJSON());
+    const mark = await page.$eval('#tx-score .score-mark', (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }); // not under the player at the bottom
+      return el.getBoundingClientRect().toJSON();
+    });
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
     await page.waitForFunction(() => document.querySelector('#tx-cmp-play').dataset.on === 'true', null, { timeout: 5_000 });
     check(staff.width > 0 && (await place()) <= stopped + 0.5, 'compare: a tap on a bar plays from there');
@@ -139,7 +142,7 @@ const PARTS = {
       await route.continue().catch(() => {});
     });
     await late.goto(`${base}/#transcribe`);
-    await late.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await late.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await late.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await late.waitForSelector('#tx-compare:not([hidden])', { timeout: TIMEOUT });
     await late.evaluate(() => {
@@ -230,12 +233,16 @@ const PARTS = {
       context: { ...devices['Pixel 7'], permissions: ['microphone'] },
     });
     await phone.goto(`${base}/#transcribe`);
-    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     check(await phone.isVisible('#tx-link') && await phone.isVisible('#tx-listen'), 'phone: the link box is there');
     check((await phone.getAttribute('#tx-file', 'accept')) === null, 'phone: every file can be picked (iPhones grey out MP3s otherwise)');
-    check(await phone.isVisible('#tx-mic-steps') && await phone.isHidden('#tx-steps'), 'phone: the steps are for the microphone');
+    check(await phone.isVisible('.tx-choose') && await phone.isVisible('#tx-record'), 'phone: a file can be uploaded, and the microphone can record');
+    check(await phone.evaluate(() => document.querySelector('.tx-choose').getBoundingClientRect().top < document.querySelector('#tx-link').getBoundingClientRect().top), 'phone: uploading comes first');
+    check(await phone.isHidden('#tx-mic-steps'), 'phone: no steps before they are needed');
+    await phone.tap('#tx-link');
+    check(await phone.isVisible('#tx-mic-steps') && await phone.isHidden('#tx-steps'), 'phone: the steps for a link are for the microphone');
     await phone.goto(`${base}/?text=A%20song%20https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ%3Fsi%3Dabc#transcribe`);
-    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     check((await phone.inputValue('#tx-link')) === 'https://youtu.be/dQw4w9WgXcQ?si=abc', 'phone: a link from the Share menu is filled in');
     await phone.tap('#tx-listen');
     await phone.waitForSelector('#tx-player iframe', { timeout: 15_000 });
@@ -434,7 +441,7 @@ const PARTS = {
     const ear = await open();
     await ear.route(/basic-pitch\/toMidi\.js/, () => {}); // no answer, ever
     await ear.goto(`${base}/#transcribe`);
-    await ear.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await ear.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await ear.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await ear.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
     await ear.unroute(/basic-pitch\/toMidi\.js/);
@@ -445,7 +452,7 @@ const PARTS = {
     const drawer = /opensheetmusicdisplay\.min\.js/;
     await page.route(drawer, () => {}); // no answer, ever
     await page.goto(`${base}/#transcribe`);
-    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await page.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
     await page.waitForTimeout(3000);
@@ -461,7 +468,7 @@ const PARTS = {
     const page = await open({ model: true });
     await page.route(/piano-model\/weights\.bin/, () => {}); // no answer, ever
     await page.goto(`${base}/#transcribe`);
-    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
@@ -471,7 +478,7 @@ const PARTS = {
     const dead = await open();
     await dead.route(/tf\.min\.js/, () => {}); // no answer, ever
     await dead.goto(`${base}/#transcribe`);
-    await dead.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await dead.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await dead.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await dead.waitForSelector('#tx-retry:not([hidden])', { timeout: 45_000 });
     check(true, 'a dead engine download ends in an error with Try again');
@@ -488,7 +495,7 @@ const PARTS = {
     phone.on('request', (r) => asked.push(new URL(r.url()).pathname));
     await phone.route(/chord-model\.bin/, () => {}); // no answer, ever
     await phone.goto(`${base}/#transcribe`);
-    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await phone.tap('#tx-listen');
     await phone.waitForSelector('#tx-chart .chart-chord', { timeout: TIMEOUT });
     check(true, 'live chords while the chord network is missing');
@@ -504,7 +511,7 @@ const PARTS = {
   async piano({ base, open, check, say }) {
     const page = await open({ model: true });
     await page.goto(`${base}/#transcribe`);
-    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-hero');
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     // Stopping: the rest of a long recording is not heard first.
     const stopped = await page.evaluate(async () => {
       const { hearPiano, pianoReady } = await import('/src/hear/listen.js');
