@@ -1,0 +1,119 @@
+// One hand as written voices. A hand is written in one voice, the way pianists
+// read it: each strike lasts until the next. Only where one line is really held
+// while the hand plays on under or over it does it get a second voice.
+import { DIVISIONS } from '../analysis/rhythm.js';
+
+/** @typedef {import('../music/theory.js').Note} Note */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number}[]}} Event */
+/** @typedef {{t:number, div:number, lead?:Note, notes:Note[]}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
+
+const HALF = 2 * DIVISIONS;
+const TOGETHER = 0.035; // s
+const NEIGHBOUR = 2; // semitones: closer than this, one after the other, is an ornament and no chord
+
+const bare = (x) => ({ midi: x.midi, amp: x.amp ?? 1 });
+
+/** Strikes written at the same place: one chord, with the quick note before its neighbour as a grace note. */
+function oneChord(strikes) {
+  let main = [];
+  const grace = [];
+  for (const { t, notes } of strikes) {
+    const before = (x) => t - x.t > TOGETHER && notes.some((y) => y.midi !== x.midi && Math.abs(y.midi - x.midi) <= NEIGHBOUR);
+    grace.push(...main.filter(before));
+    main = [...main.filter((x) => !before(x)), ...notes.map((x) => ({ ...x, t }))];
+  }
+  const by = new Map();
+  for (const x of main) by.set(x.midi, { ...bare(x), amp: Math.max(x.amp ?? 1, by.get(x.midi)?.amp ?? 0), end: Math.max(x.end, by.get(x.midi)?.end ?? 0) });
+  const all = [...by.values()].sort((a, b) => a.midi - b.midi);
+  return { end: Math.max(...all.map((x) => x.end)), notes: all.map(bare), grace: grace.map(bare) };
+}
+
+/**
+ * Strikes as events that never overlap: each rings until the next one. A gap of
+ * a beat or less is not written as a rest, and a note that stops earlier is
+ * written to the end of a beat.
+ * @param {Strike[]} strikes
+ * @param {(seconds:number)=>number} place where a time is, in divisions
+ * @param {number} [until] nothing lasts longer than this
+ * @returns {Event[]}
+ */
+export function toEvents(strikes, place, until = Infinity) {
+  const at = new Map();
+  for (const s of strikes) at.set(s.div, [...(at.get(s.div) ?? []), s]);
+  const divs = [...at.keys()].sort((a, b) => a - b);
+  return divs.map((div, i) => {
+    const next = divs[i + 1] ?? until;
+    const { end: seconds, notes, grace } = oneChord(at.get(div).sort((a, b) => a.t - b.t));
+    // Written to the nearest beat after it starts; a short last stub is dropped.
+    const beat = Math.round(place(seconds) / DIVISIONS) * DIVISIONS;
+    let end = beat > div ? beat : (Math.floor(div / DIVISIONS) + 1) * DIVISIONS;
+    if (next - end <= DIVISIONS || end > next) end = next;
+    if (end === Infinity) end = beat > div ? beat : div + DIVISIONS;
+    return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}) };
+  });
+}
+
+/** Accompaniment that rings only a beat or less into the next bar stops at the barline. */
+function cutAtBars(events, measure) {
+  for (const e of events) {
+    const bar = (Math.floor(e.startDiv / measure) + 1) * measure;
+    const over = e.startDiv + e.durDiv - bar;
+    if (over > 0 && over <= DIVISIONS && bar - e.startDiv >= DIVISIONS) e.durDiv = bar - e.startDiv;
+  }
+}
+
+/** An offbeat chord stops at the middle of the bar rather than being tied a little past it. */
+function plainOffbeats(events, measure) {
+  for (const e of events) {
+    if (e.startDiv % DIVISIONS === 0) continue;
+    const bar = Math.floor(e.startDiv / measure) * measure;
+    const mid = bar + Math.min(measure, (Math.floor((e.startDiv - bar) / HALF) + 1) * HALF);
+    const over = e.startDiv + e.durDiv - mid;
+    if (over > 0 && over < DIVISIONS && mid - e.startDiv >= DIVISIONS) e.durDiv = mid - e.startDiv;
+  }
+}
+
+/**
+ * One hand in one voice, or two where needed.
+ * @param {Strike[]} strikes in time order
+ * @param {(seconds:number)=>number} place
+ * @param {number} measure divisions in a bar
+ * @param {'tune'|'bass'} line what the lead notes are
+ * @returns {[Event[], Event[]]}
+ */
+export function handVoices(strikes, place, measure, line) {
+  const main = [];
+  const under = [];
+  for (let i = 0; i < strikes.length; ) {
+    // A lead note and what the hand plays until the next one.
+    let j = i + 1;
+    while (j < strikes.length && !strikes[j].lead) j++;
+    const [first, ...rest] = strikes.slice(i, j).filter((s, k, all) => k === 0 || s.div !== all[0].div);
+    const same = strikes.slice(i, j).filter((s) => s !== first && s.div === first.div);
+    main.push(first, ...same);
+    const last = rest.at(-1);
+    const next = strikes[j]?.div ?? Infinity;
+    const heldTo = first.lead ? place(first.lead.end) : -Infinity;
+    // Under a held note of the tune the hand plays on; over a held bass it plays chords.
+    const chords = rest.filter((s) => s.notes.length > 1).length * 2 > rest.length;
+    const held = last && heldTo - last.div >= DIVISIONS / 2 && (line === 'tune' || (chords && heldTo - rest[0].div > DIVISIONS));
+    if (held) under.push({ strikes: rest, until: next });
+    else main.push(...rest);
+    i = j;
+  }
+  const one = toEvents(main, place);
+  const two = under.flatMap((u) => toEvents(u.strikes, place, u.until));
+  // While the other voice plays on, the held note lasts as long as it does.
+  for (const u of under) {
+    const e = one.findLast((x) => x.startDiv < u.strikes[0].div);
+    const end = Math.max(...two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until).map((x) => x.startDiv + x.durDiv));
+    e.durDiv = Math.min(one.find((x) => x.startDiv > e.startDiv)?.startDiv ?? Infinity, Math.max(e.startDiv + e.durDiv, end)) - e.startDiv;
+  }
+  if (line === 'bass') {
+    cutAtBars(one, measure);
+    plainOffbeats(one, measure);
+  }
+  cutAtBars(two, measure);
+  plainOffbeats(two, measure);
+  return [one, two];
+}

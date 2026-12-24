@@ -1,12 +1,13 @@
-// "Check twice": render the arrangement, compare it with the recording span
-// by span, re-name mismatching spans once from the source notes, and mark
-// anything that still mismatches "unsure".
+// "Check twice": play the arrangement's tune, bass and chord notes, compare that
+// with the recording span by span, re-name mismatching chords once from the
+// source notes, and mark anything that still mismatches "unsure". The written
+// notes are what was played and stay as they are.
 import { pc } from '../music/theory.js';
 import { keyAt } from '../music/key-changes.js';
 import { nameChord } from '../music/chords.js';
 import { chromagram } from '../analysis/chroma.js';
 import { renderNotes } from '../audio/render.js';
-import { voiceChord, fallbackBass, strikeSlices, topLine, TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
+import { TOP_LINE_WEIGHT as MELODY_WEIGHT } from './arrange.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -72,16 +73,20 @@ function isQuiet(pcm, span, sr, loud) {
   return rms(pcm, i0, i1) < GATE * loud;
 }
 
-/** Chroma of the whole arrangement rendered over the recording's length. */
+/**
+ * Chroma of the arrangement rendered over the recording's length. Of the voicing
+ * only the notes in the chord sound: a wrong name must show.
+ */
 function renderedChroma(arr, length, sr) {
-  return chromagram(renderNotes([...arr.melody, ...arr.voicing, ...arr.bass], sr, length / sr), sr, HOP);
+  const fits = (x) => arr.chords.some((s) => overlaps(x, s) && s.chord.tones.includes(pc(x.midi)));
+  return chromagram(renderNotes([...arr.melody, ...arr.voicing.filter(fits), ...arr.bass], sr, length / sr), sr, HOP);
 }
 
 /**
  * Check an arrangement against the recording. Per chord span, cosine of the
  * mean source chroma and the mean rendered-arrangement chroma. Below 0.75 the
  * span is re-named once with nameChord on its source notes (each amp times
- * 1 + source chroma at its pitch class, the melody line times 0.3) and its voicing rebuilt; if it is
+ * 1 + source chroma at its pitch class, the melody line times 0.3); if it is
  * still below 0.75 it is marked unsure. Silent spans are kept as they are:
  * no chroma, or a source RMS under 2% of the whole source's 95th-percentile
  * frame RMS (quiet noise, a fade, the wrong tab).
@@ -100,7 +105,6 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { r
   const src = chromagram(sourcePcm, sr, HOP, tune);
   const ren = renderedChroma(out, sourcePcm.length, sr);
   const loud = loudRms(sourcePcm);
-  const top = topLine(sourceNotes, out.split);
 
   const renamed = [];
   for (const s of out.chords) {
@@ -126,37 +130,12 @@ export function verifyArrangement(arr, sourcePcm, sr, sourceNotes, tune = 1, { r
       s.unsure = true; // the recording sounds here but no source notes name a chord
       continue;
     }
-    const old = s.chord;
     s.chord = best;
     s.candidates = candidates;
-
-    // Bass: a filled-in bass follows the new chord; a heard bass stays.
-    const strikes = strikeSlices(s, sourceNotes, top);
-    for (const slice of strikes) {
-      const oldFill = fallbackBass(slice, old);
-      const i = out.bass.findIndex(
-        (x) => x.start === slice.start && x.end === slice.end && x.midi === oldFill.midi && x.amp === oldFill.amp,
-      );
-      if (i >= 0) out.bass[i] = fallbackBass(slice, best);
-    }
-    if (!out.bass.some((x) => overlaps(x, s))) out.bass.push(...strikes.map((slice) => fallbackBass(slice, best)));
-    let bassMidi = fallbackBass(s, best).midi;
-    const slices = strikes.map((slice) => {
-      const here = out.bass.filter((x) => overlaps(x, slice));
-      if (here.length) bassMidi = Math.min(...here.map((x) => x.midi));
-      return { ...slice, bassMidi };
-    });
-
-    // Voicing: rebuilt from the heard notes that are not the bass.
-    const isBass = (x) => out.bass.some((m) => m.midi === x.midi && Math.abs(m.start - x.start) < 1e-6);
-    const { voicing } = voiceChord(s, best, slices, out.melody, heard.filter((x, i) => !isBass(heardSrc[i])));
-    out.voicing = [...out.voicing.filter((v) => v.start < s.start || v.start >= s.end), ...voicing];
     renamed.push({ span: s, want });
   }
   if (!renamed.length) return out;
 
-  out.voicing.sort((a, b) => a.start - b.start || a.midi - b.midi);
-  out.bass.sort((a, b) => a.start - b.start || a.midi - b.midi);
   const again = renderedChroma(out, sourcePcm.length, sr);
   for (const { span, want } of renamed) {
     if (cosine(want, spanChroma(again, span, sr)) < MATCH) span.unsure = true;

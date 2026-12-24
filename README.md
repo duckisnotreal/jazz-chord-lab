@@ -2,7 +2,7 @@
 
 **Open it here: https://duckisnotreal.github.io/jazz-chord-lab/**
 
-A website for jazz pianists. It listens to a piano recording and shows you the chord names (like Dm11, G13, G7♭9, Cmaj9, F/A) and how to voice them. It then writes a clean two-hand piano arrangement as sheet music: melody on top, chord voicing underneath, bass note in the left hand. It can also make your own chords jazzier (C becomes Cmaj9), and it has chord ear training.
+A website for jazz pianists. It listens to a piano recording and shows you the chord names (like Dm11, G13, G7♭9, Cmaj9, F/A) and how to voice them. It then writes what was played as sheet music for two hands: the melody on top, the real voicings underneath, the bass in the left hand. It can also make your own chords jazzier (C becomes Cmaj9), and it has chord ear training.
 
 Nothing to install and no account needed.
 
@@ -65,7 +65,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 ## What you get
 
 - Live chord names and voicings: shell (1-3-7 / 1-7-3), rootless A and B, drop-2 (close position for triads and dim7), and quartal where it fits.
-- A piano arrangement. The hands split at middle C by default, and you can move the split point.
+- A piano score of what was played: every note that was heard, shared between the hands as a player would, with nothing added. The hands meet around middle C by default, and you can move that point.
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
 - **Play** above the sheet plays what is written. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - Where the player waits or hurries, the barlines follow. If the song moves to another key, the sheet gets a new key signature.

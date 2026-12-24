@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { makeSpans, planChunks } from '../src/analysis/spans.js';
 import { estimateTempo, tapTempo } from '../src/analysis/tempo.js';
 import { arrange } from '../src/arrange/arrange.js';
+import { handsOf } from '../src/arrange/hands.js';
 import { pc } from '../src/music/theory.js';
 import { chord, iiVI, n, seededRng } from './helpers.js';
 
@@ -73,19 +74,23 @@ test('arrange: ii-V-I gives Dm9 G13 Cmaj9, melody E5 D5 E5, low bass, chord-tone
   assert.equal(a.key.tonic, 0);
 });
 
-test('arrange: a stray non-key, non-chord F#5 at 0.05 s is not in the melody', () => {
-  const a = arrange([...iiVI(), n(78, 0.05, 0.2)], { bpm: 120 });
-  assert.ok(!a.melody.some((x) => x.midi === 78));
-  assert.deepEqual(a.melody.map((x) => x.midi), [76, 74, 76]);
-  assert.equal(a.melody[0].end, 2); // the E5 is not cut short by the stray
+test('arrange: a tune outside the key and the chord is written as it was played', () => {
+  const tune = [76, 78, 73, 75, 70, 71];
+  const a = arrange([...iiVI().filter((x) => x.midi < 72), ...tune.map((m, i) => n(m, i, 0.95))], { bpm: 120 });
+  assert.deepEqual(a.melody.map((x) => x.midi), tune);
 });
-
-test('arrange: melody drops notes shorter than 0.08 s and keeps one line', () => {
-  const a = arrange([...iiVI(), n(79, 1, 0.05)], { bpm: 120 });
-  assert.deepEqual(a.melody.map((x) => x.midi), [76, 74, 76]);
+test('arrange: a tune played with the pedal down is one line, also where it goes down', () => {
+  const tune = [79, 77, 76, 74, 72, 71, 67, 69];
+  const a = arrange([...iiVI().filter((x) => x.midi < 72 && x.start < 4), ...tune.map((m, i) => n(m, i / 2, 2.4))], { bpm: 120 });
+  assert.deepEqual(a.melody.map((x) => x.midi), tune);
   for (let i = 1; i < a.melody.length; i++) assert.ok(a.melody[i].start >= a.melody[i - 1].end);
 });
 
+test('arrange: chords far under a held note of the tune are not the tune', () => {
+  const a = arrange([n(36, 0, 4), n(84, 0, 4), ...[1, 2, 3].flatMap((t) => chord([64, 67, 72], t, 0.9))], { bpm: 120 });
+  assert.deepEqual(a.melody.map((x) => x.midi), [84]);
+  assert.equal(a.voicing.filter((x) => x.hand === 'R').length, 9);
+});
 test('arrange: a short chromatic passing tone between in-key steps is kept', () => {
   // E5 (2 s), Eb5 for 0.2 s, D5: Eb is outside C major and not a tone of Dm9/G13.
   const notes = [
@@ -114,49 +119,39 @@ test('arrange works on a short input without a tempo (0.5 s windows)', () => {
 });
 
 test('arrange(notes,{split:55}) moves a G3 (55) from the left hand to the right', () => {
-  const notes = [n(36, 0, 2), n(55, 0, 2)]; // C2 + G3
-  const lh = (a) => [...a.bass, ...a.voicing, ...a.melody].filter((x) => x.midi < a.split).map((x) => x.midi);
-  const rh = (a) => [...a.melody, ...a.voicing].filter((x) => x.midi >= a.split).map((x) => x.midi);
+  const notes = [n(48, 0, 2), n(55, 0, 2)]; // C3 + G3
   const low = arrange(notes, { bpm: 120 });
-  assert.ok(lh(low).includes(55));
-  assert.ok(!low.melody.some((x) => x.midi === 55));
+  assert.deepEqual([low.bass.map((x) => x.midi), low.voicing.map((x) => [x.midi, x.hand]), low.melody], [[48], [[55, 'L']], []]);
   const high = arrange(notes, { bpm: 120, split: 55 });
   assert.equal(high.split, 55);
-  assert.deepEqual(high.melody.map((x) => x.midi), [55]);
-  assert.ok(rh(high).includes(55));
-  assert.ok(!lh(high).includes(55));
-  assert.deepEqual(high.bass.map((x) => x.midi), [36]);
+  assert.deepEqual([high.bass.map((x) => x.midi), high.voicing, high.melody.map((x) => x.midi)], [[48], [], [55]]);
 });
 
-test('arrange: missing bass falls back to the chord root at 36 + pc', () => {
-  // Only upper notes (all >= 60): an F major chord with no left-hand note.
-  const a = arrange([...chord([65, 69, 72], 0, 2), n(77, 0, 2)], { bpm: 120 });
-  assert.equal(a.bass.length, a.chords.length);
-  const s = a.chords[0];
-  assert.equal(a.bass[0].midi, 36 + (s.chord.bass ?? s.chord.root));
-  assert.equal(a.bass[0].start, s.start);
-  assert.equal(a.bass[0].end, s.end);
-});
-
-test('arrange: voicing is filled from Rootless A when fewer than 2 notes are detected', () => {
-  // G7 heard as bass G2, one inner B3 and a melody F5: Rootless A fills in under the melody.
-  const a = arrange([n(43, 0, 2), n(59, 0, 2), n(77, 0, 2)], { bpm: 120 });
-  const s = a.chords[0];
-  assert.equal(s.chord.symbol, 'G7');
-  assert.ok(a.voicing.length >= 2 && a.voicing.length <= 4);
-  const allowed = [...s.chord.tones, ...[2, 5, 9].map((i) => pc(s.chord.root + i))];
-  const fills = a.voicing.filter((v) => v.amp === 0.5);
-  assert.ok(fills.length >= 1);
-  for (const v of a.voicing) {
-    assert.ok(allowed.includes(pc(v.midi)), `${v.midi}`);
-    assert.ok(v.midi > 43 && v.midi < 77, `${v.midi} between bass and melody`);
-  }
-  for (const v of fills) {
-    assert.equal(v.start, s.start);
-    assert.equal(v.end, s.end);
+test('arrange: every note that was played is written once, and nothing else', () => {
+  const rnd = seededRng(5);
+  const pieces = [
+    chord([65, 69, 72, 77], 0, 2), // no left hand
+    [n(43, 0, 2), n(59, 0, 2), n(77, 0, 2)], // a thin chord
+    [...chord([36, 37, 60, 61, 66, 71], 0, 2), ...chord([41, 54, 61, 68], 2, 2)], // out of every chord
+    Array.from({ length: 80 }, () => n(30 + Math.floor(rnd() * 60), Math.floor(rnd() * 60) / 5, 0.1 + rnd(), 0.2 + rnd() * 0.8)),
+  ];
+  const key = (x) => `${x.midi}@${x.start}`;
+  for (const notes of pieces) {
+    const a = arrange(notes, { bpm: 120 });
+    assert.deepEqual([...a.melody, ...a.voicing, ...a.bass].map(key).sort(), notes.map(key).sort());
   }
 });
 
+test('handsOf: each hand can reach its notes, and a tune under middle C stays in the right hand', () => {
+  const comp = [0, 1, 2, 3].flatMap((t) => [n(36, t, 0.9), n(43, t + 0.5, 0.4)]);
+  const low = [64, 62, 60, 59, 57, 59, 60, 62].map((m, i) => n(m, i / 2, 0.45));
+  const hands = handsOf([...comp, ...low], 60);
+  assert.deepEqual(new Set(low.map((x) => hands.get(x))), new Set(['R']));
+  assert.deepEqual(new Set(comp.map((x) => hands.get(x))), new Set(['L']));
+  const wide = chord([36, 48, 55, 64, 72, 76], 0, 1);
+  const h = handsOf(wide, 60);
+  assert.deepEqual(wide.map((x) => h.get(x)).join(''), 'LLLRRR');
+});
 test('arrange: the melody is the highest note of an onset even if it starts a little late', () => {
   // E5 starts 12 ms after the chord: it is still the top of the same onset.
   const notes = [n(36, 0, 2), ...chord([64, 67, 71, 74], 0, 2), n(76, 0.012, 2)];
@@ -197,15 +192,10 @@ test('arrange: a voicing note held into the next span is not reused as its bass'
   assert.deepEqual(inBoth, []);
 });
 
-test('arrange: voicing notes end at their span end', () => {
+test('arrange: a voicing note held into the next chord keeps its length', () => {
   const notes = [n(36, 0, 2), n(43, 0, 4), ...chord([52, 59], 0, 2), n(76, 0, 2), ...chord([65, 69], 2, 2), n(77, 2, 2)];
-  const a = arrange(notes, { bpm: 120 });
-  for (const v of a.voicing) {
-    const s = a.chords.find((c) => v.start >= c.start && v.start < c.end);
-    assert.ok(v.end <= s.end, `${v.midi} ends ${v.end} after span end ${s.end}`);
-  }
+  assert.equal(arrange(notes, { bpm: 120 }).voicing.find((x) => x.midi === 43).end, 4);
 });
-
 // ---- common textures (final review C2) ----
 
 /** One 4/4 bar at 120 bpm: a chord held for the bar and four quarter-note melody notes. */
@@ -352,12 +342,3 @@ test('two-note comping over a held bass, or strikes off the beat grid, add no un
   }
 });
 
-test('a bass heard only in the first bar of a long chord goes on; a short bass on beat 1 leaves a rest', () => {
-  const comp = [0, 2, 4, 6].flatMap((t) => chord([60, 64, 67], t, 1.97, 0.5));
-  const top = Array.from({ length: 16 }, (_, i) => n([72, 74, 76, 79][i % 4], i / 2, 0.47, 0.7));
-  const once = arrange([n(36, 0, 1.97, 0.5), ...comp, ...top], { bpm: 120 });
-  assert.deepEqual(once.bass.map((x) => [x.start, x.midi]), [[0, 36], [2, 36], [4, 36], [6, 36]]);
-  const short = [0, 0.5, 1, 1.5].flatMap((t) => chord([60, 64, 67], t, 0.45, 0.5));
-  const rest = arrange([n(36, 0, 0.45, 0.5), ...short, ...top.slice(0, 4)], { bpm: 120 });
-  assert.deepEqual(rest.bass.map((x) => [x.start, x.midi]), [[0, 36]]);
-});

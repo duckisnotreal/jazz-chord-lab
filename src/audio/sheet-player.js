@@ -16,6 +16,7 @@ const LOUD = 0.075; // the recording is brought to the level of the sheet, a qui
 const PEAK = 0.95;
 const TOUCH = 2.4; // loudness of a note that was played with full force
 const AFTER = 0.8; // s after the last sound
+const GRACE = 0.08; // s for each grace note
 const NOTHING_LEFT = 0.3; // s before the end: Play starts over
 
 /**
@@ -27,7 +28,14 @@ export function sheetNotes(arr) {
   const { voices, measures, measure, seconds } = engrave(arr);
   const all = Object.values(voices)
     .flat()
-    .flatMap((e) => e.notes.map((n) => ({ start: seconds(e.startDiv), end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7 })))
+    .flatMap((e) => {
+      const at = seconds(e.startDiv);
+      const grace = e.grace ?? []; // quick notes just before
+      return [
+        ...grace.map((n, i) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7 })),
+        ...e.notes.map((n) => ({ start: at, end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7 })),
+      ];
+    })
     .sort((a, b) => a.start - b.start || b.end - a.end);
   // A key can only be struck once at a time, also when both hands have the note.
   const last = new Map();

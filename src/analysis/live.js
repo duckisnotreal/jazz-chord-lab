@@ -2,7 +2,8 @@
 import { makeSpans } from './spans.js';
 import { smoothChords } from '../music/progression.js';
 import { withoutMelodyColour } from '../music/chords.js';
-import { holds, onItsRoot, topLine, TOP_LINE_WEIGHT } from '../arrange/arrange.js';
+import { holds, onItsRoot, TOP_LINE_WEIGHT } from '../arrange/arrange.js';
+import { topLine } from '../arrange/outline.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
