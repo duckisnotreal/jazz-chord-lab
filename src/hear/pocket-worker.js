@@ -1,0 +1,81 @@
+// Module worker of the pocket ear: the piano model that runs on the processor
+// of any phone. It keeps what it heard until the quick ear is ready too.
+import { cleanNotes } from '../analysis/clean.js';
+import { agreement } from './agree.js';
+import { chanceOf, ownStrikes, playedNotes } from './judge.js';
+import { createPocketEar, toPocketRate } from './pocket.js';
+import { loadModel, useProcessor, vendor } from './store.js';
+
+const SR = 22050; // of the sound the page sends
+
+let model; // Promise<{ear, judge}>
+function getModel(report) {
+  model ??= (async () => {
+    const [weights, judge] = await Promise.all([
+      loadModel('pocket-ear', report),
+      fetch(vendor('pocket-ear/judge.json')).then((r) => r.json()),
+      import(vendor('tf.min.js')),
+    ]);
+    const { tf } = globalThis;
+    await useProcessor(tf);
+    if (!(await tf.setBackend('wasm'))) throw new Error('This browser cannot run the pocket ear');
+    await tf.ready();
+    return { ear: createPocketEar(tf, weights), judge };
+  })();
+  model.catch(() => (model = undefined)); // allow a retry
+  return model;
+}
+
+/** Let the worker read its messages. */
+const breathe = () => new Promise((resolve) => setTimeout(resolve));
+let stopped = 0; // jobs up to this id are no longer wanted
+let last = null; // {id, heard, tune}: only the newest recording is kept
+
+const jobs = {
+  async ready(_, post) {
+    await getModel((f) => post({ loading: f }));
+    return {};
+  },
+  async hear({ id, pcm, tune }, post) {
+    last = null;
+    const { ear } = await getModel((f) => post({ loading: f }));
+    const heard = await ear.listen(toPocketRate(pcm, SR, tune), {
+      onProgress: (f) => post({ progress: f }),
+      shouldStop: async () => {
+        await breathe();
+        return id <= stopped;
+      },
+    });
+    if (!heard) return { heard: null };
+    last = { id, heard, tune };
+    return { heard: id };
+  },
+  async notes({ heard: id, light }) {
+    if (last?.id !== id) throw new Error('This recording is no longer known');
+    const { judge } = await getModel(() => {});
+    const { heard, tune } = last;
+    const slower = light.map((x) => ({ ...x, start: x.start * tune, end: x.end * tune }));
+    const notes = playedNotes(heard, slower, (facts) => chanceOf(judge, facts));
+    return {
+      agrees: agreement(cleanNotes(slower), ownStrikes(heard)),
+      notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune })),
+    };
+  },
+};
+
+let queue = Promise.resolve();
+self.onmessage = ({ data }) => {
+  if (data.type === 'stop') {
+    stopped = Math.max(stopped, data.id);
+    return;
+  }
+  const post = (m) => self.postMessage({ id: data.id, engine: 'wasm', ...m });
+  queue = queue.then(async () => {
+    try {
+      if (data.id <= stopped) return post({ done: { heard: null } });
+      post({ done: await jobs[data.type](data, post) });
+    } catch (err) {
+      post({ error: String(err?.message ?? err) });
+    }
+  });
+};

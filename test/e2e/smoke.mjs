@@ -255,6 +255,8 @@ const PARTS = {
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
+    await phone.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: TIMEOUT });
+    check((await phone.textContent('#tx-song-ear')).startsWith('Good version.'), 'phone: the pocket ear corrected the sheet');
   },
 
   /** Jazzier chords, at phone width. */

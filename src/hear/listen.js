@@ -1,18 +1,15 @@
-// The page's side of the piano model: sends sound to the worker and gives back
-// what it heard.
+// The page's side of the piano models: sends sound to their workers and gives
+// back what they heard.
 
-let worker = null;
 let jobs = 0;
 
-function getWorker() {
-  worker ??= new Worker(new URL('./hear-worker.js', import.meta.url), { type: 'module' });
-  return worker;
-}
-
-/** One job for the worker. `transfer` = buffers it may take over. */
-function ask(message, transfer = [], { onProgress = () => {}, onLoading = () => {}, shouldStop = null } = {}) {
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
+/** A worker that is started with its first job. */
+const createAsker = (url) => {
+  let worker = null;
+  /** One job for the worker. `transfer` = buffers it may take over. */
+  return (message, transfer = [], { onProgress = () => {}, onLoading = () => {}, shouldStop = null } = {}) => new Promise((resolve, reject) => {
+    worker ??= new Worker(url, { type: 'module' });
+    const w = worker;
     const id = ++jobs;
     let watch = 0;
     const done = (finish, value) => {
@@ -38,7 +35,9 @@ function ask(message, transfer = [], { onProgress = () => {}, onLoading = () => 
     w.addEventListener('error', onError);
     w.postMessage({ ...message, id }, transfer);
   });
-}
+};
+const ask = createAsker(new URL('./hear-worker.js', import.meta.url));
+const askPocket = createAsker(new URL('./pocket-worker.js', import.meta.url));
 
 /**
  * Load the model and see how fast it is here.
@@ -67,3 +66,26 @@ export function hearPiano(pcm, { engine, ...on } = {}) {
  * @returns {Promise<import('./live.js').Heard & {seconds:number}>} seconds = how long it took
  */
 export const hearLive = (window) => ask({ type: 'live', ...window }, [window.pcm.buffer]);
+
+/** Load the pocket ear. */
+export const pocketReady = (on) => askPocket({ type: 'ready' }, [], on);
+
+/**
+ * Let the pocket ear listen to a recording; it keeps what it heard.
+ * @param {Float32Array} pcm mono at 22050 Hz; it is copied
+ * @param {number} tune
+ * @returns {Promise<{heard:number|null}>} what to ask pocketNotes for; null when stopped
+ */
+export function pocketHear(pcm, tune, on) {
+  const copy = pcm.slice();
+  return askPocket({ type: 'hear', pcm: copy, tune }, [copy.buffer], on);
+}
+
+/**
+ * The notes that were played, from what the pocket ear heard and the notes of the quick ear.
+ * @param {number} heard
+ * @param {import('../music/theory.js').Note[]} light
+ * @returns {Promise<{notes:import('../music/theory.js').Note[], agrees:number}>} agrees: share of the quick ear's surest notes
+ *   that the pocket ear heard on its own as well
+ */
+export const pocketNotes = (heard, light) => askPocket({ type: 'notes', heard, light });

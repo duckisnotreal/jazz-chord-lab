@@ -2,11 +2,10 @@
 // A whole recording ('listen'), or the newest seconds while it plays ('live').
 // It runs on the graphics card (WebGL), or else on the processor.
 import { createListener } from './hear.js';
-import { unpackWeights } from './weights.js';
+import { loadModel, useProcessor, vendor } from './store.js';
 import { createLive } from './live.js';
 import { loadChordNet } from '../music/chord-model.js';
 
-const vendor = (path) => new URL(`../../vendor/${path}`, import.meta.url).href;
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
 /** The engines worth trying here, best first. */
@@ -25,57 +24,11 @@ function engines(only) {
 }
 
 const ROOMY = 4; // GB
-const CACHE = 'piano-model';
-const STALLED = 20_000; // ms without a byte: the download has died
-let weights; // Promise of the weights, fetched once and kept for the next visit
+let weights; // Promise of the weights, fetched once
 function getWeights(report) {
-  weights ??= (async () => {
-    const line = new AbortController();
-    let patience = 0;
-    const alive = () => {
-      clearTimeout(patience);
-      patience = setTimeout(() => line.abort(new Error('The piano model stopped loading')), STALLED);
-    };
-    try {
-      return await load(report, line.signal, alive);
-    } finally {
-      clearTimeout(patience);
-    }
-  })();
+  weights ??= loadModel('piano-model', report);
   weights.catch(() => (weights = undefined)); // allow a retry
   return weights;
-}
-
-/** @param {AbortSignal} signal @param {()=>void} alive called whenever something arrives */
-async function load(report, signal, alive) {
-  alive();
-  const index = await fetch(vendor('piano-model/weights.json'), { signal }).then((r) => r.json());
-  alive();
-  const url = `${vendor('piano-model/weights.bin')}?v=${index.version}`;
-  const store = await self.caches?.open(CACHE).catch(() => null);
-  const kept = await store?.match(url).catch(() => null);
-  if (kept) {
-    report(1);
-    const buffer = await kept.arrayBuffer();
-    if (buffer.byteLength === index.bytes) return unpackWeights(index, buffer);
-  }
-  alive();
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`The piano model did not load (${response.status})`);
-  const bytes = new Uint8Array(index.bytes);
-  let n = 0;
-  for (const reader = response.body.getReader(); ; ) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    alive();
-    if (n + value.length > index.bytes) throw new Error('The piano model is not the expected one');
-    bytes.set(value, n);
-    n += value.length;
-    report(n / index.bytes);
-  }
-  if (n !== index.bytes) throw new Error('The piano model did not load completely');
-  await store?.put(url, new Response(bytes)).catch(() => {}); // no room: load it again next time
-  return unpackWeights(index, bytes.buffer);
 }
 
 let current = null; // {engine, listener}
@@ -84,14 +37,7 @@ const SPARE_PHONE = 1.5e8;
 let phone = false;
 async function start(engine, w) {
   const { tf } = globalThis;
-  if (engine === 'wasm') {
-    await import(vendor('tf/tf-backend-wasm.min.js'));
-    tf.wasm.setWasmPaths({
-      'tfjs-backend-wasm.wasm': vendor('tf/tfjs-backend-wasm.wasm'),
-      'tfjs-backend-wasm-simd.wasm': vendor('tf/tfjs-backend-wasm-simd.wasm'),
-      'tfjs-backend-wasm-threaded-simd.wasm': vendor('tf/tfjs-backend-wasm-simd.wasm'),
-    });
-  }
+  if (engine === 'wasm') await useProcessor(tf);
   if (engine === 'webgl') tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', phone ? SPARE_PHONE : SPARE);
   if (!(await tf.setBackend(engine))) throw new Error(`${engine} is not available`);
   await tf.ready();

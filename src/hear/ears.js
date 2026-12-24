@@ -1,19 +1,19 @@
-// The two ears of the site. The quick one (Basic Pitch) runs anywhere and
-// knows any instrument; the close one (the piano model) hears a piano far
-// better but needs a graphics card to be fast.
+// The ears of the site. The quick one (Basic Pitch) runs anywhere and knows any
+// instrument. The close one (the full piano model) hears a piano far better but
+// needs a good graphics card. Where that one cannot run, as on most phones, the
+// pocket ear (a small piano model) corrects the quick one.
 import { cleanNotes } from '../analysis/clean.js';
 import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
-import { hearLive, hearPiano, pianoReady } from './listen.js';
+import { agreement } from './agree.js';
+import { hearLive, hearPiano, pianoReady, pocketHear, pocketNotes, pocketReady } from './listen.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const SAMPLE = 30; // s heard by both ears, to see that they agree
-const SURE = 0.4; // loudness of the quick ear's notes that count for that
-const SAME = 0.08; // s
 const AGREE = 0.6; // share the close ear must have too; on piano it has 0.87 or more
-const FEW = 8; // notes that say nothing yet
+const POCKET_AGREES = 0.4; // the pocket ear on its own; it still helps with an organ, a guitar or a band (0.5 or more)
 const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the music
 export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
 
@@ -21,30 +21,38 @@ export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
 // again. So a mark is left in this tab while the model works; found again when
 // the page starts, it means that the model is too much for this device. After a
 // month it gets another chance.
-const MARK = 'piano-ear';
 const REST = 30 * 24 * 3600 * 1000; // ms
-const put = (store, value) => { try { value ? store().setItem(MARK, value) : store().removeItem(MARK); } catch { /* private window */ } };
-const get = (store) => { try { return store().getItem(MARK); } catch { return null; } };
 const tab = () => sessionStorage;
 const device = () => localStorage;
-let working = 0;
-async function guarded(work) {
-  if (!working++) put(tab, 'working');
-  try {
-    return await work();
-  } finally {
-    if (!--working) put(tab, '');
-  }
+function createGuard(mark) {
+  const put = (store, value) => { try { value ? store().setItem(mark, value) : store().removeItem(mark); } catch { /* private window */ } };
+  const get = (store) => { try { return store().getItem(mark); } catch { return null; } };
+  let working = 0;
+  return {
+    async run(work) {
+      if (!working++) put(tab, 'working');
+      try {
+        return await work();
+      } finally {
+        if (!--working) put(tab, '');
+      }
+    },
+    notice(now) {
+      if (get(tab) === 'working') put(device, String(now));
+      put(tab, '');
+    },
+    tooMuch: (now) => now - Number(get(device) ?? -Infinity) < REST,
+    closed: () => working && put(tab, ''), // by the person, not by a crash
+  };
 }
+const guards = { close: createGuard('piano-ear'), pocket: createGuard('pocket-ear') };
+const guarded = guards.close.run;
 /** Call it when the page starts. */
-export function noticeCrash(now = Date.now()) {
-  if (get(tab) === 'working') put(device, String(now));
-  put(tab, '');
-}
-export const tooMuch = (now = Date.now()) => now - Number(get(device) ?? -Infinity) < REST;
+export const noticeCrash = (now = Date.now()) => Object.values(guards).forEach((g) => g.notice(now));
+export const tooMuch = (now = Date.now()) => guards.close.tooMuch(now);
 if (typeof window !== 'undefined') {
   noticeCrash();
-  window.addEventListener('pagehide', () => working && put(tab, '')); // closed by the person, not by a crash
+  window.addEventListener('pagehide', () => Object.values(guards).forEach((g) => g.closed()));
 }
 
 // How fast the model is here, so that the next visit need not measure it again.
@@ -86,13 +94,6 @@ export const canFollow = () => Boolean(speed && speed.engine !== 'wasm' && speed
 /** Seconds the close ear needs for a recording of this length. */
 export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds * BP_SR) / HOP / STEP + 1);
 
-/** Share of the quick ear's surest notes that the close ear has as well; with too few to tell 1, or 0 when the close ear hears nothing at all. */
-export function agreement(quick, close) {
-  const sure = quick.filter((x) => x.amp >= SURE);
-  if (sure.length < FEW) return close.length || !sure.length ? 1 : 0;
-  return sure.filter((x) => close.some((y) => y.midi === x.midi && Math.abs(y.start - x.start) < SAME)).length / sure.length;
-}
-
 /**
  * The close ear on a whole recording.
  * @returns {Promise<Note[]|null>} null when stopped, or when this does not sound like
@@ -116,4 +117,36 @@ export function follow({ session, pcm, now, tune }) {
   const room = Math.floor((PIECE * HOP) / tune);
   const part = pcm.slice(Math.max(0, pcm.length - room));
   return guarded(() => hearLive({ session, pcm: tune === 1 ? part : retune(part, tune), from: now - part.length / BP_SR, now, tune }));
+}
+
+let pocket = null; // Promise, when it is loaded
+const pocketLoading = new Set();
+
+/** Load the pocket ear (once). */
+export function warmPocket(onLoading = () => {}) {
+  if (guards.pocket.tooMuch(Date.now())) return Promise.reject(new Error('The pocket ear is too much for this device'));
+  pocketLoading.add(onLoading);
+  pocket ??= guards.pocket.run(() => pocketReady({ onLoading: (f) => pocketLoading.forEach((fn) => fn(f)) }));
+  pocket.catch(() => (pocket = null)).finally(() => pocketLoading.clear());
+  return pocket;
+}
+
+/**
+ * The pocket ear on a whole recording.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {number} tune
+ * @param {{onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean}} on
+ * @returns {Promise<{correct:(light:Note[]) => Promise<Note[]|null>}|null>} null when stopped. correct: the notes that were
+ *   played, given all that the quick ear heard; null when the two do not hear the same music
+ */
+export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
+  await warmPocket(onLoading);
+  const { heard } = await guards.pocket.run(() => pocketHear(pcm, tune, on));
+  if (!heard) return null;
+  return {
+    async correct(light) {
+      const { notes, agrees } = await pocketNotes(heard, light);
+      return agrees < POCKET_AGREES ? null : notes;
+    },
+  };
 }

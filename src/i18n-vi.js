@@ -42,6 +42,7 @@ export const ENTRIES = [
   ['unsure', 'chưa chắc'],
   ['Exact version.', 'Bản chính xác.'],
   ['First version.', 'Bản đầu tiên.'],
+  ['Good version. A computer can make an even more exact one.', 'Bản tốt. Máy tính có thể làm bản chính xác hơn nữa.'],
   ['First version. A computer can make a more exact one.', 'Bản đầu tiên. Máy tính có thể làm bản chính xác hơn.'],
   ["Heard as any instrument, because it doesn't sound like a piano alone.", 'Nghe như nhạc cụ bất kỳ, vì bản thu này không giống piano độc tấu.'],
   ['No notes heard yet', 'Chưa nghe thấy nốt nào'],
