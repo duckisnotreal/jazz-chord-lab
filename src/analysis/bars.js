@@ -133,13 +133,14 @@ export function evenBars(beats, ones, changes, strikes) {
  * @param {number[]} beats
  * @param {number} bpm
  * @param {{chords:any[], bass:any[], melody:any[], notes:any[]}} played
+ * @param {((t:number)=>number|null)|null} [said] what the beat network says about beat 1, see barsSaid
  * @returns {{beats:number[], bar?:{perBar:number, first:number}}} bar = as from barlines()
  */
-export function findBars(beats, bpm, played) {
+export function findBars(beats, bpm, played, said) {
   if (beats.length < FEW) return { beats };
   const voted = barlines(played, beatClock(beats, bpm, beats[0]));
   if (voted.perBar !== PER_BAR) return { beats, bar: voted };
-  const ones = placeBeats(beats, played, voted.first).flatMap((p, i) => (p === 0 ? [i] : []));
+  const ones = placeBeats(beats, played, voted.first, said).flatMap((p, i) => (p === 0 ? [i] : []));
   if (!ones.length) return { beats, bar: voted };
   const { chords, notes } = played;
   const changes = chords.filter((s, i) => i && s.chord.symbol !== chords[i - 1].chord.symbol).map((s) => s.start);

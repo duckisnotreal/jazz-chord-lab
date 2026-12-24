@@ -10,6 +10,10 @@ const LOW = 52; // E3
 const CLUES = 20;
 const PER_BAR = 4;
 const RING = 4; // s, how far back a held note is looked for
+// The beat network (beat-net.js) has an opinion too: it hears more of the music around each beat.
+const SAID = 0.8; // what it counts for
+const SURE = 6; // log odds; surer than this counts no more
+const SILENT = -3; // for a beat where nothing is struck
 
 const mean = (list, none) => (list.length ? list.reduce((a, x) => a + x, 0) / list.length : none);
 
@@ -108,10 +112,12 @@ function read(clues, n) {
  * @param {number[]} beats
  * @param {{chords:any[], bass:any[], melody:any[], notes:any[]}} played
  * @param {number} first the first beat 1 as the votes have it
+ * @param {((t:number)=>number|null)|null} [said] what the beat network says about a bar starting there, see barsSaid
  * @returns {number[]}
  */
-export function placeBeats(beats, played, first) {
+export function placeBeats(beats, played, first, said = null) {
   const fits = read(barClues(beats, played, first), beats.length);
+  if (said) beats.forEach((t, i) => (fits[i][0] += SAID * Math.max(-SURE, Math.min(SURE, said(t) ?? SILENT))));
   let score = Array(PER_BAR).fill(0);
   const from = [];
   for (const [i, fit] of fits.entries()) {

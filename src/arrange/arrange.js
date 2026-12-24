@@ -7,8 +7,9 @@ import { keyAt, keyChanges, mainKey, spellChord } from '../music/key-changes.js'
 import { smoothChords } from '../music/progression.js';
 import { readChords } from '../music/read-chords.js';
 import { estimateTempo } from '../analysis/tempo.js';
-import { chooseTempo } from '../analysis/tempo-choice.js';
+import { chooseTempo, weighTempos } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
+import { barsSaid, hearBeats, settleTempo } from '../analysis/beat-net.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { onTime } from '../analysis/laid-back.js';
 import { onTheBeat } from '../analysis/offbeat.js';
@@ -163,9 +164,10 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, others?:Note[][]}} [opts] net = the chord network
- *   (createChordNet), heard = everything the model heard, before cleaning: faint chord notes still help to name
- *   chords, others = the same music as another ear heard it: a second opinion for the chords
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, others?:Note[][]}} [opts] net = the
+ *   chord network (createChordNet), beatNet = the beat network (createBeatNet), heard = everything the model heard,
+ *   before cleaning: faint chord notes still help to name chords, others = the same music as another ear heard it: a
+ *   second opinion for the chords
  * @returns {Arrangement}
  */
 export function arrange(notes, opts = {}) {
@@ -175,7 +177,17 @@ export function arrange(notes, opts = {}) {
   let beats;
   let read = null; // {key, chords} from the chord network
   const steady = onTime(notes); // a tune behind the beat hides where the beat is
-  if (opts.bpm) {
+  const hear = (at) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played }) : null);
+  const heardBeats = hear(opts.bpm);
+  if (heardBeats) {
+    ({ bpm, beats } = heardBeats);
+    if (opts.net && !opts.bpm) {
+      read = readChords(notes, beats, opts.net, opts.others);
+      const starts = read.chords.map((s) => s.start);
+      if (starts.length > 2) ({ bpm, beats } = settleTempo(heardBeats, weighTempos(steady, bpm, starts), hear));
+      if (beats !== heardBeats.beats) read = null;
+    }
+  } else if (opts.bpm) {
     bpm = opts.bpm;
     beats = trackBeats(steady, bpm);
   } else {
@@ -194,7 +206,7 @@ export function arrange(notes, opts = {}) {
   }
   if (opts.net && beats.length) {
     read ??= readChords(notes, beats, opts.net, opts.others);
-    const better = onTheBeat(beats, read.chords, steady);
+    const better = heardBeats ? beats : onTheBeat(beats, read.chords, steady);
     if (better !== beats) {
       beats = better;
       read = readChords(notes, beats, opts.net, opts.others);
@@ -223,6 +235,6 @@ export function arrange(notes, opts = {}) {
   }
 
   const { melody, voicing, bass } = parts(steady, split);
-  const bars = findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played });
-  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split };
+  const bars = findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
+  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats) };
 }

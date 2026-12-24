@@ -123,7 +123,7 @@ export function initTranscribe(root, account = OPEN) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
     record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
-    tempo: $('tx-tempo'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
+    tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
@@ -293,6 +293,12 @@ export function initTranscribe(root, account = OPEN) {
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
 
+  /** Half and twice the tempo, where that is still a tempo; 0 = there is no song. */
+  const offerTempos = (bpm) => {
+    ui.half.disabled = !(bpm / 2 >= MIN_BPM);
+    ui.double.disabled = !(bpm && bpm * 2 <= MAX_BPM);
+  };
+
   // --- Reset between sessions -------------------------------------------------
   const resetResults = () => {
     state.runId++;
@@ -310,6 +316,11 @@ export function initTranscribe(root, account = OPEN) {
     barFix.clear();
     score.clear();
     ui.print.disabled = true;
+    // The tempo set for one song means nothing for the next.
+    state.bpm = undefined;
+    ui.tempo.value = '';
+    ui.tempo.placeholder = 'auto';
+    offerTempos(0);
     ui.unsureNote.hidden = true;
     showEmpty(false);
     showResults(false);
@@ -355,6 +366,7 @@ export function initTranscribe(root, account = OPEN) {
       barFix.clear();
       score.clear();
       ui.print.disabled = true;
+      offerTempos(0);
       ui.unsureNote.hidden = true;
       setStatus('');
       showResults(true);
@@ -384,7 +396,8 @@ export function initTranscribe(root, account = OPEN) {
     state.entries = chartEntries(arr.chords);
     showResults(true);
     setStage(root.dataset.stage);
-    ui.tempo.placeholder = `${Math.round(arr.bpm)} auto`;
+    if (!state.bpm) ui.tempo.placeholder = `${Math.round(arr.bpm)} auto`;
+    offerTempos(arr.bpm);
     renderChart(state.entries);
     setHero(state.entries[0] ?? null);
     if (state.selected) {
@@ -1010,6 +1023,14 @@ export function initTranscribe(root, account = OPEN) {
     if (!state.bpm) ui.tempo.value = '';
     rearrange();
   });
+  // Many songs can be counted slow or fast, and one of the two is easier to read.
+  for (const [button, by] of [[ui.half, 1 / 2], [ui.double, 2]]) {
+    button.addEventListener('click', () => {
+      state.bpm = Math.round(state.arr.bpm * by);
+      ui.tempo.value = String(state.bpm);
+      rearrange();
+    });
+  }
   ui.tap.addEventListener('click', () => {
     const now = performance.now();
     if (state.taps.length && now - state.taps.at(-1) > TAP_RESET_MS) state.taps = [];

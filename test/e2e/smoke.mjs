@@ -164,6 +164,16 @@ const PARTS = {
     });
     check(true, 'split change re-renders the score');
 
+    // The same song counted half as fast, and back.
+    const tempo = await page.$eval('#tx-tempo', (el) => parseInt(el.placeholder, 10));
+    for (const [button, want] of [['#tx-half', tempo / 2], ['#tx-double', tempo]]) {
+      const sheet = await page.$eval('#tx-dl-xml', (el) => el.href);
+      await page.click(button);
+      await page.waitForFunction((old) => document.querySelector('#tx-dl-xml').href !== old, sheet, { timeout: 30_000 });
+      const now = Number(await page.$eval('#tx-tempo', (el) => el.value));
+      check(Math.abs(now - want) <= 1, `tempo buttons: ${button} gives ${now}`);
+    }
+
     // A narrower window redraws the score to fit, once.
     const svgWidth = () => document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
     const wide = await page.evaluate(svgWidth);
@@ -552,14 +562,14 @@ const PARTS = {
     await dead.click('#tx-retry');
     await dead.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check(true, 'and Try again works');
-    // A phone where the chord network never arrives: it was stuck at "s behind", and after Stop at "Arranging".
+    // A phone where the networks for chords and beat never arrive: it was stuck at "s behind", and after Stop at "Arranging".
     const phone = await open({
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}`],
       context: { ...devices['Pixel 7'], permissions: ['microphone'] },
     });
     const asked = [];
     phone.on('request', (r) => asked.push(new URL(r.url()).pathname));
-    await phone.route(/chord-model\.bin/, () => {}); // no answer, ever
+    await phone.route(/(chord|beat)-model\.bin/, () => {}); // no answer, ever
     await phone.goto(`${base}/#transcribe`);
     await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await phone.tap('#tx-listen');

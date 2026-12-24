@@ -1,0 +1,359 @@
+// Hears where the beat is. A small network (beat-model.json and .bin) looks at every strike
+// of the performance, with what comes before and after it, and says how likely it is on the
+// beat and how long a beat is there. beatPath then draws the likeliest row of beats through
+// all strikes, so a player who waits or hurries is followed, and one odd strike changes nothing.
+/** @typedef {import('../arrange/arrange.js').Note} Note */
+
+const JOIN = 0.035; // seconds; notes this close are one strike
+const LOW = 55; // MIDI; the left hand keeps the time
+const LAGS = Float64Array.from({ length: 24 }, (_, i) => Math.exp(Math.log(0.2) + (i * Math.log(1.5 / 0.2)) / 23));
+const NEAR = 0.06; // seconds; how exactly a strike answers another
+/** Lengths of a beat the network tells apart, in seconds. */
+export const PERIODS = Array.from({ length: 24 }, (_, i) => Math.exp(Math.log(0.25) + (i * Math.log(1.4 / 0.25)) / 23));
+const OWN = 18; // numbers about the strike itself
+export const INPUTS = OWN + 4 * LAGS.length + 2 * LAGS.length;
+
+/** @param {Note[]} notes @returns {{t:Float64Array, rows:Float32Array}} the strikes, and what the network sees of each */
+export function strikes(notes) {
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  const groups = [];
+  for (const x of sorted) {
+    if (groups.length && x.start - groups.at(-1)[0].start <= JOIN) groups.at(-1).push(x);
+    else groups.push([x]);
+  }
+  const N = groups.length;
+  const amps = sorted.map((x) => x.amp).sort((a, b) => a - b);
+  const mid = (amps.length % 2 ? amps[amps.length >> 1] : (amps[amps.length / 2 - 1] + amps[amps.length / 2]) / 2) + 1e-3;
+  const t = new Float64Array(N);
+  const lo = new Float64Array(N);
+  const hi = new Float64Array(N);
+  const weight = new Float64Array(N);
+  groups.forEach((g, i) => {
+    let sum = 0;
+    let w = 0;
+    let amp = 0;
+    lo[i] = Infinity;
+    hi[i] = -Infinity;
+    for (const x of g) {
+      sum += x.start * (x.amp + 1e-3);
+      w += x.amp + 1e-3;
+      amp += x.amp;
+      lo[i] = Math.min(lo[i], x.midi);
+      hi[i] = Math.max(hi[i], x.midi);
+    }
+    t[i] = sum / w;
+    weight[i] = Math.tanh(amp / mid / 2);
+  });
+  const lows = [...t.keys()].filter((i) => lo[i] < LOW);
+  const tl = lows.map((i) => t[i]);
+  const wl = lows.map((i) => weight[i]);
+  const log = (x) => Math.log(Math.min(4, Math.max(0.03, x)));
+  const gap = (i) => (i > 0 ? t[i] - t[i - 1] : 2);
+  const next = (i) => (i < N - 1 ? t[i + 1] - t[i] : 2);
+
+  // How strongly the piece was struck a given time before (side -1) or after (side 1) each strike.
+  const answers = (times, w, side) => {
+    const out = new Float32Array(N * LAGS.length);
+    LAGS.forEach((lag, k) => {
+      let j = 0;
+      for (let i = 0; i < N; i++) {
+        const x = t[i] + side * lag;
+        while (j < times.length && times[j] < x) j++;
+        let best = 0;
+        for (let d = -2; d <= 1; d++) {
+          const q = Math.min(times.length - 1, Math.max(0, j + d));
+          if (q >= 0) best = Math.max(best, Math.max(0, 1 - Math.abs(times[q] - x) / NEAR) * w[q]);
+        }
+        out[i * LAGS.length + k] = best;
+      }
+    });
+    return out;
+  };
+  const planes = [answers(t, weight, 1), answers(t, weight, -1), answers(tl, wl, 1), answers(tl, wl, -1)];
+  // ... and on average over the whole piece.
+  const usual = (plane, rows) => LAGS.map((_, k) => rows.reduce((s, i) => s + plane[i * LAGS.length + k], 0) / Math.max(1, rows.length));
+  const whole = [...usual(planes[0], [...t.keys()]), ...usual(planes[2], lows)];
+
+  const rows = new Float32Array(N * INPUTS);
+  const seen = new Float64Array(12).fill(-Infinity); // when each pitch class was last struck
+  let since = 0; // how many strikes of the left hand came before
+  for (let i = 0; i < N; i++) {
+    const g = groups[i];
+    while (since < tl.length && tl[since] < t[i] - 1e-6) since++;
+    let till = since;
+    while (till < tl.length && tl[till] < t[i] + 1e-6) till++;
+    const pcs = [...new Set(g.map((x) => x.midi % 12))];
+    const fresh = pcs.filter((p) => seen[p] < t[i] - 1).length / pcs.length; // a new harmony
+    for (const p of pcs) seen[p] = t[i];
+    const amp = Math.max(...g.map((x) => x.amp));
+    rows.set([
+      log(gap(i)), log(next(i)), log((i > 0 ? gap(i - 1) : 2) + gap(i)), log((i < N - 1 ? next(i + 1) : 2) + next(i)),
+      (lo[i] - 60) / 12, (hi[i] - 60) / 12, Math.log(g.length), amp / mid - 1, log(Math.max(...g.map((x) => x.end - x.start))),
+      lo[i] < LOW ? 1 : 0, log(since ? t[i] - tl[since - 1] : 4), log(till < tl.length ? tl[till] - t[i] : 4), fresh,
+      (lo[i] - lo[Math.max(0, i - 1)]) / 12, (lo[Math.min(N - 1, i + 1)] - lo[i]) / 12, (hi[i] - hi[Math.max(0, i - 1)]) / 12, (hi[Math.min(N - 1, i + 1)] - hi[i]) / 12, weight[i],
+    ], i * INPUTS);
+    planes.forEach((plane, k) => rows.set(plane.subarray(i * LAGS.length, (i + 1) * LAGS.length), i * INPUTS + OWN + k * LAGS.length));
+    rows.set(whole, i * INPUTS + OWN + 4 * LAGS.length);
+  }
+  return { t, rows };
+}
+
+const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+
+/** The sum of a[i] * b[i] over `n` numbers from places `p` and `q`; four at a time is three times as fast. */
+function dot(a, p, b, q, n) {
+  let s0 = 0;
+  let s1 = 0;
+  let s2 = 0;
+  let s3 = 0;
+  let i = 0;
+  for (; i + 3 < n; i += 4) {
+    s0 += a[p + i] * b[q + i];
+    s1 += a[p + i + 1] * b[q + i + 1];
+    s2 += a[p + i + 2] * b[q + i + 2];
+    s3 += a[p + i + 3] * b[q + i + 3];
+  }
+  for (; i < n; i++) s0 += a[p + i] * b[q + i];
+  return s0 + s1 + s2 + s3;
+}
+
+/** @param {{width:number, tensors:Record<string, Float32Array>}} model */
+export function createBeatNet({ width: H, tensors }) {
+  const W = Object.fromEntries(Object.entries(tensors).map(([name, a]) => [name, Float64Array.from(a)])); // faster than single precision here
+  const OUT = 2 + PERIODS.length;
+  /** One direction of a gated recurrent layer, over rows of `inputs` numbers. */
+  const recurrent = (x, inputs, n, name, backward, out, at) => {
+    const wi = W[`${name}.i`];
+    const wh = W[`${name}.h`];
+    const bi = W[`${name}.bi`];
+    const bh = W[`${name}.bh`];
+    const h = new Float64Array(H);
+    const own = new Float64Array(3 * H);
+    const past = new Float64Array(3 * H);
+    for (let step = 0; step < n; step++) {
+      const r = backward ? n - 1 - step : step;
+      for (let j = 0; j < 3 * H; j++) {
+        own[j] = bi[j] + dot(wi, j * inputs, x, r * inputs, inputs);
+        past[j] = bh[j] + dot(wh, j * H, h, 0, H);
+      }
+      for (let j = 0; j < H; j++) {
+        const reset = sigmoid(own[j] + past[j]);
+        const keep = sigmoid(own[H + j] + past[H + j]);
+        const fresh = Math.tanh(own[2 * H + j] + reset * past[2 * H + j]);
+        h[j] = (1 - keep) * fresh + keep * h[j];
+        out[r * 2 * H + at + j] = h[j];
+      }
+    }
+  };
+  return {
+    /**
+     * @param {Note[]} notes
+     * @returns {{t:Float64Array, beat:Float32Array, bar:Float32Array, period:Float32Array}} for each strike: when,
+     *   the log odds that it is on a beat and on the first beat of a bar, and the log chance of each of PERIODS
+     */
+    read(notes) {
+      const { t, rows: seen } = strikes(notes);
+      const n = t.length;
+      const rows = Float64Array.from(seen, (v, i) => (v - W.mean[i % INPUTS]) / W.std[i % INPUTS]);
+      let x = new Float64Array(n * H);
+      for (let r = 0; r < n; r++) for (let j = 0; j < H; j++) x[r * H + j] = Math.max(0, W.inb[j] + dot(W.in, j * INPUTS, rows, r * INPUTS, INPUTS));
+      let inputs = H;
+      for (const layer of ['a', 'b']) {
+        const y = new Float64Array(n * 2 * H);
+        recurrent(x, inputs, n, `${layer}f`, false, y, 0);
+        recurrent(x, inputs, n, `${layer}b`, true, y, H);
+        x = y;
+        inputs = 2 * H;
+      }
+      const beat = new Float32Array(n);
+      const bar = new Float32Array(n);
+      const period = new Float32Array(n * PERIODS.length);
+      const o = new Float64Array(OUT);
+      for (let r = 0; r < n; r++) {
+        for (let j = 0; j < OUT; j++) o[j] = W.outb[j] + dot(W.out, j * 2 * H, x, r * 2 * H, 2 * H);
+        beat[r] = o[0];
+        bar[r] = o[1];
+        const top = Math.max(...o.subarray(2));
+        let sum = 0;
+        for (let j = 2; j < OUT; j++) sum += Math.exp(o[j] - top);
+        for (let j = 2; j < OUT; j++) period[r * PERIODS.length + j - 2] = Math.log(Math.exp(o[j] - top) / sum + 1e-4);
+      }
+      return { t, beat, bar, period };
+    },
+  };
+}
+
+const FRAME = 0.015; // seconds
+const SHORT = 0.25; // the shortest and the longest beat, in seconds: 240 and 43 a minute
+const LONG = 1.4;
+const EMPTY = -1.2; // what a beat without a strike counts
+const OFF = 0.02; // seconds; how exactly a beat lands on its strike
+const REACH = 4; // frames around a strike in which it can be the beat
+const SPREAD = 0.06; // how much a beat may differ from the one before (as a logarithm)
+const JUMP = 0.16; // and never by more than this
+
+/**
+ * The likeliest row of beats through what the network says about each strike.
+ * @param {{t:ArrayLike<number>, beat:ArrayLike<number>, period:ArrayLike<number>}} said from createBeatNet
+ * @param {{short?:number, long?:number}} [opts] the shortest and the longest beat allowed, in seconds
+ * @returns {{beats:number[], score:number}} score = how well they fit, to compare tempos of one song
+ */
+export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {}) {
+  const N = t.length;
+  if (!N) return { beats: [], score: 0 };
+  const K = PERIODS.length;
+  const first = t[0] - REACH * FRAME;
+  const n = Math.ceil((t[N - 1] - first) / FRAME) + 2;
+  const seen = new Float32Array(n).fill(EMPTY);
+  const own = new Int32Array(n).fill(-1); // the strike a beat at this frame lands on
+  for (let i = 0; i < N; i++) {
+    const c = (t[i] - first) / FRAME;
+    for (let f = Math.max(0, Math.floor(c - REACH)); f <= Math.min(n - 1, c + REACH); f++) {
+      const v = beat[i] - 0.5 * (((f - c) * FRAME) / OFF) ** 2;
+      if (v > seen[f]) [seen[f], own[f]] = [v, i];
+    }
+  }
+  // The chance of each length of a beat, added up over time.
+  const sums = PERIODS.map((_, c) => {
+    const s = new Float32Array(n + 1);
+    for (let f = 0, i = 0; f < n; f++) {
+      while (i + 1 < N && t[i + 1] <= first + f * FRAME) i++;
+      s[f + 1] = s[f] + FRAME * period[i * K + c];
+    }
+    return s;
+  });
+  const shortest = Math.max(1, Math.round(short / FRAME));
+  const D = Math.max(1, Math.round(long / FRAME) - shortest + 1);
+  const step = Math.log(PERIODS[1] / PERIODS[0]);
+  const at = Array.from({ length: D }, (_, k) => Math.max(0, Math.min(K - 1.001, Math.log(((k + shortest) * FRAME) / PERIODS[0]) / step)));
+  // Which lengths may follow each other and what that costs. One frame more or less is free.
+  const from0 = new Int32Array(D);
+  const cost = at.map((_, k) => {
+    const out = [];
+    for (let m = 0; m < D; m++) {
+      const [a, b] = [k + shortest, m + shortest];
+      const r = Math.abs(a - b) <= 1 ? 0 : Math.log(a > b ? (a - 1) / b : b / (a + 1));
+      if (r > JUMP) continue;
+      if (!out.length) from0[k] = m;
+      out.push(0.5 * (r / SPREAD) ** 2);
+    }
+    return Float32Array.from(out);
+  });
+  const lower = Int32Array.from(at, Math.floor);
+  const share = Float64Array.from(at, (x) => x - Math.floor(x));
+  const during = (k, a, b) => {
+    const [p, q] = [sums[lower[k]], sums[lower[k] + 1]];
+    return (1 - share[k]) * (p[b] - p[a]) + share[k] * (q[b] - q[a]);
+  };
+  const best = new Float32Array(n * D); // a beat at frame f, the next one k + shortest later
+  const back = new Uint8Array(n * D);
+  const now = new Float32Array(D);
+  for (let f = 0; f < n; f++) {
+    for (let k = 0; k < D; k++) {
+      const g = f - k - shortest;
+      now[k] = seen[f] + during(k, Math.max(0, g), f) + (g < 0 ? 0 : best[g * D + k]);
+    }
+    for (let k = 0; k < D; k++) {
+      const c = cost[k];
+      const m0 = from0[k];
+      let top = -Infinity;
+      let which = 0;
+      for (let q = 0; q < c.length; q++) {
+        const v = now[m0 + q] - c[q];
+        if (v > top) {
+          top = v;
+          which = m0 + q;
+        }
+      }
+      best[f * D + k] = top;
+      back[f * D + k] = which;
+    }
+  }
+  // Start from the end: the last beat is less than one beat before it.
+  let [f, k, top] = [n - 1, 0, -Infinity];
+  for (let k1 = 0; k1 < D; k1++) {
+    for (let f1 = Math.max(0, n - 2 - k1 - shortest); f1 < n; f1++) {
+      const v = best[f1 * D + k1] + during(k1, f1, n - 1);
+      if (v > top) [f, k, top] = [f1, k1, v];
+    }
+  }
+  const out = [];
+  while (f >= 0) {
+    out.unshift(own[f] >= 0 ? t[own[f]] : first + f * FRAME);
+    k = back[f * D + k];
+    f -= k + shortest;
+  }
+  return { beats: out, score: top };
+}
+
+const FEWEST = 24; // strikes; less is too little to hear a beat in
+const WITHIN = 1.2; // a given tempo is met this closely
+const said = new WeakMap(); // what the network said about a performance: arranging again asks again
+
+/**
+ * The beats of a performance as the network hears them, or null where there is too little to go by.
+ * @param {Note[]} notes
+ * @param {ReturnType<typeof createBeatNet>} net
+ * @param {{bpm?:number, of?:object}} [opts] bpm = the tempo, when it is known; of = the performance the notes come
+ *   from: the network listens to it only once
+ * @returns {{bpm:number, beats:number[], fit:number}|null} fit = how well they fit, for each second of music
+ */
+export function hearBeats(notes, net, { bpm, of = notes } = {}) {
+  let read = said.get(of);
+  if (!read) {
+    read = net.read(notes);
+    said.set(of, read);
+  }
+  if (read.t.length < FEWEST) return null;
+  const { beats, score } = beatPath(read, bpm ? { short: 60 / bpm / WITHIN, long: (60 / bpm) * WITHIN } : {});
+  if (beats.length < 4) return null;
+  const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
+  const usual = gaps[gaps.length >> 1];
+  const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
+  while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);
+  while (beats.at(-1) + usual < last) beats.push(beats.at(-1) + usual);
+  return { bpm: bpm ?? 60 / usual, beats: beats.map((x) => Math.round(x * 1e6) / 1e6), fit: score / Math.max(1, read.t.at(-1) - read.t[0]) };
+}
+
+/**
+ * What the network says about beat 1, after hearBeats: for a time the log odds that a bar starts there, or null
+ * where nothing is struck.
+ * @param {object} of the performance
+ */
+export function barsSaid(of) {
+  const { t, bar } = said.get(of);
+  return (at) => {
+    let lo = 0;
+    let hi = t.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (t[mid] < at - NEAR) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = null;
+    for (let i = lo; i < t.length && t[i] <= at + NEAR; i++) if (best === null || Math.abs(t[i] - at) < Math.abs(t[best] - at)) best = i;
+    return best === null || Math.abs(t[best] - at) > NEAR ? null : bar[best];
+  };
+}
+
+// Fast or slow is often a matter of taste to the network, while the chords tell it (tempo-choice.js).
+// But a tempo the network hears clearly less in the strikes needs more than that.
+const CLEARLY = 5; // fit; less than this below the best is no argument
+const DOUBT = 0.5; // what each point beyond it counts for
+
+/**
+ * The beats at the tempo that both the strikes and the chords speak for.
+ * @param {{bpm:number, beats:number[], fit:number}} heard from hearBeats, without a given tempo
+ * @param {{bpm:number, score:number}[]} tempos what the chords say, from weighTempos
+ * @param {(bpm:number)=>{bpm:number, beats:number[], fit:number}|null} at hearBeats at another tempo
+ */
+export function settleTempo(heard, tempos, at) {
+  let best = { ...heard, score: -Infinity };
+  for (const { bpm, score } of tempos) {
+    const x = bpm === heard.bpm ? heard : at(bpm);
+    if (!x) continue;
+    const s = score - DOUBT * Math.max(0, heard.fit - x.fit - CLEARLY);
+    if (s > best.score) best = { ...x, score: s };
+  }
+  return best;
+}

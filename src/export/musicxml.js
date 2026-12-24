@@ -2,6 +2,7 @@
 // Staff 1 (treble): voice 1 = right hand, voice 2 = what it plays under a held note.
 // Staff 2 (bass):   voice 5 = left hand,  voice 6 = its chords over a held bass.
 import { dynamics } from '../arrange/dynamics.js';
+import { tempoMarks } from '../arrange/tempo-marks.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
 import { clefs, octaveShifts } from './range.js';
@@ -152,6 +153,10 @@ function withPedal(pedal, from, to) {
   const down = pedal.reduce((sum, p) => sum + Math.max(0, Math.min(to, p.end) - Math.max(from, p.start)), 0);
   return to > from && down / (to - from) >= PEDALLED;
 }
+/** "rit." and "a tempo", over the staves. */
+const tempoWordXml = (word, offset) =>
+  `<direction placement="above"><direction-type><words font-style="italic">${word}</words></direction-type>` +
+  `${offset ? `<offset>${offset}</offset>` : ''}<staff>1</staff></direction>`;
 const pedalXml = (offset) =>
   '<direction placement="below"><direction-type><words font-style="italic">con Ped.</words></direction-type>' +
   `${offset ? `<offset>${offset}</offset>` : ''}<staff>2</staff></direction>`;
@@ -337,6 +342,11 @@ export function toMusicXML(arr, meta = {}) {
   if (arr.pedal && withPedal(arr.pedal, seconds(0), seconds(total))) staves[1].shifts.push({ div: Math.min(...voices[5].map((e) => e.startDiv), total - 1), xml: pedalXml });
   const inBar = (list, lo) => list.filter((k) => (k.after ? k.div > lo && k.div <= lo + measure : k.div >= lo && k.div < lo + measure));
 
+  if (arr.followed) {
+    // Where the player slows down and goes on.
+    const beats = Array.from({ length: total / DIVISIONS }, (_, b) => seconds((b + 1) * DIVISIONS) - seconds(b * DIVISIONS));
+    for (const { beat, mark } of tempoMarks(beats)) marks.push({ div: beat * DIVISIONS, xml: (off) => tempoWordXml(mark, off) });
+  }
   if (arr.touched) {
     // How loud: at the first note of the bar where it changes, between the staves.
     const struck = Array.from({ length: measures }, () => []);
@@ -344,8 +354,8 @@ export function toMusicXML(arr, meta = {}) {
     for (const { bar, mark } of dynamics(struck.map((events) => events.flatMap((e) => e.notes.map((x) => x.amp))))) {
       marks.push({ div: Math.min(...struck[bar].map((e) => e.startDiv)), xml: (off) => dynamicsXml(mark, off) });
     }
-    marks.sort((a, b) => a.div - b.div);
   }
+  marks.sort((a, b) => a.div - b.div);
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.
   const inOrder = [...chords].sort((a, b) => a.div - b.div);

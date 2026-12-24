@@ -10,7 +10,7 @@ Nothing to install.
 
 **It is made for recordings of a piano alone**: jazz, pop covers or classical. Singing or other instruments make the sheet less exact.
 
-Bar lines follow small tempo changes, in 4/4 or 3/4 (chosen by where the chords change); for rubato playing, tap the tempo or treat bar lines as approximate.
+The barlines follow a player who speeds up or slows down, in 4/4 or 3/4. Very free playing (rubato) stays hard: treat the barlines there as approximate.
 
 ## How to use it: paste a link
 
@@ -70,7 +70,8 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
 - **Play** above the sheet plays what is written on a recorded grand piano, as hard as the keys were struck and with the pedal of the recording. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
-- Where the player waits or hurries, the barlines follow. If the song moves to another key, the sheet gets a new key signature.
+- Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
+- **½× tempo** and **2× tempo:** many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
 - Export as MusicXML or MIDI, or print the score.
 
 ## What the "?" means
@@ -115,7 +116,7 @@ Folder map:
 - `src/hear`: the piano model: features, network, decoding, worker, live listening
 - `src/music`: the chord network, chord naming, key, progressions, voicings, jazzier chords
 - `src/band`: the band's parts, score, sounds and player
-- `src/analysis`: note clean-up, tempo and beats, rhythm grid, chord spans, chroma
+- `src/analysis`: note clean-up, the beat network, tempo and barlines, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
 - `src/export`: notation layout, MusicXML, MIDI
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
