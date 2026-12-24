@@ -76,12 +76,13 @@ test('findBars: a steady song keeps its beats, and beat 1 is where the chords ch
   const s = song();
   const out = findBars(s.beats, 120, s.played);
   assert.equal(out.beats, s.beats);
-  assert.deepEqual(out.bar, { perBar: 4, first: 0 });
+  assert.deepEqual([out.bar.perBar, out.bar.first], [4, 0]);
 });
 
 test('findBars: a pickup of two beats', () => {
   const s = song({ lead: 2 });
-  assert.deepEqual(findBars(s.beats, 120, s.played).bar, { perBar: 4, first: 2 });
+  const { perBar, first } = findBars(s.beats, 120, s.played).bar;
+  assert.deepEqual([perBar, first], [4, 2]);
 });
 
 test('findBars: where the player waits a beat, the bars after it start on their chords', () => {

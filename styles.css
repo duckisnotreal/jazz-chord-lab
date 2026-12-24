@@ -417,20 +417,30 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
   inset: auto 0 0;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.6rem 0.75rem;
   padding: 0.6rem max(1.5rem, (100vw - 69rem) / 2) calc(0.6rem + env(safe-area-inset-bottom));
   background: var(--ink-soft);
   color: var(--ivory);
   border-top: 1px solid var(--line);
 }
 #transcribe:has(> .tx-compare:not([hidden])) { padding-bottom: 6rem; }
-.tx-compare .btn { min-width: 7rem; }
-.tx-compare .btn::before { content: ""; width: 0.8rem; height: 0.9rem; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.tx-compare .btn[data-on="true"]::before { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%); }
+#transcribe:has(.tx-bars:not([hidden])) { padding-bottom: 10rem; }
+#tx-cmp-play { min-width: 7rem; }
+#tx-cmp-play::before { content: ""; width: 0.8rem; height: 0.9rem; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+#tx-cmp-play[data-on="true"]::before { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%); }
 .tx-compare input[type="range"] { order: 1; flex: 1 1 10rem; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--accent); }
 .tx-compare .tx-cmp-time { order: 2; }
-.tx-cmp-help { margin: 0 0 0.75rem; }
+.tx-score-note { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.75rem; }
+.tx-cmp-help { margin: 0; }
+#tx-bars-open { flex: none; min-height: 44px; }
+#transcribe:not([data-stage="done"]) #tx-bars-open { display: none; }
+/* Move the barlines: a row above the player, only while it is needed */
+.tx-bars { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.tx-bars[hidden] { display: none; }
+.tx-bars .btn { min-height: 44px; }
+.tx-bars-from { flex: 1 1 14rem; margin: 0; }
 .tx-cmp-time { font-variant-numeric: tabular-nums; }
 #tx-score { position: relative; }
 #tx-score svg { cursor: pointer; }
@@ -444,7 +454,7 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
   .tx-controls { width: 100%; }
   .tx-hero { padding: 1rem 0 0.75rem; }
   .tx-score { padding: 0.75rem 0.5rem; }
-  .tx-score-head, .tx-cmp-help, #tx-unsure-note { padding-inline: 0.5rem; }
+  .tx-score-head, .tx-score-note, #tx-unsure-note { padding-inline: 0.5rem; }
   .tx-score-paper { padding: 0.25rem; }
   /* A finished song: what is above the sheet is small, so that the sheet comes soon */
   [data-stage="done"] .tx-input { padding: 0.75rem 1rem; }
@@ -482,7 +492,7 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
   .site-header, .hint, .site-footer, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
-  .tx-score-head, .tx-compare, .tx-cmp-help, .score-mark, #tx-unsure-note { display: none !important; }
+  .tx-score-head, .tx-compare, .tx-score-note, .score-mark, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; }
   .tx-score-paper { width: auto !important; overflow: visible; }
@@ -573,9 +583,13 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
   .jz-levels, .jz-seg { width: 100%; }
   .tx-compare { flex-wrap: wrap; gap: 0 0.5rem; padding: 0 1rem calc(0.6rem + env(safe-area-inset-bottom)); }
   .tx-compare input[type="range"] { order: 0; flex: 1 0 100%; }
-  .tx-compare .btn { min-width: 6.2rem; padding-inline: 0.5rem; }
+  #tx-cmp-play { min-width: 6.2rem; padding-inline: 0.5rem; }
+  .tx-bars { padding-top: 0.6rem; }
+  .tx-bars-from { flex-basis: 100%; }
+  .tx-bars .btn { flex: 1 1 auto; padding-inline: 0.5rem; }
   .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
   #transcribe:has(> .tx-compare:not([hidden])) { padding-bottom: 8rem; }
+  #transcribe:has(.tx-bars:not([hidden])) { padding-bottom: 14rem; }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jz-chord { padding: 0.6rem; }

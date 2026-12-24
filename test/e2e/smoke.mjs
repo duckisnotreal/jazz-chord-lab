@@ -630,6 +630,68 @@ const PARTS = {
     check(!wrong.length, `every kind of chord has its own name on the sheet${wrong.length ? `, not ${wrong.join(' ')}` : ''}`);
   },
 
+  /** Fix the barlines on a phone: the whole song, from a bar on, and back again. */
+  async barlines({ base, open, check }) {
+    const page = await open({ context: devices['iPhone 13'] });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    check(await page.isHidden('#tx-bars-open'), 'nothing to fix before there is a sheet');
+    await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    const sheet = () => page.evaluate(async () => (await fetch(document.querySelector('#tx-dl-xml').href)).text());
+    /** In how many bars a chord stands on beat 1. */
+    const onOne = (xml) => xml.split('<measure ').slice(1).filter((m) => m.includes('<harmony') && m.indexOf('<harmony') < m.indexOf('<note')).length;
+    const press = async (id, times = 1) => {
+      const before = await page.getAttribute('#tx-dl-xml', 'href');
+      for (let i = 0; i < times; i++) await page.tap(id);
+      await page.waitForFunction((href) => document.querySelector('#tx-dl-xml').getAttribute('href') !== href && document.querySelector('#tx-score svg'), before, { timeout: 15_000 });
+      await page.waitForTimeout(300);
+    };
+    const first = await sheet();
+    check(onOne(first) === 3, 'the chords stand on beat 1');
+
+    await page.tap('#tx-bars-open');
+    check((await page.textContent('#tx-bars-from')).startsWith('Tap the bar'), 'it says what to do');
+    const room = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, low: Math.min(...['earlier', 'later', 'done'].map((x) => document.querySelector(`#tx-bars-${x}`).getBoundingClientRect().height)) }));
+    check(room.over <= 0 && room.low >= 44, `the buttons fit the screen and a thumb (${JSON.stringify(room)})`);
+    const y = await page.evaluate(() => scrollY);
+    await press('#tx-bars-later');
+    check(onOne(await sheet()) === 0, 'one beat later: no chord stands on beat 1');
+    check(Math.abs((await page.evaluate(() => scrollY)) - y) < 3, 'the page stays where it is');
+    await press('#tx-bars-earlier');
+    check((await sheet()) === first, 'one beat earlier: the same sheet as before');
+
+    // From the second chord on.
+    await page.$eval('#tx-cmp-seek', (el) => {
+      el.value = '2.5';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const mark = await page.$eval('#tx-score .score-mark', (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      return el.getBoundingClientRect().toJSON();
+    });
+    await page.touchscreen.tap(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    check((await page.textContent('#tx-bars-from')) === 'Move the barlines from bar 2 on', 'a tap picks the bar');
+    check((await page.getAttribute('#tx-cmp-play', 'data-on')) !== 'true', 'and does not start the music');
+    await press('#tx-bars-later');
+    check(onOne(await sheet()) === 1, 'one beat later from there on: only the first chord stays on beat 1');
+    await press('#tx-bars-later', 3);
+    await press('#tx-bars-earlier', 4);
+    check((await sheet()) === first, 'and back again');
+    // A press while a new split is worked out: the sheet gets both.
+    const href = await page.getAttribute('#tx-dl-xml', 'href');
+    await page.$eval('#tx-split', (el) => {
+      el.value = '72';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.tap('#tx-bars-later');
+    await page.waitForFunction((was) => { const a = document.querySelector('#tx-dl-xml'); return a.getAttribute('href') !== was && a.dataset.split === '72' && document.querySelector('#tx-status').hidden; }, href, { timeout: 20_000 });
+    await page.waitForTimeout(600);
+    check(onOne(await sheet()) < 3 && (await page.isHidden('#tx-status')), 'a press while the sheet is worked out again is not lost, and loses nothing');
+    await page.tap('#tx-bars-done');
+    check(await page.isHidden('#tx-bars'), 'Done puts the buttons away');
+  },
+
   /** Ear training, at phone width: play, answer, feedback, shortcuts, any level, notes level. */
   async ear({ base, open, check }) {
     const ear = await open({ context: { viewport: { width: 360, height: 800 } } });
