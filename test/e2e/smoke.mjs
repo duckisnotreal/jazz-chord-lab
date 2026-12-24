@@ -257,6 +257,16 @@ const PARTS = {
     check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
     await phone.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: TIMEOUT });
     check((await phone.textContent('#tx-song-ear')).startsWith('Good version.') && (await phone.getAttribute('#tx-score-area', 'data-ear')) === 'pocket', 'phone: the pocket ear corrected the sheet');
+    // Next, a file with a long name, as songs have: every button stays in reach.
+    const inside = (sel) => phone.$eval(sel, (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= document.documentElement.clientWidth; });
+    check(await inside('#tx-new'), 'phone: New song is in reach');
+    check(await phone.evaluate(() => { const [a, b] = ['#tx-jazzier', '#tx-band'].map((x) => document.querySelector(x).getBoundingClientRect().top); return a === b; }), 'phone: the two next steps are side by side');
+    await phone.tap('#tx-new');
+    await phone.setInputFiles('#tx-file', { name: 'Rồi Em Sẽ Gặp Một Chàng Trai Khác - Piano Cover (Official Video) - Full HD.wav', mimeType: 'audio/wav', buffer: await readFile(join(FIXTURES, 'ii-v-i.wav')) });
+    await phone.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'busy' && document.querySelector('#tx-song-name').textContent.length > 60);
+    check(await inside('#tx-cancel'), 'phone: Cancel is in reach with a long song name');
+    await phone.tap('#tx-cancel');
+    check((await phone.getAttribute('#transcribe', 'data-stage')) === 'start', 'phone: and it cancels');
   },
 
   /** Jazzier chords, at phone width. */
