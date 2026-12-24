@@ -14,7 +14,6 @@ const SOON = 0.03; // s
 const TOUCH = 64; // of a chord that is only shown
 const FADE_IN = 0.02; // s, for a string that rings already
 const TONE = 0.16; // loudness of the simple tone
-const FAR = 7; // half tones a recording may be moved while the right one is on its way
 const BRIGHT_FROM = 2500; // Hz
 const HEARABLE = 0.7; // dB
 /** The piano in its room, for a whole song. */
@@ -49,7 +48,7 @@ function pick(midi, touch) {
   const from = recordedFor(midi);
   const byTouch = [...LAYERS].sort((a, b) => Math.abs(a - touch) - Math.abs(b - touch));
   for (const layer of byTouch) if (sounds.has(fileOf(from, layer))) return { from, layer };
-  const near = RECORDED.filter((m) => Math.abs(m - midi) <= FAR && sounds.has(fileOf(m, USUAL)));
+  const near = RECORDED.filter((m) => sounds.has(fileOf(m, USUAL))); // moved far, but still a piano
   return near.length ? { from: near.reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a)), layer: USUAL } : null;
 }
 
@@ -123,14 +122,24 @@ function strike(ctx, midi, at, dur) {
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The recordings that these notes need, beginning with the usual touch. @param {{midi:number, touch?:number}[]} notes */
+const needed = (notes, layerOf) => [...new Set(notes.map((x) => fileOf(recordedFor(x.midi), layerOf(x.touch ?? TOUCH))))].filter((f) => !sounds.has(f));
+
+/** Have the browser get what a song will need, so that Play need not wait. It takes no memory until then. */
+async function fetchSoon(notes) {
+  for (const file of [...needed(notes, () => USUAL), ...needed(notes, layerFor)]) {
+    if (loading.has(file)) continue;
+    const ok = await fetch(new URL(file, SOUNDS)).then((answer) => answer.blob()).catch(() => null);
+    if (!ok) return; // no connection now
+  }
+}
 /**
  * Wait until these notes can sound, but not for long. Their right touch may come a little later.
  * @param {{midi:number, touch?:number}[]} notes
  */
 async function arrived(notes) {
-  const files = (layerOf) => [...new Set(notes.map((x) => fileOf(recordedFor(x.midi), layerOf(x.touch ?? TOUCH))))].filter((f) => !sounds.has(f));
-  const first = files(() => USUAL);
-  const right = files(layerFor);
+  const first = needed(notes, () => USUAL);
+  const right = needed(notes, layerFor);
   if (!first.length && !right.length) return;
   const usual = Promise.allSettled(first.map(load));
   const all = usual.then(() => Promise.allSettled(right.map(load)));
@@ -184,4 +193,4 @@ async function playSequence(chords, beatSec = 0.9) {
   return true;
 }
 
-export const piano = { prepare, playChord, playSequence, stop, arrived, note };
+export const piano = { prepare, fetchSoon, playChord, playSequence, stop, arrived, note };
