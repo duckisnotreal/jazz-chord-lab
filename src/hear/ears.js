@@ -91,7 +91,7 @@ const guarded = (work) => {
   clearTimeout(resting);
   return guards.close.run(work).finally(() => {
     clearTimeout(resting);
-    if (isPhone()) resting = setTimeout(() => pianoRests() && (ready = null), IDLE);
+    if (isPhone()) resting = setTimeout(() => pianoRests() && (ready = speed = null), IDLE);
   });
 };
 /** On a phone, what cannot run the model today cannot do so tomorrow. */
