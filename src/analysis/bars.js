@@ -79,10 +79,29 @@ function dropBeat(bar, next, strikes) {
 }
 
 /** A bar cut short: its beats stay, the missing ones pass in a moment before the next bar. */
-function fillBar(bar, next) {
-  const missing = PER_BAR - bar.length;
+function fillBar(bar, next, perBar) {
+  const missing = perBar - bar.length;
   const step = Math.min(MOMENT, (next - bar.at(-1)) / (missing + 1));
   return [...bar, ...Array.from({ length: missing }, (_, i) => next - (missing - i) * step)];
+}
+
+/**
+ * Every bar gets the same number of beats.
+ * @param {number[]} beats
+ * @param {number[]} starts which of them start a bar, rising
+ * @param {number[]} strikes when notes start, in seconds
+ * @param {number} perBar
+ * @returns {{beats:number[], first:number}} first = the first beat 1
+ */
+export function squareOff(beats, starts, strikes, perBar) {
+  const out = beats.slice(0, starts[0]);
+  for (let k = 0; k + 1 < starts.length; k++) {
+    const next = beats[starts[k + 1]];
+    const bar = beats.slice(starts[k], starts[k + 1]);
+    while (bar.length > perBar + 1) out.push(...bar.splice(0, perBar));
+    out.push(...(bar.length > perBar ? dropBeat(bar, next, strikes) : fillBar(bar, next, perBar)));
+  }
+  return { beats: [...out, ...beats.slice(starts.at(-1))], first: starts[0] % perBar };
 }
 
 /**
@@ -106,14 +125,7 @@ export function evenBars(beats, ones, changes, strikes) {
     }
     starts.push(b);
   }
-  const out = beats.slice(0, starts[0]);
-  for (let k = 0; k + 1 < starts.length; k++) {
-    const next = beats[starts[k + 1]];
-    const bar = beats.slice(starts[k], starts[k + 1]); // two beats at least
-    while (bar.length > PER_BAR + 1) out.push(...bar.splice(0, PER_BAR));
-    out.push(...(bar.length > PER_BAR ? dropBeat(bar, next, strikes) : fillBar(bar, next)));
-  }
-  return { beats: [...out, ...beats.slice(starts.at(-1))], first: starts[0] % PER_BAR };
+  return squareOff(beats, starts, strikes, PER_BAR);
 }
 
 /**

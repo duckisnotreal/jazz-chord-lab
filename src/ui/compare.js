@@ -63,6 +63,9 @@ export function createCompare($, { score, onTime }) {
       player.load(sheet, src);
       piano.prepare();
     },
+    /** When a bar of the sheet starts, and the number of the bar that starts nearest to t. */
+    startOf: (bar) => bars[bar] ?? 0,
+    numberAt: (t) => 1 + bars.reduce((best, b, i) => (Math.abs(b - t) < Math.abs(bars[best] - t) ? i : best), 0),
     /** Start (or go) at a bar. Inside a tap. */
     playBar(bar) {
       if (!bars.length) return;

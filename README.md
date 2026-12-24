@@ -68,6 +68,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - A piano score of what was played: every note that was heard, shared between the hands as a player would, with nothing added. The hands meet around middle C by default, and you can move that point.
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
 - **Play** above the sheet plays what is written. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
+- **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
 - Where the player waits or hurries, the barlines follow. If the song moves to another key, the sheet gets a new key signature.
 - Export as MusicXML or MIDI, or print the score.
 

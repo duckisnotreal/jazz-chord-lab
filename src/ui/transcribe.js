@@ -16,6 +16,7 @@ import { estimateKey } from '../music/key.js';
 import { keyAt } from '../music/key-changes.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
+import { createBarFix } from './bar-fix.js';
 import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
@@ -121,7 +122,7 @@ export function initTranscribe(root) {
   const play = (midis) => piano.playChord(midis).catch(() => {});
 
   const keyboard = createKeyboard($('tx-keyboard'), { onTap: (midi) => play([midi]) });
-  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') }, { onBar: (bar) => compare.playBar(bar) });
+  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') }, { onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)) });
   const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
 
   for (let m = SPLIT_LOW; m <= SPLIT_HIGH; m++) {
@@ -199,6 +200,7 @@ export function initTranscribe(root) {
     score,
     onTime: (t, written) => state.arr && state.cache && follow(t, written),
   });
+  const barFix = createBarFix($, { onMove: (arr, t) => redraw(arr, t), onPick: compare.seek, numberAt: compare.numberAt });
 
   const selectSpan = (span) => {
     state.selected = span;
@@ -285,6 +287,7 @@ export function initTranscribe(root) {
     renderChart([]);
     panel.show(null);
     compare.clear();
+    barFix.clear();
     score.clear();
     ui.print.disabled = true;
     ui.unsureNote.hidden = true;
@@ -329,6 +332,7 @@ export function initTranscribe(root) {
       state.entries = [];
       renderChart([]);
       compare.clear();
+      barFix.clear();
       score.clear();
       ui.print.disabled = true;
       ui.unsureNote.hidden = true;
@@ -351,6 +355,7 @@ export function initTranscribe(root) {
       return;
     }
     if (run !== state.arrangeId) return;
+    arr = barFix.take(arr);
     state.arr = arr;
     state.entries = chartEntries(arr.chords);
     showResults(true);
@@ -381,6 +386,21 @@ export function initTranscribe(root) {
     setStatus('');
     // The chord network was still on its way: once more when it is here.
     if (arr.byRules) chordsReady().then(() => run === state.arrangeId && cache === state.cache && rearrange(), () => {});
+  };
+
+  /** The same music with other barlines. */
+  const redraw = async (arr, t) => {
+    const run = ++state.arrangeId;
+    state.arr = arr;
+    try {
+      if (!(await score.render(arr, state.cache.title, () => run === state.arrangeId))) return;
+    } catch (err) {
+      if (run === state.arrangeId) setStatus(`Couldn't draw the score: ${err.message}`, { error: true, retry: rearrange });
+      return;
+    }
+    if (run !== state.arrangeId) return;
+    compare.show(arr, state.cache.src);
+    compare.seek(t);
   };
 
   const runPipeline = async (pcm, sr, title) => {
