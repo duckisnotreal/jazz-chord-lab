@@ -69,6 +69,6 @@ export function moveBars(arr, moves) {
   if (!starts.length) return arr;
   const { perBar } = arr.bar;
   const strikes = [...arr.melody, ...arr.voicing, ...arr.bass].map((x) => x.start);
-  const { beats, first } = squareOff(beatsOf(arr), starts, strikes, perBar);
-  return { ...arr, beats, bar: { perBar, first } };
+  const { beats, first, found } = squareOff(beatsOf(arr), starts, strikes, perBar);
+  return { ...arr, beats, bar: { perBar, first, found } };
 }

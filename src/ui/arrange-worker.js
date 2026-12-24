@@ -14,7 +14,7 @@ self.onmessage = async ({ data }) => {
   }
   const src = source; // a newer song may arrive while this one is worked on
   try {
-    if (type === 'ready') self.postMessage({ id, result: await steps.ready() });
+    if (type === 'ready') self.postMessage({ id, result: await steps.ready(data.name) });
     else if (type === 'live') self.postMessage({ id, result: await steps.live(data) });
     else self.postMessage({ id, result: await steps.arrange(src, data, () => self.postMessage({ id, stage: 'check' })) });
   } catch (err) {

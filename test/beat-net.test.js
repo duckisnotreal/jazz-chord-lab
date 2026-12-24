@@ -79,6 +79,18 @@ test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
   assert.ok(Math.abs(half.beats.length / usual.beats.length - 0.5) < 0.1);
 });
 
+test('hearBeats: the tempo typed as it was found still follows a slower passage', () => {
+  // Eight bars in the middle are played much slower.
+  const when = (b) => 0.5 + 0.55 * (b + 0.3 * Math.max(0, Math.min(32, b - 32)));
+  const notes = song(when, 24);
+  const slow = beatsOf(when, 24).slice(34, 63);
+  for (const by of [1, 2]) {
+    const { beats } = hearBeats(notes, beatNet(), { bpm: Math.round((by * 60) / 0.55) });
+    const share = slow.filter((t) => beats.some((x) => Math.abs(x - t) < 0.06)).length / slow.length;
+    assert.ok(share > 0.9, `${by}: ${share.toFixed(2)}`);
+  }
+});
+
 test('hearBeats: a few notes are too little to hear a beat in', () => {
   assert.equal(hearBeats([note(0, 1, 60), note(1, 1, 62)], beatNet()), null);
   assert.equal(hearBeats([], beatNet()), null);

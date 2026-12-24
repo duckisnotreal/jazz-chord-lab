@@ -562,6 +562,20 @@ const PARTS = {
     await dead.click('#tx-retry');
     await dead.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check(true, 'and Try again works');
+    // The beat network fails and the chord network comes late: the first sheet does without, a second one uses what came.
+    const late = await open();
+    await late.route(/beat-model\.bin/, (r) => r.abort());
+    await late.route(/chord-model\.bin/, async (r) => {
+      await new Promise((resolve) => setTimeout(resolve, 9000));
+      await r.continue();
+    });
+    await late.goto(`${base}/#transcribe`);
+    await late.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await late.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+    await late.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+    const first = await late.$eval('#tx-dl-xml', (el) => el.href);
+    await late.waitForFunction((old) => document.querySelector('#tx-dl-xml').href !== old, first, { timeout: 30_000 });
+    check(true, 'a network that comes late is used, also when the other one fails');
     // A phone where the networks for chords and beat never arrive: it was stuck at "s behind", and after Stop at "Arranging".
     const phone = await open({
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}`],

@@ -289,7 +289,19 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
 
 const FEWEST = 24; // strikes; less is too little to hear a beat in
 const WITHIN = 1.2; // a given tempo is met this closely
+// Players slow down much more than they hurry. Where the given tempo is one the network hears itself in a part of
+// the song, or half or twice it, a beat may get this much longer. For any other tempo that would open the door to
+// the one it hears.
+const SLOWING = 1.39;
+const SAME = 1.1; // so close to it
+const PART = 0.2; // of the beats
 const said = new WeakMap(); // what the network said about a performance: arranging again asks again
+
+/** The usual length of a beat. */
+function usualGap(beats) {
+  const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
+  return gaps[gaps.length >> 1];
+}
 
 /**
  * The beats of a performance as the network hears them, or null where there is too little to go by.
@@ -307,10 +319,16 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
     said.set(of, read);
   }
   if (read.t.length < FEWEST) return null;
-  const { beats, score } = beatPath(read, bpm ? { short: 60 / bpm / WITHIN, long: (60 / bpm) * WITHIN } : {});
+  read.free ??= beatPath(read); // at the tempo it hears itself
+  let { beats, score } = read.free;
+  if (bpm) {
+    const same = (gap) => [1 / 2, 1, 2].some((by) => Math.abs(Math.log((gap * bpm * by) / 60)) < Math.log(SAME));
+    const related = beats.filter((t, i) => i && same(t - beats[i - 1])).length > PART * beats.length;
+    ({ beats, score } = beatPath(read, { short: 60 / bpm / WITHIN, long: (60 / bpm) * (related ? SLOWING : WITHIN) }));
+  }
   if (beats.length < 4) return null;
-  const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
-  const usual = gaps[gaps.length >> 1];
+  beats = [...beats];
+  const usual = usualGap(beats);
   const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
   while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);
   while (beats.at(-1) + usual < last) beats.push(beats.at(-1) + usual);

@@ -22,7 +22,7 @@ import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
-import { arrangeAndCheck, chordsReady, readLive } from './arrange-client.js';
+import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
 import { within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
 import { newSongMark, songMark } from '../account/marks.js';
@@ -329,16 +329,16 @@ export function initTranscribe(root, account = OPEN) {
   };
 
   // --- Loading --------------------------------------------------------------
-  // The small files (quick ear, chord network) come first and early; the big
+  // The small files (quick ear, chord and beat network) come first and early; the big
   // piano model only after them, so that a weak line is not blocked by it.
   let small = null;
   const prepare = () => {
     small ??= (async () => {
       const began = performance.now();
-      const chords = chordsReady().catch(() => false); // chords can be named without it
+      const networks = Promise.all(['chords', 'beat'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
       await loadEngine();
       state.ready = true;
-      await chords;
+      await networks;
       state.slowLine = performance.now() - began > SLOW_LINE;
     })().catch(() => {
       small = null; // try again when it is needed
@@ -409,8 +409,8 @@ export function initTranscribe(root, account = OPEN) {
     setStatus('Writing the score', { progress: 96 });
     await nextFrame();
     await write(run);
-    // The chord network was still on its way: once more when it is here.
-    if (arr.byRules) chordsReady().then(() => cache === state.cache && state.arr?.byRules && !state.arranging && rearrange(), () => {});
+    // A network was still on its way: once more when it is here.
+    for (const name of arr.missing) networkReady(name).then(() => cache === state.cache && state.arr?.missing.includes(name) && !state.arranging && rearrange(), () => {});
   };
 
   /** Draw the arrangement there is; false when a newer one is on its way. */
@@ -1026,8 +1026,9 @@ export function initTranscribe(root, account = OPEN) {
   // Many songs can be counted slow or fast, and one of the two is easier to read.
   for (const [button, by] of [[ui.half, 1 / 2], [ui.double, 2]]) {
     button.addEventListener('click', () => {
-      state.bpm = Math.round(state.arr.bpm * by);
+      state.bpm = Math.round((state.bpm ?? state.arr.bpm) * by); // also when the sheet of the last press is not there yet
       ui.tempo.value = String(state.bpm);
+      offerTempos(state.bpm);
       rearrange();
     });
   }

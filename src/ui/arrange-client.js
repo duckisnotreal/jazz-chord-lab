@@ -33,7 +33,7 @@ function getWorker() {
  * the result is the same.
  */
 function ask(src, type, job, onCheck) {
-  const here = async () => (type === 'ready' ? inline.ready() : type === 'live' ? inline.live(job) : inline.arrange(src, job, onCheck));
+  const here = async () => (type === 'ready' ? inline.ready(job.name) : type === 'live' ? inline.live(job) : inline.arrange(src, job, onCheck));
   const w = getWorker();
   if (!w) return here();
   if (src && src.sentTo !== w) {
@@ -98,5 +98,5 @@ export function arrangeAndCheck(src, { notes, close = false, second }, split, bp
  */
 export const readLive = (heard) => ask(null, 'live', heard, () => {});
 
-/** Load the chord network where it is used. @returns {Promise<boolean>} rejects when it does not load */
-export const chordsReady = () => ask(null, 'ready', {}, () => {});
+/** Load a network where it is used. @param {'chords'|'beat'} name @returns {Promise<boolean>} rejects when it does not load */
+export const networkReady = (name) => ask(null, 'ready', { name }, () => {});

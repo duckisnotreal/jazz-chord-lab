@@ -98,3 +98,18 @@ test('keyChanges: a slow song that goes back and forth between two keys, counted
     assert.deepEqual(keys.map((k) => [k.start, k.key.tonic]), [[0, 8], [100, 5], [152, 8], [186, 5]], `at ${bpm}`);
   }
 });
+
+test('keyChanges: the last chorus a step up keeps its signature at half and at twice the tempo', () => {
+  const tones = (root, minor) => [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12];
+  const spans = Array.from({ length: 52 }, (_, i) => {
+    const [step, minor] = [[0, false], [9, true], [5, false], [7, false]][i % 4];
+    const root = (step + (i >= 40 ? 2 : 0)) % 12;
+    return { start: 2 * i, end: 2 * i + 2, chord: { symbol: minor ? 'Am' : 'C', root, tones: tones(root, minor) } };
+  });
+  const notes = spans.flatMap((s) => s.chord.tones.map((p) => ({ start: s.start, end: s.end, midi: 60 + p, amp: 0.6 })));
+  for (const bpm of [60, 120, 240]) {
+    const keys = keyChanges(notes, spans, { tonic: 0, mode: 'major' }, { bpm });
+    // The chord before it fits both keys.
+    assert.deepEqual(keys.map((k) => [k.start, k.key.tonic]), [[0, 0], [78, 2]], `at ${bpm}`);
+  }
+});
