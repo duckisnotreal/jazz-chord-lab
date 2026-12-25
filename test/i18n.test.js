@@ -30,7 +30,7 @@ test('no text hides in the style sheet, where it cannot be translated', () => {
 
 test('Vietnamese: every text written by the code', () => {
   // Whole sentences and labels in the parts that write to the page.
-  const files = ['ui/account.js', 'ui/transcribe.js', 'ui/jazzier.js', 'ui/band.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
+  const files = ['ui/account.js', 'ui/transcribe.js', 'ui/score.js', 'ui/jazzier.js', 'ui/band.js', 'ui/ear.js', 'ui/voicing-panel.js', 'ui/keyboard.js', 'input/capture.js', 'input/file.js', 'input/video.js'];
   const texts = files.flatMap((f) => {
     const code = read(`../src/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
     const strings = [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${(m[1] ?? m[2]).replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`));
@@ -39,7 +39,7 @@ test('Vietnamese: every text written by the code', () => {
     strings.push(...templates.filter((t) => /[a-z]{3,} |[a-z]{4,}$/.test(t)));
     const errors = new Set([...code.matchAll(/new Error\(\s*'([^']*)'/g)].map((m) => m[1])); // seen by developers only
     return strings.filter((t) => /^[A-Z■▶][^=<>_]*[a-z][.!?…]?$/.test(t) && !/^[A-Z][a-zA-Z]+(Error|Key|Audio)$/.test(t) && !errors.has(t));
-  }).flatMap((t) => t.split('**')).map((t) => t.trim()).filter((t) => t.length > 1 && !['Enter', 'Escape', 'Space', 'Backspace'].includes(t));
+  }).flatMap((t) => t.split('**')).map((t) => t.trim()).filter((t) => t.length > 1 && !['Enter', 'Escape', 'Space', 'Backspace', 'Endless'].includes(t) && !/\S\.[a-z]+$/.test(t));
   assert.ok(texts.length > 30, `found the texts (${texts.length})`);
   assert.deepEqual(missing(texts), []);
 });

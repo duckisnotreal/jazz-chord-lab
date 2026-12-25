@@ -33,13 +33,14 @@ export function initBand(root) {
   };
   const state = {
     /** chords sent from the Transcribe tab with their places and the melody */ sent: null,
-    song: null, /** as written */ parts: null, /** as played, with or without another round */ rounds: null, /** the typed chords it was made from */ typed: '', style: STYLES[0], seed: 1, bpm: STYLES[0].bpm, /** the tempo was set by hand */ ownTempo: false,
+    song: null, /** the name of the sheet */ title: '', /** as written */ parts: null, /** as played, with or without another round */ rounds: null, /** the typed chords it was made from */ typed: '', style: STYLES[0], seed: 1, bpm: STYLES[0].bpm, /** the tempo was set by hand */ ownTempo: false,
     off: new Set(['strings']), volume: Object.fromEntries(PLAYERS.map((p) => [p.id, VOLUME])),
     timer: 0, /** the drawn score is out of date */ dirty: true, /** s the last drawing took */ drawing: 0, /** the bar that sounds */ bar: -1, /** the bar playing began at */ from: 0, loading: false,
   };
   const swing = () => state.style.swing;
   const heard = () => Object.fromEntries(Object.entries(state.parts).filter(([id]) => !state.off.has(id)));
-  const score = createScore($('bd-score'), { xml: $('bd-dl-xml'), midi: $('bd-dl-midi') }, {
+  const score = createScore($('bd-score'), { xml: $('bd-dl-xml'), midi: $('bd-dl-midi'), pdf: $('bd-dl-pdf'), name: $('bd-name') }, {
+    onName: (name) => { state.title = name; },
     toXml: (parts, meta) => bandToMusicXML(state.song, parts, { ...meta, swing: swing() }),
     toMid: (parts) => bandToMidi(state.song, parts, { swing: swing() }),
     names: true,
@@ -135,11 +136,11 @@ export function initBand(root) {
     const parts = heard();
     ui.print.disabled = false;
     state.dirty = !ui.more.open;
-    if (state.dirty) return void score.write(parts, state.song.title);
+    if (state.dirty) return void score.write(parts, state.title);
     const began = performance.now();
     band.getAhead(DRAW_AHEAD + 2 * state.drawing);
     try {
-      await score.render(parts, state.song.title);
+      await score.render(parts, state.title);
       state.drawing = (performance.now() - began) / 1000;
     } catch {
       ui.status.textContent = "Couldn't draw the score. The downloads still work.";
@@ -276,6 +277,7 @@ export function initBand(root) {
     compose();
   });
   ui.input.addEventListener('input', () => {
+    if (!ui.input.value.trim()) state.title = ''; // room for another song
     if (!state.sent) return;
     // Edited chords are a new song: the melody no longer fits.
     state.sent = null;
@@ -287,6 +289,7 @@ export function initBand(root) {
     const { text, song } = /** @type {CustomEvent} */ (e).detail;
     ui.input.value = text;
     state.sent = song ? { song } : null;
+    state.title = song?.title ?? '';
     state.ownTempo = Boolean(song);
     if (song) {
       setTempo(song.bpm);

@@ -396,17 +396,12 @@ export function toMusicXML(arr, meta = {}) {
   );
 }
 
+const LONGEST_NAME = 80; // letters; some disks allow 255 bytes, and a letter can have four
 /**
- * A safe base file name (no extension) from a title.
+ * The title as the name of a file (no extension): only what a disk does not allow is left out.
  * @param {string} [title]
  */
 export function fileName(title) {
-  const slug = String(title ?? '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 60)
-    .replace(/^-+|-+$/g, '');
-  return slug || 'noctave-transcription';
+  const name = String(title ?? '').normalize('NFC').replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return [...name].slice(0, LONGEST_NAME).join('').replace(/^[\s.]+|[\s.]+$/g, '') || 'Noctave transcription';
 }

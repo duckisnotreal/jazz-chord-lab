@@ -140,7 +140,13 @@ export function initTranscribe(root, account = OPEN) {
       strings.highlight(notes);
     },
   };
-  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi') }, { onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)) });
+  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi'), pdf: $('tx-dl-pdf'), name: $('tx-name') }, {
+    onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
+    onName: (name) => {
+      state.cache.title = name;
+      ui.songName.textContent = name;
+    },
+  });
   const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
 
   for (let m = SPLIT_LOW; m <= SPLIT_HIGH; m++) {

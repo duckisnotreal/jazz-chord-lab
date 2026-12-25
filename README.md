@@ -51,7 +51,7 @@ Go to **Band** and type chords with `|` between the bars, such as `Dm9 | G13 | C
 
 - Pick a style (swing, bossa nova, ballad, jazz waltz) and a tempo. **Try another version** writes new parts.
 - Switch your own instrument off and play along. Press a bar to start there.
-- Download the full score as MusicXML, or as MIDI with a track for each player.
+- Give the score a name, and download it as PDF, as MusicXML, or as MIDI with a track for each player.
 - After transcribing a song, **Arrange it for a band** brings its chords and its melody here; from **Jazzier**, use **Play with a band**.
 
 ## Tiếng Việt
@@ -72,7 +72,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
 - **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
-- Export as MusicXML or MIDI, or print the score.
+- Give the sheet a name, and download it as PDF, MusicXML or MIDI, or print it.
 
 ## What the "?" means
 
@@ -118,18 +118,18 @@ Folder map:
 - `src/band`: the band's parts, score, sounds and player
 - `src/analysis`: note clean-up, the beat network, tempo and barlines, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement and the check-twice verification
-- `src/export`: notation layout, MusicXML, MIDI
+- `src/export`: notation layout, MusicXML, MIDI, PDF
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/ui`: on-screen keyboard, score, tab wiring
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
 - `src/account/`: who may make a sheet: the login and the free songs, off until [it is set up](docs/login-setup.md); the server's side is `firebase/firestore.rules`
-- `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; single notes for the band
+- `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; the letters in PDF files, made by `scripts/make-pdf-fonts.py`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
 
 Made by Liber.
 
-Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
+Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), [Liberation Serif](https://github.com/liberationfonts) (SIL OFL 1.1, cut down for the PDF files, see `vendor/pdf-fonts/LICENSE.md`), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
 
 Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".
