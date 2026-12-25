@@ -403,6 +403,20 @@ test('together: in a song of sixteenths uneven ones stay sixteenths, and a slide
   assert.deepEqual([6, 6.25, 6.38, 6.44, 6.5, 6.75].map((p) => read.get(p) / 12), [6, 6.25, 6.5, 6.5, 6.5, 6.75]);
 });
 
+test('a slide into a note is small notes and has no say in the rhythm', () => {
+  const beats = Array.from({ length: 8 }, () => even(4));
+  const slide = [[77, 5.55], [76, 5.62], [75, 5.68], [74, 5.75]].map(([m, at], i) => n(m, at, i < 3 ? 0.06 : 0.24, 0.7)); // into the last sixteenth
+  const notes = [...row(beats).filter((x) => x.midi < 60 || x.start < 5.2 || x.start >= 6), n(81, 5.25, 0.28, 0.8), ...slide];
+  const arr = { ...arrange(notes, { bpm: 60 }), beats: beats.map((_, i) => i), bpm: 60, bar: { perBar: 4, first: 0 } };
+  const beat = [...engrave(arr).voices[1]].filter((e) => e.startDiv >= 60 && e.startDiv < 72);
+  assert.deepEqual(beat.map((e) => e.startDiv % 12), [0, 3, 9]);
+  assert.deepEqual(beat[2].notes.map((x) => x.midi), [74]);
+  assert.deepEqual(beat[2].grace.map((x) => x.midi), [77, 76, 75]);
+  // The same steps in a row at one pace are a run.
+  const run = { ...arrange(row(Array.from({ length: 8 }, () => even(8))).map((x) => (x.midi > 60 ? { ...x, midi: 72 + (Math.round(x.start * 8) % 7) } : x)), { bpm: 60 }), beats: beats.map((_, i) => i), bpm: 60, bar: { perBar: 4, first: 0 } };
+  assert.equal(engrave(run).voices[1].filter((e) => e.grace?.length).length, 0);
+});
+
 test('swung: a piece in triplets is no swing', () => {
   const beats = (list) => list.flatMap((at, b) => at.map((p) => b + p));
   const jazz = beats(Array.from({ length: 16 }, (_, b) => (b % 5 === 4 ? even(3) : [0, 0.6 + 0.01 * (b % 7)])));
