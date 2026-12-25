@@ -6,6 +6,8 @@ import { createRecurrent } from '../analysis/recurrent.js';
 
 const WINDOW = 1.2; // s before and after a strike that are looked at
 const INPUTS = 14;
+const MIDDLE = 60; // where the hands meet when nobody says otherwise
+const PULL = 1; // for each semitone that a note is on the other side of where the user lets them meet
 const log = (x, most) => Math.log(Math.min(most, Math.max(0.03, x)));
 const lowest = (strikes) => Math.min(...strikes.map((s) => s.notes[0].midi));
 const highest = (strikes) => Math.max(...strikes.map((s) => s.notes.at(-1).midi));
@@ -20,9 +22,8 @@ function step(m, strike) {
 /**
  * What the network sees of each note.
  * @param {{t:number, notes:Note[]}[]} strikes in time order, each from low to high
- * @param {number} split
  */
-export function handClues(strikes, split) {
+export function handClues(strikes) {
   const rows = new Float32Array(INPUTS * strikes.reduce((n, s) => n + s.notes.length, 0));
   let at = 0;
   let from = 0;
@@ -37,7 +38,7 @@ export function handClues(strikes, split) {
       const above = notes.length - 1 - k;
       const far = (x, j) => (x ? (x[j] - m) / 12 : 0);
       rows.set([
-        (m - split) / 12, gap, next, log(end - start, 4), Math.min(k, 5) / 3, Math.min(above, 5) / 3,
+        (m - MIDDLE) / 12, gap, next, log(end - start, 4), Math.min(k, 5) / 3, Math.min(above, 5) / 3,
         k ? (m - notes[k - 1].midi) / 12 : 0, above ? (notes[k + 1].midi - m) / 12 : 0,
         far(before, 0), far(before, 1), far(after, 0), far(after, 1), step(m, strikes[i - 1]), step(m, strikes[i + 1]),
       ], at);
@@ -47,6 +48,12 @@ export function handClues(strikes, split) {
   return rows;
 }
 
+/** Where the user lets the hands meet counts more than what the network says of the notes between there and the middle. */
+function pull(m, split) {
+  if (m < split) return PULL * Math.max(0, Math.min(split - MIDDLE, split - m));
+  return -PULL * Math.max(0, Math.min(MIDDLE - split, m - split + 1));
+}
+
 /**
  * @param {{width:number, tensors:Record<string, Float32Array>}} model
  * @returns {(strikes:{t:number, notes:Note[]}[], split:number)=>Float64Array} for each note, strike by strike from low
@@ -54,5 +61,9 @@ export function handClues(strikes, split) {
  */
 export function createHandsNet(model) {
   const net = createRecurrent(model, INPUTS, 1);
-  return (strikes, split) => net(handClues(strikes, split));
+  return (strikes, split) => {
+    const said = net(handClues(strikes));
+    if (split !== MIDDLE) strikes.flatMap((s) => s.notes).forEach((x, i) => (said[i] += pull(x.midi, split)));
+    return said;
+  };
 }

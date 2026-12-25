@@ -37,15 +37,17 @@ test('hands network: every note gets a hand, and no hand gets more than it can p
 });
 
 test('hands network: the split of the user still counts', () => {
-  const line = Array.from({ length: 24 }, (_, i) => n(60 + [0, 2, 4, 5, 4, 2][i % 6], i / 3, 0.3));
-  const right = (split) => line.map(side(line, split)).filter((h) => h === 'R').length;
-  assert.ok(right(48) >= right(60) && right(60) >= right(76));
-  assert.ok(right(48) > right(76));
+  const notes = [...run, ...tune, ...run.map((x) => n(x.midi + 12, x.start + 8, 0.3))];
+  const left = [48, 55, 60, 65, 72, 84].map((split) => notes.map(side(notes, split)).filter((h) => h === 'L').length);
+  assert.deepEqual(left, [...left].sort((a, b) => a - b));
+  assert.ok(left[0] < left[2] && left[2] < left[5], left.join());
+  const high = side(notes, 84);
+  assert.ok(notes.filter((x) => x.midi < 72).every((x) => high(x) === 'L'));
 });
 
 test('hands network: what it sees of a note', () => {
   const strikes = strikesOf([n(48, 0, 1), n(60, 0.5, 0.5), n(64, 0.5, 0.5), n(72, 5, 1)]);
-  const rows = handClues(strikes, 60);
+  const rows = handClues(strikes);
   assert.equal(rows.length, 4 * 14);
   const near = (got, want) => got.forEach((x, i) => assert.ok(Math.abs(x - want[i]) < 1e-6, `${i}: ${x} and ${want[i]}`));
   near([...rows.slice(14, 28)], [0, Math.log(0.5), Math.log(2), Math.log(0.5), 0, 1 / 3, 0, 4 / 12, -1, -1, 0, 0, 1, -1]);
