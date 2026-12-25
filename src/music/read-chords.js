@@ -14,6 +14,7 @@ const INTERVALS = new Map(CHORD_TYPES.map((t) => [t.quality, t.intervals]));
 const LEFT_HAND = 55; // G3
 const EARLY = 0.08; // s
 const BASS_HOLDS = 0.6; // share of a chord under which one bass note stays: an inversion
+const BEAT = 0.8; // of a beat, for a bass that comes a little early
 const HELD = 3; // notes held over the bass: still the same chord
 const NINTH = { m7: 'm9', maj7: 'maj9', 7: '9' };
 const NINTH_HOLDS = 0.8; // share of the chord
@@ -22,6 +23,7 @@ const CHORD_HOLDS = 0.5; // share of the time until the next chord
 const WITH_THE_HAND = 0.9; // share of what the notes around it hold
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
+const HEARD = 0.04; // of all that sounds: more than a note in passing
 const LONG = 4; // steps, two beats: the usual look knows best which colour such a chord has
 
 /** The tones that make the name of a chord what it is, as intervals from its root: Dm11 is nothing without its G. */
@@ -48,8 +50,16 @@ function guess(root, quality, bass, key, score) {
   return { symbol: name + slash, root, quality, bass, tones, score };
 }
 
-/** The bass note of an inversion or a pedal point; null when the root is in the bass or the bass walks. */
-function slashBass(notes, root, start, end) {
+/** Whether a low note after another is a step of the bass: a beat later. Sooner it belongs to a chord that the left hand breaks. */
+function steps(x, first, notes, beat) {
+  if (x.midi < first.midi) return true;
+  const between = notes.filter((y) => y.midi < LEFT_HAND + 9 && y.start > first.start && y.start < x.start - EARLY);
+  const single = between.filter((y) => !between.some((z) => z !== y && Math.abs(z.start - y.start) < EARLY / 2)); // chords are the other hand
+  return x.start - Math.max(first.start, ...single.map((y) => y.start)) >= BEAT * beat;
+}
+
+/** The bass note of an inversion or a pedal point; null when the root is in the bass or the bass walks. @param {number} beat s */
+function slashBass(notes, root, start, end, beat) {
   // Struck in this chord, or held through most of it: not what only rings on from the chord before.
   const here = (x) => x.start < end - EARLY && x.end > start + EARLY && (x.start > start - EARLY || Math.min(x.end, end) - start >= BASS_HOLDS * (end - start));
   const low = notes.filter((x) => x.midi < LEFT_HAND && here(x));
@@ -58,7 +68,7 @@ function slashBass(notes, root, start, end) {
   const first = (sounding.length ? sounding : low).reduce((a, b) => (b.midi < a.midi ? b : a));
   const bass = pc(first.midi);
   if (bass === root || low.some((x) => pc(x.midi) === root && x.midi <= first.midi + 7)) return null;
-  const until = Math.min(end, ...low.filter((x) => x.start > first.start + EARLY && x.midi < first.midi + 5 && pc(x.midi) !== bass).map((x) => x.start));
+  const until = Math.min(end, ...low.filter((x) => x.start > first.start + EARLY && x.midi < first.midi + 5 && pc(x.midi) !== bass && steps(x, first, notes, beat)).map((x) => x.start));
   return until - start >= BASS_HOLDS * (end - start) ? bass : null;
 }
 
@@ -166,6 +176,21 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
   const named = net.types.map(namedTones);
+  const thirds = net.types.map((type) => (/^(7|9|13)/.test(type) ? 0 : [4, 3].find((i) => INTERVALS.get(type).includes(i)) ?? 0)); // major, minor; a dominant chord may leave it out
+  let key = estimateKey(notes);
+  /** Whether a chord is said to be major where only the minor third of the key is played, or the other way round. */
+  const wrongThird = (root, third, sounds, start, stop) => {
+    if (!third || (key.mode === 'minor' && root === pc(key.tonic + 7))) return false; // E major is at home in A minor
+    const [named, other] = [root + third, root + 7 - third].map(pc);
+    if (sounds.has(named) || inSignature(named, key) || !inSignature(other, key)) return false;
+    let [all, its] = [0, 0];
+    for (const x of notes) {
+      const long = Math.min(x.end, stop) - Math.max(x.start, start);
+      if (long > 0) all += long;
+      if (long > 0 && pc(x.midi) === other) its += long;
+    }
+    return its > HEARD * all;
+  };
   /** Which kind of chord it is on its root. No tone may be in the name that nobody plays. */
   const kindOf = ({ from, to, chord, start, end: stop }) => {
     const root = Math.floor(chord / K);
@@ -174,6 +199,7 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     let best = -Infinity;
     named.forEach((tones, q) => {
       if (!tones.every((i) => sounds.has(pc(root + i)))) return;
+      if (wrongThird(root, thirds[q], sounds, start, stop)) return;
       let sum = 0;
       for (let t = from; t < to; t++) sum += chords[(t * 12 + root) * K + q];
       if (sum > best) [best, chord] = [sum, root * K + q];
@@ -187,7 +213,7 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     const mean = new Float64Array(12 * K);
     for (let t = from; t < to; t++) for (let c = 0; c < 12 * K; c++) mean[c] += heard.chords[t * 12 * K + c] / (to - from);
     const root = Math.floor(chord / K);
-    const bass = slashBass(notes, root, start, stop);
+    const bass = slashBass(notes, root, start, stop, (2 * (stop - start)) / (to - from));
     const others = [...mean.keys()].filter((c) => c !== chord).sort((a, b) => mean[b] - mean[a]).slice(0, OTHERS - 1);
     const candidates = [chord, ...others].map((c) => {
       const r = Math.floor(c / K);
@@ -207,7 +233,6 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
       notes: notes.filter((x) => x.start < stop && x.end > start).map((x) => ({ ...x, start: Math.max(x.start, start), end: Math.min(x.end, stop) })),
     };
   }), notes);
-  let key = estimateKey(notes);
   let chords = write(key);
   const told = keyFromChords(notes, chords); // the chords say more about the key than the notes
   if (told.tonic !== key.tonic || told.mode !== key.mode) {

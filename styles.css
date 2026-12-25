@@ -366,8 +366,17 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .tx-song-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1rem; font-weight: 700; }
 .tx-song .btn { min-height: 44px; }
 .tx-stay { display: none; margin: 0; }
-[data-stage="busy"] :is(.tx-pick, #tx-listen-form, .tx-steps, #tx-new),
-[data-stage="done"] :is(.tx-pick, #tx-listen-form, .tx-steps, #tx-cancel) { display: none; }
+[data-stage="busy"] :is(.tx-pick, #tx-listen-form, .tx-steps, .tx-example, #tx-new),
+[data-stage="done"] :is(.tx-pick, #tx-listen-form, .tx-steps, .tx-example, #tx-cancel) { display: none; }
+/* Who has sheets knows what they look like. */
+.listening .tx-example, #transcribe:has(.tx-library:not([hidden])) .tx-example { display: none; }
+.tx-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  margin: 1rem 0 0;
+}
 :is([data-stage="busy"], [data-stage="done"]) .tx-song { display: flex; }
 [data-stage="busy"] .tx-stay { display: block; }
 /* Nothing to show yet: only the keyboard */

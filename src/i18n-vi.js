@@ -282,6 +282,10 @@ export const ENTRIES = [
   ['Kept in My sheets.', 'Đã lưu trong Bản nhạc của tôi.'],
   ['Your earlier sheet of this song stays in My sheets.', 'Bản nhạc trước đây của bài này vẫn còn trong Bản nhạc của tôi.'],
   ['Opening the sheet', 'Đang mở bản nhạc'],
+  ['See an example', 'Xem một ví dụ'],
+  ["Pachelbel's Canon on a real piano, heard and written by this site.", 'Bản Canon của Pachelbel trên đàn piano thật, được trang này nghe và viết lại.'],
+  ['Opening the example', 'Đang mở ví dụ'],
+  ["Can't open the example. Check your connection.", 'Không mở được ví dụ. Hãy kiểm tra kết nối.'],
   ['This browser is too old to open the sheet. Update it, or use another device.', 'Trình duyệt này quá cũ để mở bản nhạc. Hãy cập nhật hoặc dùng thiết bị khác.'],
   ["This sheet is in your account, and it can't be reached. Check your connection.", 'Bản nhạc này nằm trong tài khoản của bạn nhưng chưa kết nối được. Hãy kiểm tra mạng.'],
 

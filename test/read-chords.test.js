@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { keyFromChords } from '../src/music/key.js';
 import { namedTones, readChords } from '../src/music/read-chords.js';
 import { chooseTempo } from '../src/analysis/tempo-choice.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { arrange } from '../src/arrange/arrange.js';
+import { beatNet, handsNet } from './beat-net-helper.js';
 import { chordNet } from './chord-net-helper.js';
 import { chord, iiVI, n } from './helpers.js';
 
@@ -200,3 +202,21 @@ test('readChords: a sixth chord without its fifth, on a root outside the key, is
   assert.match(chords[1].chord.symbol, /^Abm(\/Cb)?$/, names(chords));
 });
 
+test('readChords: a chord that the left hand breaks is named with the bass it begins with', () => {
+  // F major: C over E as E C G C in sixteenths, then a held chord above; its lowest notes are close together.
+  const broken = (low, others, at) => [n(low, at, 1.9), ...others.map((m, i) => n(m, at + 0.25 * (i + 1), 0.3))];
+  const notes = [
+    n(41, 0, 1.9), ...chord([57, 60, 65], 0, 1.9),
+    ...broken(40, [55, 60, 43, 55], 2), ...chord([67, 72, 76], 2, 1.9),
+    n(38, 4, 1.9), ...chord([57, 62, 65], 4, 1.9),
+    n(46, 6, 1.9), ...chord([58, 62, 65], 6, 1.9), n(41, 8, 1.9), ...chord([57, 60, 65], 8, 1.9)];
+  assert.equal(names(readChords(notes, beats(120, 10), net).chords), 'F C/E Dm Bb F');
+});
+
+test('readChords: only the minor third of the key is played, so it is a minor chord', () => {
+  // The example of the site. In bar 14 the network alone says B: there is a D, in passing, and no D#.
+  const { notes } = JSON.parse(readFileSync(new URL('../vendor/example/canon.json', import.meta.url)));
+  const { chords } = arrange(notes, { net, beatNet: beatNet(), handsNet: handsNet(), heard: notes });
+  const line = 'D A Bm F#m G D G A';
+  assert.equal(names(chords), `${line} ${line} ${line.replace(' A', '')} ${line} D`);
+});

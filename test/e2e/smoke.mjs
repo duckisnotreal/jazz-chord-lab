@@ -332,6 +332,30 @@ const PARTS = {
   },
 
   /** Jazzier chords, at phone width. */
+  /** What a visitor sees who has not logged in: a finished sheet with its recording. */
+  async example({ base, open, check }) {
+    const page = await open({ context: { viewport: { width: 390, height: 800 } } });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    const symbols = await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    check(symbols.startsWith('D A Bm F#m G D G A D A Bm F#m G D G A'), `the chords of the Canon (${symbols})`);
+    check((await page.inputValue('#tx-name')) === 'Canon in D', 'it has its name');
+    check(await page.isVisible('#tx-cmp-hear label:has([value="recording"])'), 'its recording can be heard');
+    check((await page.isHidden('#tx-library')) && (await page.isHidden('#tx-song-kept')), 'it is not kept in My sheets');
+    await page.click('#tx-new');
+    check((await page.isVisible('#tx-example')) && (await page.isVisible('#tx-pick')), 'New song goes back to the start');
+    // It cannot be fetched: said, and tried again.
+    await page.route(/example\/canon\.json/, (route) => route.fulfill({ status: 404, body: '' }));
+    await page.click('#tx-example');
+    await page.waitForSelector('#tx-retry:not([hidden])');
+    await page.unroute(/example\/canon\.json/);
+    await page.click('#tx-retry');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    check(true, 'after a failed download it opens with Retry');
+  },
+
   async jazzier({ base, open, check }) {
     const jz = await open({ context: { viewport: { width: 360, height: 800 } } });
     await jz.goto(`${base}/#jazzier`);
