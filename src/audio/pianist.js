@@ -2,7 +2,6 @@
 // the sound worked out beside the page, and gives it to the speakers block by block, always a little ahead.
 import { blockFor, createDesk } from './concert-desk.js';
 import { dampingOf, fileOf, layerFor, ratioOf, recordedFor } from './grand.js';
-import { firstSound } from './room.js';
 import { SPAN, placesIn, toneBetween } from './tone.js';
 
 /** @typedef {{midi:number, start:number, until:number, touch:number}} Strike */
@@ -19,7 +18,7 @@ const SOON = 15; // s of a song that is not played yet
 const PATIENCE = 5000; // ms for the first recordings
 const MOST = 64e6; // bytes of recordings that are kept
 const RINGS_ON = 6; // times the damping: then nothing is left of a string
-const END = 0.03; // s to fade a recording that is cut
+const LEAD = 0.1; // s: no browser puts more silence before an MP3
 const FAST = 0.012; // s to fade in and out
 const LOADING = 10000; // ms for the worker to arrive; then the page works the sound out itself
 const LOST = 3000; // ms without a word from there, the first time
@@ -74,18 +73,6 @@ function createLine(onAnswer) {
   };
 }
 
-/** A recording as whole numbers, no longer than it is heard. */
-function shorten(x, length) {
-  const n = Math.min(x.length, length);
-  const out = new Int16Array(n);
-  const fade = n < x.length ? END * RATE : 0;
-  for (let i = 0; i < n; i++) {
-    const v = 32767 * x[i] * (n - i < fade ? (n - i) / fade : 1);
-    out[i] = v < -32767 ? -32767 : v > 32767 ? 32767 : Math.round(v);
-  }
-  return out;
-}
-
 export function createPianist() {
   let line = null;
   let ids = 0;
@@ -137,10 +124,9 @@ export function createPianist() {
     const answer = await fetch(new URL(file, SOUNDS));
     if (!answer.ok) throw new Error(`no sound for ${file}`);
     const buffer = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await answer.arrayBuffer());
-    const begins = Math.round(firstSound(buffer) * buffer.sampleRate);
-    const length = begins + Math.ceil(seconds * buffer.sampleRate);
-    const [left, right] = [0, buffer.numberOfChannels - 1].map((c) => shorten(buffer.getChannelData(c), length));
-    return { left, right, rate: buffer.sampleRate, begins };
+    const length = Math.ceil((LEAD + seconds) * buffer.sampleRate);
+    const [left, right] = [0, buffer.numberOfChannels - 1].map((c) => buffer.getChannelData(c).slice(0, length));
+    return { left, right, rate: buffer.sampleRate, seconds };
   };
 
   /** Which recording each strike needs, and how long each is heard. */

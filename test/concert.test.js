@@ -86,6 +86,11 @@ function recordingOf(hz, seconds = 3) {
   return { left, right: left, rate: RATE, begins: BEGINS };
 }
 const DRY = { strings: -200, hall: -200 };
+/** The same as the page gives it to the desk: a little silence before it, numbers up to 1. */
+const sent = ({ left, rate }, seconds = 2.5) => {
+  const [l, r] = [0, 1].map(() => Float32Array.from({ length: left.length + 400 }, (_, i) => (i < 400 ? 0 : left[i - 400] / 32767)));
+  return { left: l, right: r, rate, seconds };
+};
 function play({ strikes, feet = [], from = 0, mix = DRY, seconds = 3, ratio = 1, recording = recordingOf(220), rate = RATE }) {
   const concert = createConcert({ rate, strikes, feet, from, mix, voiceFor: () => ({ recording, ratio, gain: 1, bright: 0 }), dampingOf: () => 0.05 });
   const n = Math.ceil((seconds * rate) / BLOCK);
@@ -148,7 +153,7 @@ test('desk: the nearest recording plays until the right one is here; two perform
   desk({ do: 'open', id: 0, rate: RATE, strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0 });
   desk({ do: 'more', id: 0 });
   assert.ok(dB(power(answers.pop().left, 0, 0.5), 1) > -40, 'a simple tone when there is no recording at all');
-  desk({ do: 'sound', file: fileOf(57, 61), ...recordingOf(220) });
+  desk({ do: 'sound', file: fileOf(57, 61), ...sent(recordingOf(220)) });
   const song = { strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0, rate: RATE };
   desk({ do: 'open', id: 1, ...song });
   desk({ do: 'more', id: 1 });
@@ -163,6 +168,11 @@ test('desk: the nearest recording plays until the right one is here; two perform
   assert.equal(answers[0].give.length, 2);
   assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
   assert.ok(power(answers[2].left, 0, 0.25) < power(answers[0].left, 0, 0.25) / 2, 'each goes on where it was');
+  assert.ok(power(answers[0].left, 0.002, 0.01) > power(answers[0].left, 0.1, 0.2) / 3, 'the silence before a recording is left out');
+  desk({ do: 'sound', file: fileOf(57, 61), ...sent(recordingOf(220), 0.3) });
+  desk({ do: 'open', id: 3, ...song });
+  desk({ do: 'more', id: 3 });
+  assert.ok(power(answers.at(-1).left, 0.2, 0.25) > 0 && power(answers.at(-1).left, 0.32, 0.4) < power(answers.at(-1).left, 0.2, 0.25) / 20, 'only what is heard of it is kept: then the hall echoes');
 });
 
 test('desk: speakers with a very high rate get points between, without edges', () => {
@@ -178,7 +188,7 @@ test('desk: speakers with a very high rate get points between, without edges', (
 test('desk: a piece of the recording is compared with the same notes on this piano', () => {
   const answers = [];
   const desk = createDesk((message) => answers.push(message));
-  desk({ do: 'sound', file: fileOf(57, 61), ...recordingOf(220) });
+  desk({ do: 'sound', file: fileOf(57, 61), ...sent(recordingOf(220)) });
   const pcm = Float32Array.from({ length: 32768 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 220 * i) / 22050));
   desk({ do: 'compare', id: 7, strikes: [{ midi: 57, start: 3, until: 9, touch: 61 }], at: 3, level: 1, tune: 1, pcm, rate: 22050 });
   const [{ id, ours, theirs }] = answers;

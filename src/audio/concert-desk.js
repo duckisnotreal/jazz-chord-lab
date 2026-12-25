@@ -3,6 +3,7 @@
 import { BLOCK, bodyFor, createConcert, stringUp } from './concert.js';
 import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, loudnessOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
+import { beginOf } from './room.js';
 import { octavesOf, widthOf } from './tone.js';
 
 /**
@@ -50,6 +51,23 @@ export function createWidener(by) {
   });
 }
 
+const END = 0.03; // s to fade a recording that is cut
+/** A recording as it is kept: as whole numbers, no longer than it is heard. @returns {import('./concert.js').Recording} */
+function kept({ left, right, rate, seconds }) {
+  const begins = Math.round(beginOf([left, right], rate) * rate);
+  const [l, r] = [left, right].map((x) => {
+    const n = Math.min(x.length, begins + Math.ceil(seconds * rate));
+    const out = new Int16Array(n);
+    const fade = n < x.length ? END * rate : 0;
+    for (let i = 0; i < n; i++) {
+      const v = 32767 * x[i] * (n - i < fade ? (n - i) / fade : 1);
+      out[i] = v < -32767 ? -32767 : v > 32767 ? 32767 : Math.round(v);
+    }
+    return out;
+  });
+  return { left: l, right: r, rate, begins };
+}
+
 const TUNE_UP = 400; // ms after a performance began: by then its first blocks are made
 const SLICE = 12; // ms of other work, then whoever asks for sound has his turn
 const TONE = { midi: 60, rate: 16000, seconds: 5, partials: [1, 0.45, 0.3, 0.14, 0.1, 0.05] };
@@ -70,7 +88,8 @@ function simple() {
 }
 
 /**
- * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, begins} a recording; {do:'forget', files};
+ * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, seconds} a recording (numbers from -1
+ * to 1) and how much of it is heard; {do:'forget', files};
  * {do:'open', id, rate, strikes, feet, from, level, tune} a performance (there may be some at a time); {do:'more', id} its
  * next block; {do:'close', id};
  * {do:'compare', id, strikes, at, level, tune, pcm, rate} how strong the octaves are in a piece of a recording and when the piano plays it.
@@ -106,7 +125,7 @@ export function createDesk(answer) {
       bodyFor(rate / fewer(rate));
       tuneUp(rate / fewer(rate), 0);
     },
-    sound: ({ file, left, right, rate, begins }) => sounds.set(file, { left, right, rate, begins }),
+    sound: ({ file, ...sound }) => sounds.set(file, kept(sound)),
     forget: ({ files }) => files.forEach((file) => sounds.delete(file)),
     open({ id, rate, strikes, feet, from, level = 1, tune = 1 }) {
       const by = fewer(rate);
