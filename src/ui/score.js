@@ -2,6 +2,7 @@
 // lazily, the first time a score renders) and keep the MusicXML / MIDI
 // download links fresh (old Blob URLs are revoked). The PDF is made when it is
 // asked for.
+import { currentLanguage, vietnamese } from '../i18n.js';
 import { loadScript } from '../audio/load-script.js';
 import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
@@ -72,7 +73,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
   let osmd = null;
   const files = [links.xml, links.midi, links.played].filter(Boolean);
   let urls = [];
-  let written = null; // {music, title, xml, pdf}: what the downloads hold; pdf: the URL of it once it is made
+  let written = null; // {music, title, full, xml, pdf}: what the downloads hold; full: the title with the version; pdf: the URL of it once it is made
   let token = 0; // bumped by every render and clear: older renders stop drawing
   let inflight = Promise.resolve(); // one OSMD load/render at a time
 
@@ -200,7 +201,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     if (!loaded || !drawnWidth || !el.clientWidth || printing) return;
     rename();
     redraw(true);
-    if (written.title) document.title = fileName(written.title); // a printer that saves a PDF calls it so
+    if (written.full) document.title = fileName(written.full); // a printer that saves a PDF calls it so
   });
   window.addEventListener('afterprint', () => {
     if (!printing) return;
@@ -239,7 +240,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
         const mine = written;
         askForPdf();
         await painted();
-        const file = await pdfOf(await pagesOf(mine.xml), mine.title);
+        const file = await pdfOf(await pagesOf(mine.xml), mine.full);
         if (mine !== written) continue;
         mine.pdf = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
         urls.push(mine.pdf);
@@ -253,7 +254,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     if (!written?.pdf) return;
     const a = document.createElement('a');
     a.href = written.pdf;
-    a.download = `${fileName(written.title)}.pdf`;
+    a.download = `${fileName(written.full)}.pdf`;
     a.click();
   };
 
@@ -314,14 +315,15 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
 
   /** Fill the downloads. */
   const fill = (arr, title = '') => {
-    const xml = toXml(arr, { title });
+    const full = arr.easy ? `${title} (${currentLanguage() === 'vi' ? vietnamese('easy') : 'easy'})` : title; // on the sheet and on its files
+    const xml = toXml(arr, { title: full });
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
-    const base = fileName(title);
+    const base = fileName(full);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMid(arr)], { type: 'audio/midi' }), `${base}.mid`);
-    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), `${base} (as played).mid`);
-    written = { music: arr, title, xml, pdf: '' };
+    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), `${fileName(title)} (as played).mid`);
+    written = { music: arr, title, full, xml, pdf: '' };
     askForPdf();
     return xml;
   };

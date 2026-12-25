@@ -81,6 +81,13 @@ function inThirds(divs) {
   return thirds >= Math.max(ENOUGH, OFTEN * all.length) && thirds > THIRDS * (thirds + halves);
 }
 
+/** Notes that already stand on places of the sheet, as in the easy version. */
+const onGrid = (positions, off) => new Map(positions.map((p) => {
+  const beat = Math.floor(p + 1e-4);
+  const inside = p - beat;
+  return [p, beat * DIVISIONS + (off > 0.5 && Math.abs(inside - off) < 1e-3 ? DIVISIONS / 2 : Math.round(inside * 2 * DIVISIONS) / 2)];
+}));
+
 /** Whether a rolled chord gets its sign. Nobody can strike more than a tenth at once, and three notes one by one are meant so. */
 const isSlow = ({ from, to, notes }) => notes.length > 2 && to - from >= SLOW_ROLL;
 
@@ -89,7 +96,7 @@ const isSlow = ({ from, to, notes }) => notes.length > 2 && to - from >= SLOW_RO
  * right hand, 5 = bass and 6 = chords in the left hand. Voices 2 and 6 are
  * only used where the hand really plays two rhythms at once.
  * @param {Arrangement} arr
- * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean, compound:boolean, seconds:(div:number)=>number}} measure = divisions in a bar;
+ * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean, off:number, compound:boolean, seconds:(div:number)=>number}} measure = divisions in a bar;
  *   tune = the melody alone; compound = its beats are thirds nearly all the time: 12/8, or 9/8; seconds = when a written position was played in the recording
  */
 export function engrave(arr) {
@@ -102,7 +109,7 @@ function write(arr) {
   const all = [...arr.melody, ...arr.voicing, ...arr.bass];
   const named = arr.chords.filter((s) => s.chord.symbol !== '');
   const starts = [...all, ...named].map((x) => x.start);
-  if (!starts.length) return { keys: [{ div: 0, key: arr.key ?? { tonic: 0, mode: 'major' } }], voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, compound: false, seconds: () => 0 };
+  if (!starts.length) return { keys: [{ div: 0, key: arr.key ?? { tonic: 0, mode: 'major' } }], voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, off: 0.5, compound: false, seconds: () => 0 };
   const clock = beatClock(arr.beats, arr.bpm || 120, Math.min(...starts));
 
   const isLead = new Set([...arr.melody, ...arr.bass]);
@@ -119,12 +126,12 @@ function write(arr) {
     else g.pos = lead.pos;
   }
   const positions = lined.map((g) => g.pos);
-  const off = swung([...new Set(positions)]); // a strike of both hands is one strike
+  const off = arr.grid?.off ?? swung([...new Set(positions)]); // a strike of both hands is one strike
   const hands = new Map();
   for (const [hand, list] of [[1, groups.left], [2, groups.right]]) for (const g of list) hands.set(g.pos, (hands.get(g.pos) ?? 0) | hand);
-  const { snap } = together(positions, off, arr.bpm || 120, hands);
+  const snap = arr.grid ? onGrid(positions, off) : together(positions, off, arr.bpm || 120, hands).snap;
 
-  const compound = off === 0.5 && inThirds([...snap.values()]);
+  const compound = arr.grid?.compound ?? (off === 0.5 && inThirds([...snap.values()]));
 
   // Bar 1 starts on beat 1; notes before it are a pickup in a bar of their own.
   const { perBar, first } = arr.bar ?? barlines(arr, clock);
@@ -171,5 +178,5 @@ function write(arr) {
       keys.push({ div, key: k.key });
     }
   }
-  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, compound, seconds };
+  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, off, compound, seconds };
 }

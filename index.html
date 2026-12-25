@@ -144,6 +144,10 @@
       <section class="tx-score card" id="tx-score-area" aria-labelledby="tx-score-heading">
         <div class="tx-score-head">
           <h3 id="tx-score-heading">Piano score</h3>
+          <div id="tx-version" class="jz-seg tx-version" role="radiogroup" aria-label="Version of the sheet" hidden>
+            <label><input class="visually-hidden" type="radio" name="tx-version" value="full" checked> Full</label>
+            <label><input class="visually-hidden" type="radio" name="tx-version" value="easy"> Easy</label>
+          </div>
           <button id="tx-dl-pdf" class="btn primary" type="button" disabled>Download PDF</button>
           <details id="tx-tools" class="tx-tools">
             <summary>Tempo, name and more downloads</summary>
