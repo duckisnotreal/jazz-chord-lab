@@ -25,7 +25,7 @@ const LOST = 3000; // ms without a word from there, the first time
 const EARLY = 5; // places at the beginning of a song that are compared with the recording
 const LATER = 12; // and in the rest of it
 
-/** Where the sound is worked out: beside the page, or in it when the browser cannot do that. */
+/** Where the sound is worked out: beside the page, or in it when the browser cannot do that. It says when it is done with something. */
 function createLine(onAnswer) {
   let send = null;
   let worker = null;
@@ -231,6 +231,10 @@ export function createPianist() {
       /** Until when there is sound, on the clock of the speakers. */
       get reaches() {
         return reaches;
+      },
+      /** Whether it has played everything there is. */
+      get done() {
+        return zero !== null && taken > 0 && from + taken * seconds >= ends;
       },
       /** Ask for sound as far ahead as it is needed. */
       pump() {

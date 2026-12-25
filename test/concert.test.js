@@ -149,7 +149,8 @@ test('desk: the nearest recording plays until the right one is here; two perform
   assert.deepEqual(choose({ midi: 72, touch: 90 }, (f) => has.has(f)), { from: 72, layer: 93 });
   assert.equal(choose({ midi: 72, touch: 90 }, () => false), null);
   const answers = [];
-  const desk = createDesk((message, give) => answers.push({ ...message, give }));
+  let done = 0;
+  const desk = createDesk((message, give) => (message.done ? done++ : answers.push({ ...message, give })));
   desk({ do: 'open', id: 0, rate: RATE, strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0 });
   desk({ do: 'more', id: 0 });
   assert.ok(dB(power(answers.pop().left, 0, 0.5), 1) > -40, 'a simple tone when there is no recording at all');
@@ -164,6 +165,7 @@ test('desk: the nearest recording plays until the right one is here; two perform
   desk({ do: 'more', id: 1 });
   desk({ do: 'more', id: 2 });
   assert.deepEqual(answers.map((x) => x.id), [1, 2, 1, 2]);
+  assert.equal(done, 11, 'it says when it is done with something: a busy worker is not a dead one');
   assert.equal(answers[0].left.length, BLOCK);
   assert.equal(answers[0].give.length, 2);
   assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
@@ -187,7 +189,7 @@ test('desk: speakers with a very high rate get points between, without edges', (
 
 test('desk: a piece of the recording is compared with the same notes on this piano', () => {
   const answers = [];
-  const desk = createDesk((message) => answers.push(message));
+  const desk = createDesk((message) => message.done || answers.push(message));
   desk({ do: 'sound', file: fileOf(57, 61), ...sent(recordingOf(220)) });
   const pcm = Float32Array.from({ length: 32768 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 220 * i) / 22050));
   desk({ do: 'compare', id: 7, strikes: [{ midi: 57, start: 3, until: 9, touch: 61 }], at: 3, level: 1, tune: 1, pcm, rate: 22050 });

@@ -173,9 +173,15 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     lane.unheard = hear === 'recording';
     lane.gain.value = 0;
     await lane.ready;
-    if (run !== mine || mine.next !== lane) return;
+    const off = () => run !== mine || mine.next !== lane;
+    if (off()) return;
     const begins = mine.time + from - mine.from;
     lane.begin(begins);
+    // On a slow device its first blocks may be over already: it has to catch up first.
+    while (!lane.done && lane.reaches < ctx.currentTime + THERE) {
+      await new Promise((resolve) => setTimeout(resolve, EVERY));
+      if (off()) return;
+    }
     const at = Math.max(ctx.currentTime + 0.01, begins);
     lane.gain.setValueAtTime(0, at);
     lane.gain.setTargetAtTime(1, at, SWITCH);
@@ -188,13 +194,13 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   const settle = () => {
     const { lane, next, ctx } = run;
     for (const x of [lane, next]) if (x) x.unheard = hear === 'recording';
-    const right = lane?.notes === notes && lane.reaches > ctx.currentTime - BEHIND;
+    const right = lane?.notes === notes && (lane.done || lane.reaches > ctx.currentTime - BEHIND);
     if (right && next) {
       next.end(); // changed again
       run.next = null;
     } else if (!right && next?.notes !== notes) join();
     if (hear === 'recording') letHear('recording');
-    else if (lane?.notes === notes && lane.reaches > ctx.currentTime + THERE) letHear('piano');
+    else if (lane?.notes === notes && (lane.done || lane.reaches > ctx.currentTime + THERE)) letHear('piano');
     tellWait(hear !== 'recording' && (run.lane?.notes !== notes || way.now !== 'piano'));
   };
 

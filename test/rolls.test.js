@@ -87,3 +87,10 @@ test('a crushed note is a grace note, also when it is the higher one', () => {
   const { voices } = engrave({ bpm: 60, beats: [0, 1, 2, 3, 4], bar: { perBar: 4, first: 0 }, key: { tonic: 0, mode: 'major' }, chords: [], split: 60, melody, voicing, bass });
   assert.deepEqual(voices[1].map((e) => [e.startDiv, midis(e.grace ?? []), midis(e.notes)]), [[12, [80], [79]], [24, [], [72]]]);
 });
+
+test('rollsIn: a fast broken chord that rings in the pedal is a run, not rolled chords', () => {
+  const up = [36, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84].map((midi, i) => n(midi, i * 0.08, 2));
+  assert.equal(rollsIn(up).size, 0);
+  const alone = [48, 55, 64, 72].map((midi, i) => n(midi, 3 + i * 0.05, 2));
+  assert.equal(rollsIn([...up, ...alone]).size, 4, 'one that stands alone is rolled');
+});

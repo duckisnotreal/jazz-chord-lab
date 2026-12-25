@@ -47,9 +47,9 @@ class Param {
 let clock; // the audio context of the test
 /**
  * A browser without any sound, but with a clock. Its worker answers each request for a block after a moment; the block says
- * which key was struck: the notes of a song in these tests are all the same key.
+ * which key was struck: the notes of a song in these tests are all the same key. firstMs: for the first block of each performance.
  */
-function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, dead = () => false } = {}) {
+function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: (began += 1e6) });
   t.after(() => mock.timers.reset());
   const log = { workers: [], asked: [], fetched: [], sources: [] };
@@ -65,6 +65,7 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, dead = () => fal
         log.workers.push(this);
         this.number = log.workers.length;
         this.keys = new Map();
+        this.begun = new Set();
         setTimeout(() => this.onmessage?.({ data: { ready: true } }), readyMs);
       }
       postMessage(message) {
@@ -74,7 +75,9 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, dead = () => fal
         if (message.do !== 'more' || !this.keys.has(message.id) || dead(this)) return;
         const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
         left[0] = this.keys.get(message.id);
-        setTimeout(() => this.over || this.onmessage({ data: { id: message.id, left, right } }), blockMs);
+        this.free = Math.max(this.free ?? 0, Date.now()) + (this.begun.has(message.id) ? blockMs : firstMs); // one after the other
+        this.begun.add(message.id);
+        setTimeout(() => this.over || this.onmessage({ data: { id: message.id, left, right } }), this.free - Date.now());
       }
       terminate() {
         this.over = true;
@@ -197,7 +200,7 @@ test('player: the sheet, what was heard and the recording, one after the other w
 });
 
 test('player: at the end of a recording that goes on after the last note there is nothing to wait for', async (t) => {
-  const { wait } = browser(t);
+  const { log, wait } = browser(t);
   const { player, states } = song(40, 5);
   player.seek(30);
   player.play();
@@ -205,6 +208,26 @@ test('player: at the end of a recording that goes on after the last note there i
   assert.ok(player.playing && states.time > 31, `${states.time}`);
   await wait(10500);
   assert.equal(states.on, false, 'and it ends');
+  assert.equal(log.asked.filter((m) => m.do === 'open').length, 1, 'a piano that has played everything is not replaced');
+});
+
+test('player: on a slow device the sound that was there goes on until the other can be heard', async (t) => {
+  const { heard, wait } = browser(t, { firstMs: 1200, blockMs: 100 });
+  const { player, states } = song();
+  player.play();
+  await wait(2500);
+  assert.equal(heard(), '60');
+  player.listenTo('played');
+  await wait(300);
+  assert.equal(states.waits, true);
+  assert.deepEqual((await wait(4000)).filter((x) => !x), [], 'never silent');
+  assert.equal(heard(), '72');
+  assert.equal(states.waits, false);
+  player.listenTo('recording');
+  await wait(200);
+  player.listenTo('sheet');
+  assert.deepEqual((await wait(4000)).filter((x) => !x), [], 'nor from the recording to the piano');
+  assert.equal(heard(), '60');
 });
 
 test('player: a recording of a string that is on its way is fetched again when it is needed for longer', async (t) => {

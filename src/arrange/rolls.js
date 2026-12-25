@@ -10,6 +10,8 @@ const NEXT = 0.07; // s from one finger to the next
 const NEXT_OF_MANY = 0.095; // s, when there are three or more
 const STEP = 3; // semitones between them on average; a run goes in smaller steps
 const HELD = 0.12; // s after the last note is struck all are still down
+const PACE = 1.4; // times the time between its notes: what is nearer before and after a chord belongs to the same run
+const FINGERS = 10;
 const BRUSHED = 0.1; // s, a crushed note is shorter
 const STAYS = 0.2; // s, and its neighbour at least this long; when both are short, both belong to a short chord
 
@@ -33,12 +35,21 @@ export function rollsIn(notes) {
     const quick = strikes.length > 2 || strikes[1].t - strikes[0].t < NEXT;
     return quick && highest(all) - lowest(all) >= STEP * (all.length - 1) && all.every((x) => x.end > strikes.at(-1).t + HELD);
   };
+  /** Broken chords in the pedal: the notes go on at the same pace before and after. */
+  const inRun = (i, j) => {
+    const near = (PACE * (list[j - 1].t - list[i].t)) / (j - 1 - i);
+    return i > 0 && j < list.length && list[i].t - list[i - 1].t < near && list[j].t - list[j - 1].t < near;
+  };
   for (let i = 0; i < list.length; ) {
     let j = i + 1;
     while (j < list.length && list[j].t - list[j - 1].t < NEXT_OF_MANY && lowest(list[j].notes) > highest(list[j - 1].notes)) j++;
+    if (list.slice(i, j).flatMap((s) => s.notes).length > FINGERS) {
+      i = j; // a run
+      continue;
+    }
     // The last notes may go on with something else: the longest beginning that is a chord.
     while (j - i > 1 && !isChord(list.slice(i, j))) j--;
-    if (j - i > 1) {
+    if (j - i > 1 && !inRun(i, j)) {
       const all = list.slice(i, j).flatMap((s) => s.notes);
       const roll = { from: list[i].t, to: Math.max(...all.map((x) => x.start)), notes: all };
       for (const x of all) out.set(x, roll);

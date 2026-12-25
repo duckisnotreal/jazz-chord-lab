@@ -93,7 +93,8 @@ function simple() {
  * {do:'open', id, rate, strikes, feet, from, level, tune} a performance (there may be some at a time); {do:'more', id} its
  * next block; {do:'close', id};
  * {do:'compare', id, strikes, at, level, tune, pcm, rate} how strong the octaves are in a piece of a recording and when the piano plays it.
- * @param {(message:{id:number, left?:Float32Array, right?:Float32Array, ours?:number[], wide?:number, theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
+ * After each message it answers {done}, what the message was.
+ * @param {(message:{id?:number, done?:string, left?:Float32Array, right?:Float32Array, ours?:number[], wide?:number, theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
  * @returns {(message:any)=>void}
  */
 export function createDesk(answer) {
@@ -149,5 +150,8 @@ export function createDesk(answer) {
       answer({ id, ours: octavesOf(left.map((x, i) => (x + right[i]) / 2), 2 * rate), wide: widthOf(left, right), theirs: octavesOf(pcm, rate) });
     },
   };
-  return (message) => work[message.do](message);
+  return (message) => {
+    work[message.do](message);
+    answer({ done: message.do }); // busy for long perhaps, but alive
+  };
 }
