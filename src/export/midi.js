@@ -94,6 +94,35 @@ export function writeMidi({ bpm, perBar, swing }, parts) {
   return new Uint8Array(bytes);
 }
 
+const PEDAL = 64;
+/**
+ * What was heard as a MIDI file: every note at its own time and as hard as it was struck, with the pedal. A quarter is
+ * half a second, so nothing is moved to a beat.
+ * @param {{start:number, end:number, midi:number, amp:number}[]} notes @param {{start:number, end:number}[]} [pedal]
+ * @returns {Uint8Array}
+ */
+export function playedMidi(notes, pedal = []) {
+  const tick = (s) => Math.max(0, Math.round(s * 2 * TICKS));
+  const events = [];
+  const sounding = new Map(); // key -> its last note: a key goes up before it is struck again
+  for (const x of [...notes].sort((a, b) => a.start - b.start)) {
+    const on = tick(x.start);
+    const before = sounding.get(x.midi);
+    if (before && before.tick > on) before.tick = on;
+    const off = { tick: Math.max(on + 1, tick(x.end)), order: 0, bytes: [0x80, x.midi, 0] };
+    sounding.set(x.midi, off);
+    events.push({ tick: on, order: 2, bytes: [0x90, x.midi, Math.max(1, Math.min(127, Math.round(127 * x.amp)))] }, off);
+  }
+  for (const { start, end } of pedal) {
+    events.push({ tick: tick(start), order: 1, bytes: [0xb0, PEDAL, 127] }, { tick: Math.max(tick(start) + 1, tick(end)), order: 0, bytes: [0xb0, PEDAL, 0] });
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const conductor = track([{ tick: 0, bytes: [0xff, 0x51, 0x03, 0x07, 0xa1, 0x20] }]); // 120 quarters a minute
+  const name = text('Piano');
+  const piano = track([{ tick: 0, bytes: [0xff, 0x03, name.length, ...name] }, { tick: 0, bytes: [0xc0, 0] }, ...events]);
+  return new Uint8Array([...chunk('MThd', [0, 1, 0, 2, (TICKS >> 8) & 0xff, TICKS & 0xff]), ...conductor, ...piano]);
+}
+
 /**
  * Write the arrangement as a type-1 MIDI file.
  * @param {Arrangement} arr

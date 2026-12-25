@@ -3,6 +3,7 @@
 import { blockFor, createDesk } from './concert-desk.js';
 import { dampingOf, fileOf, layerFor, ratioOf, recordedFor } from './grand.js';
 import { firstSound } from './room.js';
+import { SPAN, placesIn, toneBetween } from './tone.js';
 
 /** @typedef {{midi:number, start:number, until:number, touch:number}} Strike */
 /** @typedef {{strikes:Strike[], feet:{start:number, end:number}[], level:number, tune?:number}} Performance strikes and feet in the order of time */
@@ -21,6 +22,8 @@ const RINGS_ON = 6; // times the damping: then nothing is left of a string
 const END = 0.03; // s to fade a recording that is cut
 const FAST = 0.012; // s to fade in and out
 const LOST = 2000; // ms without an answer, the first time
+const EARLY = 5; // places at the beginning of a song that are compared with the recording
+const LATER = 12; // and in the rest of it
 
 /** Where the sound is worked out: beside the page, or in it when the browser cannot do that. */
 function createLine(onAnswer) {
@@ -76,7 +79,8 @@ export function createPianist() {
   const coming = new Map(); // file -> seconds
   const failed = new Set();
 
-  const answered = (message) => lane?.take(message);
+  let likeness = null; // the song whose recording the piano is compared with
+  const answered = (message) => (message.ours ? likeness?.take(message) : lane?.take(message));
   const send = (message, give) => {
     line ??= createLine(answered);
     line.send(message, give);
@@ -95,6 +99,7 @@ export function createPianist() {
         coming.delete(next.file);
         fetchNext();
         lane?.pump();
+        likeness?.pump();
       });
     }
   };
@@ -210,6 +215,7 @@ export function createPianist() {
         else give(k, left, right);
         first();
         mine.pump();
+        likeness?.pump();
       },
       /** The first block is heard at this time (of the audio clock). */
       begin(at) {
@@ -236,6 +242,7 @@ export function createPianist() {
       line.end();
       line = null;
       here.clear();
+      likeness?.again();
       const k = zero === null ? 0 : Math.max(taken, Math.ceil((ctx.currentTime - zero) / seconds));
       [asked, taken, checked] = [k, k, 0];
       queue = [...order].map((file) => ({ file, seconds: all.get(file) }));
@@ -261,9 +268,54 @@ export function createPianist() {
       queue = [...new Set(files.filter((_, i) => strikes[i].start < SOON))].map((file) => ({ file, seconds: all.get(file) }));
       fetchNext();
     },
+    /**
+     * Compare the piano with the recording of the same notes, a few places at the beginning first, the others as their
+     * sounds arrive. Nothing waits for it.
+     * @param {Performance} performance @param {{pcm:Float32Array, sr:number, gain:number}} recording gain: how loud it is played
+     * @param {(tone:{octaves:number[], level:number}, last:boolean)=>void} onTone more than once: it gets better
+     */
+    compare({ strikes, level, tune = 1 }, { pcm, sr, gain }, onTone) {
+      const id = ++ids;
+      const length = pcm.length / sr;
+      const early = placesIn(strikes, 0, Math.min(SOON, length), EARLY);
+      const places = [...early, ...placesIn(strikes, SOON, length, LATER)].map((x) => ({ ...x, needs: [...needs(x.strikes).all.keys()] }));
+      const n = Math.round(SPAN * sr);
+      const pieces = [];
+      let busy = false;
+      likeness = {
+        pump() {
+          if (busy) return;
+          const k = places.findIndex((x) => x.needs.every((file) => here.has(file) || failed.has(file)));
+          if (k < 0) return;
+          const [{ at, strikes: some }] = places.splice(k, 1);
+          const first = Math.round(at * sr);
+          const piece = pcm.slice(first, first + n);
+          busy = true;
+          send({ do: 'compare', id, strikes: some, at: first / sr, level, tune, pcm: piece, rate: sr }, [piece.buffer]);
+        },
+        take({ id: whose, ours, theirs }) {
+          if (whose !== id) return;
+          busy = false;
+          pieces.push({ ours, theirs: theirs.map((x) => x * gain * gain) });
+          const tone = pieces.length >= Math.min(EARLY, early.length) && toneBetween(pieces);
+          if (tone) onTone(tone, !places.length);
+          if (!lane) likeness.pump(); // while it plays: one for each block of sound
+        },
+        again() {
+          busy = false;
+        },
+      };
+      if (!navigator.connection?.saveData && !lane) {
+        const { files, all } = needs(strikes);
+        queue.push(...[...new Set(files.filter((_, i) => strikes[i].start < SOON))].map((file) => ({ file, seconds: all.get(file) })));
+        fetchNext();
+      }
+      likeness.pump();
+    },
     /** Another song: nothing is to be fetched for the old one. */
     forget() {
       queue = [];
+      likeness = null;
     },
   };
 }

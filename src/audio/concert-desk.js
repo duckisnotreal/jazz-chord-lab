@@ -3,6 +3,7 @@
 import { BLOCK, bodyFor, createConcert } from './concert.js';
 import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, loudnessOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
+import { octavesOf } from './tone.js';
 
 /**
  * The recording that plays a note: the right one, or the nearest that is here by now.
@@ -69,8 +70,9 @@ function simple() {
 
 /**
  * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, begins} a recording; {do:'forget', files};
- * {do:'open', id, rate, strikes, feet, from, level, tune} a performance; {do:'more', id} its next block; {do:'close'}.
- * @param {(message:{id:number, left:Float32Array, right:Float32Array}, give:ArrayBuffer[])=>void} answer
+ * {do:'open', id, rate, strikes, feet, from, level, tune} a performance; {do:'more', id} its next block; {do:'close'};
+ * {do:'compare', id, strikes, at, level, tune, pcm, rate} how strong the octaves are in a piece of a recording and when the piano plays it.
+ * @param {(message:{id:number, left?:Float32Array, right?:Float32Array, ours?:number[], theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
  * @returns {(message:any)=>void}
  */
 export function createDesk(answer) {
@@ -82,6 +84,17 @@ export function createDesk(answer) {
     clearTimeout(later);
     later = setTimeout(() => bodyFor(rate), wait);
   };
+  /** Who plays a strike. */
+  const voices = (level, tune) => (x) => {
+    const found = choose(x, (file) => sounds.has(file));
+    if (!found) return { recording: simple(), ratio: tune * 2 ** ((x.midi - TONE.midi) / 12), gain: level * 10 ** (loudnessOf(x.touch) / 20), bright: 0 };
+    return {
+      recording: sounds.get(fileOf(found.from, found.layer)),
+      ratio: tune * ratioOf(found.from, x.midi),
+      gain: level * levelOf(found.from, found.layer, x.touch),
+      bright: brightnessOf(found.layer, x.touch),
+    };
+  };
   const work = {
     warm({ rate }) {
       bodyFor(rate / fewer(rate), false);
@@ -90,18 +103,8 @@ export function createDesk(answer) {
     sound: ({ file, left, right, rate, begins }) => sounds.set(file, { left, right, rate, begins }),
     forget: ({ files }) => files.forEach((file) => sounds.delete(file)),
     open({ id, rate, strikes, feet, from, level = 1, tune = 1 }) {
-      const voiceFor = (x) => {
-        const found = choose(x, (file) => sounds.has(file));
-        if (!found) return { recording: simple(), ratio: tune * 2 ** ((x.midi - TONE.midi) / 12), gain: level * 10 ** (loudnessOf(x.touch) / 20), bright: 0 };
-        return {
-          recording: sounds.get(fileOf(found.from, found.layer)),
-          ratio: tune * ratioOf(found.from, x.midi),
-          gain: level * levelOf(found.from, found.layer, x.touch),
-          bright: brightnessOf(found.layer, x.touch),
-        };
-      };
       const by = fewer(rate);
-      open = { id, concert: createConcert({ rate: rate / by, strikes, feet, from, voiceFor, dampingOf }), widen: by > 1 ? createWidener(by) : (x) => x };
+      open = { id, concert: createConcert({ rate: rate / by, strikes, feet, from, voiceFor: voices(level, tune), dampingOf }), widen: by > 1 ? createWidener(by) : (x) => x };
       tuneUp(rate / by, TUNE_UP);
     },
     more({ id }) {
@@ -112,6 +115,14 @@ export function createDesk(answer) {
     close() {
       open = null;
       clearTimeout(later);
+    },
+    compare({ id, strikes, at, level = 1, tune = 1, pcm, rate }) {
+      // Twice the rate: or the highest tones would fold back.
+      const concert = createConcert({ rate: 2 * rate, strikes, feet: [], from: at, voiceFor: voices(level, tune), dampingOf, plain: true });
+      const sides = [new Float32Array(2 * pcm.length), new Float32Array(2 * pcm.length)];
+      for (let i = 0; i < sides[0].length; i += BLOCK) concert.next().forEach((x, c) => sides[c].set(x.subarray(0, sides[c].length - i), i));
+      const [left, right] = sides.map((x) => octavesOf(x, 2 * rate));
+      answer({ id, ours: left.map((x, b) => (x + right[b]) / 2), theirs: octavesOf(pcm, rate) }); // what each ear hears
     },
   };
   return (message) => work[message.do](message);

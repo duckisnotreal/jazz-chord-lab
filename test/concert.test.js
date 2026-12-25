@@ -140,3 +140,15 @@ test('desk: speakers with a very high rate get points between, without edges', (
   assert.equal(all.length, 2000);
   for (let i = 10; i < 2000; i++) assert.ok(Math.abs(all[i] - wave(i / 2 - 2)) < 1e-3, `at ${i}`);
 });
+
+test('desk: a piece of the recording is compared with the same notes on this piano', () => {
+  const answers = [];
+  const desk = createDesk((message) => answers.push(message));
+  desk({ do: 'sound', file: fileOf(57, 61), ...recordingOf(220) });
+  const pcm = Float32Array.from({ length: 32768 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 220 * i) / 22050));
+  desk({ do: 'compare', id: 7, strikes: [{ midi: 57, start: 3, until: 9, touch: 61 }], at: 3, level: 1, tune: 1, pcm, rate: 22050 });
+  const [{ id, ours, theirs }] = answers;
+  assert.equal(id, 7);
+  for (const powers of [ours, theirs]) assert.equal(powers.indexOf(Math.max(...powers)), 2, 'an A at 220 Hz is in the octave around 250 Hz');
+  assert.ok(Math.abs(dB(theirs[2], 0.1 ** 2 / 4)) < 1, `${theirs[2]}`);
+});

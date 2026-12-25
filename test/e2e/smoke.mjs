@@ -110,6 +110,8 @@ const PARTS = {
     check(Boolean(xmlHref) && xmlHref.startsWith('blob:'), 'MusicXML download has a blob href');
     const midiHref = await page.getAttribute('#tx-dl-midi', 'href');
     check(Boolean(midiHref) && midiHref.startsWith('blob:'), 'MIDI download has a blob href');
+    const played = await page.evaluate(async () => [...new Uint8Array(await (await fetch(document.querySelector('#tx-dl-played').href)).arrayBuffer())]);
+    check(String.fromCharCode(...played.slice(0, 4)) === 'MThd' && played.length > 150, `the performance is there as MIDI (${played.length} bytes)`);
     const xml = await page.evaluate(async (u) => (await fetch(u)).text(), xmlHref);
     check(xml.includes('<score-partwise') && xml.includes('<harmony'), 'MusicXML has a score and chord symbols');
 

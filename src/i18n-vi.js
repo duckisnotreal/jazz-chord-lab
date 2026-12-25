@@ -220,6 +220,7 @@ export const ENTRIES = [
   ['No PDF this time. Try again', 'Chưa tạo được PDF. Thử lại'],
   ['Download MusicXML', 'Tải MusicXML'],
   ['Download MIDI', 'Tải MIDI'],
+  ['Download MIDI as played', 'Tải MIDI như bản thu'],
   ['Print', 'In'],
   ['The score appears here when listening stops or a file is analysed.', 'Bản nhạc sẽ hiện ở đây khi nghe xong hoặc phân tích xong file.'],
   ["A chord marked ? didn't match the recording when it was checked a second time. Listen to it before you trust it.", 'Hợp âm có dấu ? chưa khớp với bản thu khi kiểm tra lần thứ hai. Hãy nghe lại trước khi tin nó.'],

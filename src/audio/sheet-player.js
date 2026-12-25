@@ -5,6 +5,7 @@ import { asPlayed, feetOf, ringing, touches } from './grand.js';
 import { createPianist } from './pianist.js';
 import { createLimiter } from './room.js';
 import { likelyRate, wakeSound } from './sound.js';
+import { createTone } from './tone.js';
 
 /** @typedef {{start:number, end:number, until:number, midi:number, amp:number}} Played until = when the string is quiet: the foot holds it after the key */
 
@@ -13,6 +14,7 @@ const EVERY = 50; // ms
 const START = 0.08; // s
 const SWITCH = 0.02; // s, how fast one fades into the other
 const CHANGE = 0.25; // s ahead that the other notes begin
+const BETTER = 1.5; // s that a better tone takes: it is not to be noticed
 const LOUD = 0.075; // the recording is brought to the level of the sheet, a quiet microphone too
 const PEAK = 0.95;
 const AFTER = 0.8; // s after the last sound
@@ -93,8 +95,8 @@ export function recordingLevel(pcm) {
  */
 export function createSheetPlayer({ onTime, onState }) {
   /** @typedef {import('./pianist.js').Performance} Performance */
-  /** @type {{sheet:Performance|null, played:Performance|null, length:number, pcm:Float32Array|null, sr:number, level?:number}} */
-  const nothing = { sheet: null, played: null, length: 0, pcm: null, sr: 0 };
+  /** @type {{sheet:Performance|null, played:Performance|null, length:number, pcm:Float32Array|null, sr:number, level:number}} level: how loud the recording is played */
+  const nothing = { sheet: null, played: null, length: 0, pcm: null, sr: 0, level: 1 };
   let song = nothing;
   let sound = null; // the recording as an AudioBuffer, made when it is first played
   let hear = 'sheet';
@@ -102,6 +104,8 @@ export function createSheetPlayer({ onTime, onState }) {
   let run = null;
   let turn = 0; // raised by every start and stop
   let waiting = null; // play was asked for, the first sound of the piano is on its way: its lane
+  let notesHeard = null; // what the performance was made from
+  let tone = null; // what makes the piano sound like the one in the recording: for the heard performance
   const pianist = createPianist();
   /** Which notes the piano plays; it goes on, unheard, under the recording. */
   const notesOf = () => (hear === 'played' || (hear === 'recording' && run?.notes === 'played') ? 'played' : 'sheet');
@@ -131,7 +135,9 @@ export function createSheetPlayer({ onTime, onState }) {
     limiter.connect(ctx.destination);
     const heard = { piano: ctx.createGain(), recording: ctx.createGain() };
     for (const name in heard) heard[name].connect(limiter);
-    way = { ctx, heard };
+    const played = createTone(ctx, heard.piano);
+    played.set(tone, 0);
+    way = { ctx, heard, into: { sheet: heard.piano, played: played.input }, played };
     for (const name in heard) heard[name].gain.value = loud(name);
     return way;
   };
@@ -156,9 +162,9 @@ export function createSheetPlayer({ onTime, onState }) {
   /** Play from here, as soon as there is sound. */
   const start = async (ctx) => {
     const mine = turn;
-    const { heard } = wayOut(ctx);
+    const { heard, into } = wayOut(ctx);
     const notes = notesOf();
-    const lane = (waiting = pianist.open(ctx, heard.piano, song[notes], place));
+    const lane = (waiting = pianist.open(ctx, into[notes], song[notes], place));
     const from = place;
     const hurry = setInterval(lane.pump, EVERY);
     await lane.ready;
@@ -177,7 +183,7 @@ export function createSheetPlayer({ onTime, onState }) {
       if (from < sound.duration) {
         const source = ctx.createBufferSource();
         const level = ctx.createGain();
-        level.gain.value = song.level ??= recordingLevel(song.pcm);
+        level.gain.value = song.level;
         source.buffer = sound;
         source.connect(level).connect(recording);
         source.start(run.time, from);
@@ -192,12 +198,13 @@ export function createSheetPlayer({ onTime, onState }) {
   /** The piano goes on with other notes at the same place. */
   const change = async () => {
     const mine = run;
-    const { ctx, heard } = way;
+    const { ctx, into } = way;
     mine.next?.end();
     const from = now() + CHANGE;
-    const lane = pianist.open(ctx, heard.piano, song[notesOf()], from);
+    const notes = notesOf();
+    const lane = pianist.open(ctx, into[notes], song[notes], from);
     mine.next = lane;
-    mine.notes = notesOf();
+    mine.notes = notes;
     lane.gain.value = 0;
     await lane.ready;
     if (run !== mine || mine.next !== lane) return;
@@ -251,7 +258,7 @@ export function createSheetPlayer({ onTime, onState }) {
     /**
      * A new sheet. For the same recording it goes on where it was.
      * @param {{notes:Played[], feet:{start:number, end:number}[], length:number}} sheet
-     * @param {{notes:Played[], feet:{start:number, end:number}[]}} heard
+     * @param {{notes:any[], pedal?:{start:number, end:number}[]}} heard
      * @param {{pcm:Float32Array, sr:number, tune?:number}} src
      */
     load(sheet, heard, { pcm, sr, tune }) {
@@ -259,16 +266,28 @@ export function createSheetPlayer({ onTime, onState }) {
       const ctx = same && (run?.ctx ?? (waiting && way?.ctx));
       halt();
       if (!same) {
-        sound = null;
+        sound = tone = null;
+        way?.played.set(null, 0);
         pianist.forget();
         place = 0;
       }
       const length = Math.max(sheet.length, pcm.length / sr);
-      song = { sheet: performanceOf(sheet), played: performanceOf(heard, tune), length, pcm, sr, level: same ? song.level : undefined };
+      const known = same && notesHeard === heard.notes;
+      notesHeard = heard.notes;
+      const played = known ? song.played : performanceOf(heardNotes(heard.notes, heard.pedal), tune);
+      const level = same && song.level ? song.level : recordingLevel(pcm);
+      song = { sheet: performanceOf(sheet), played, length, pcm, sr, level };
       if (ctx) start(ctx);
       else {
         pianist.expect(song.sheet, likelyRate());
         onState(false);
+      }
+      if (pcm.length && !known) {
+        pianist.compare(played, { pcm, sr, gain: level }, (found) => {
+          const better = tone !== null;
+          tone = found;
+          way?.played.set(tone, better ? BETTER : undefined);
+        });
       }
       onTime(place);
     },
@@ -276,7 +295,8 @@ export function createSheetPlayer({ onTime, onState }) {
       pause();
       pianist.forget();
       song = nothing;
-      sound = null;
+      sound = tone = notesHeard = null;
+      way?.played.set(null, 0);
       place = 0;
     },
   };

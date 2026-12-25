@@ -88,14 +88,14 @@ export function bodyFor(rate, whole = true) {
 }
 
 /**
- * Without the strings that ring along when they are not worked out yet: see bodyFor().
- * @param {{rate:number, strikes:Strike[], feet:{start:number, end:number}[], from?:number, voiceFor:(x:Strike)=>Voice|null, dampingOf:(midi:number)=>number, mix?:{strings:number, hall:number}}} what
+ * Without the strings that ring along when they are not worked out yet: see bodyFor(). Plain: the struck strings only.
+ * @param {{rate:number, strikes:Strike[], feet:{start:number, end:number}[], from?:number, voiceFor:(x:Strike)=>Voice|null, dampingOf:(midi:number)=>number, mix?:{strings:number, hall:number}, plain?:boolean}} what
  *   strikes and feet in the order of time; from: where it begins, s; voiceFor: the recording for a strike, null when there is none
  */
-export function createConcert({ rate, strikes, feet, from = 0, voiceFor, dampingOf, mix = MIX }) {
-  const body = bodyFor(rate, false);
+export function createConcert({ rate, strikes, feet, from = 0, voiceFor, dampingOf, mix = MIX, plain = false }) {
+  const body = plain ? { hall: null, strings: null, rest: [] } : bodyFor(rate, false);
   const [STRINGS, HALL] = [10 ** (mix.strings / 20), 10 ** (mix.hall / 20)];
-  const room = createEcho(body.hall);
+  const room = body.hall && createEcho(body.hall);
   let voices = [];
   let next = 0;
   let foot = 0;
@@ -158,7 +158,7 @@ export function createConcert({ rate, strikes, feet, from = 0, voiceFor, damping
     },
     /** Whether anything still sounds or is to come. */
     get goesOn() {
-      return next < strikes.length || voices.length > 0 || pedals.length > 0 || room.rings;
+      return next < strikes.length || voices.length > 0 || pedals.length > 0 || Boolean(room?.rings);
     },
     /** The next block of sound. @returns {[Float32Array, Float32Array]} new arrays: they may be given away */
     next() {
@@ -195,7 +195,7 @@ export function createConcert({ rate, strikes, feet, from = 0, voiceFor, damping
         return false;
       });
 
-      room.through(out[0], out[1], (a, b) => {
+      room?.through(out[0], out[1], (a, b) => {
         for (let i = 0; i < BLOCK; i++) {
           out[0][i] += HALL * a[i];
           out[1][i] += HALL * b[i];

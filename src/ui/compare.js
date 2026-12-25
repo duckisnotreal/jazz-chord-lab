@@ -1,6 +1,6 @@
 // The bar at the bottom of the page: play the sheet, switch between it and the recording,
 // go to any place.
-import { createSheetPlayer, heardNotes, sheetNotes } from '../audio/sheet-player.js';
+import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
 import { clock } from './clock.js';
 
@@ -70,7 +70,7 @@ export function createCompare($, { score, onTime, onSeek }) {
         radios[0].checked = true;
         player.listenTo((hear = 'sheet'));
       }
-      player.load(sheet, heardNotes(heard.notes, heard.pedal), src);
+      player.load(sheet, heard, src);
       piano.prepare();
     },
     /** When a bar of the sheet starts, and the number of the bar that starts nearest to t. */
