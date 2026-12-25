@@ -8,7 +8,8 @@ export const ENTRIES = [
   ['Ear training', 'Luyện tai'],
   ['Band', 'Phối khí'],
   ['Sections', 'Các mục'],
-  ['For recordings of a piano alone. Singing or other instruments make the sheet less exact.', 'Dành cho bản thu chỉ có tiếng piano. Có giọng hát hoặc nhạc cụ khác thì bản nhạc sẽ kém chính xác hơn.'],
+  ['Sheet music from your piano recordings', 'Bản nhạc từ bản thu piano của bạn'],
+  ['Upload a recording of a piano alone and get the notes, the chord names and a clean score to print. Singing or other instruments make it less exact.', 'Tải lên bản thu chỉ có tiếng piano để nhận nốt nhạc, tên hợp âm và bản nhạc đẹp để in. Nếu có giọng hát hoặc nhạc cụ khác, kết quả sẽ kém chính xác hơn.'],
   ['Made by Liber', 'Sản phẩm của Liber'],
 
   // Login

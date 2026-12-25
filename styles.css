@@ -107,12 +107,6 @@ body {
   background: var(--metal);
 }
 
-.hint {
-  margin: 0;
-  padding: 0.9rem max(1.5rem, (100% - 69rem) / 2) 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
 
 main {
   flex: 1;
@@ -327,6 +321,12 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .tx-row input[type="url"] { flex: 1 1 16rem; min-width: 0; }
 .tx-or { flex: 1 0 100%; font-weight: 600; }
 
+/* What a visitor gets here, before anything else */
+.tx-promise { margin: 0.25rem 0 0.6rem; font-size: clamp(1.45rem, 6.4vw, 2.5rem); line-height: 1.15; }
+.tx-about { margin: 0 0 1.25rem; max-width: 46rem; color: var(--muted); }
+#transcribe:is(:not([data-stage="start"]), .listening) .tx-about { display: none; }
+#transcribe:is(:not([data-stage="start"]), .listening) .tx-promise { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Choosing a song: one large target */
 .tx-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 #tx-record { white-space: normal; }
@@ -375,14 +375,13 @@ input[type="url"], input[type="number"], .sheet-name input, select {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.2rem 0.6rem;
-  margin: 1rem 0 0;
+  margin: 0;
 }
 :is([data-stage="busy"], [data-stage="done"]) .tx-song { display: flex; }
 [data-stage="busy"] .tx-stay { display: block; }
 /* Nothing to show yet: only the keyboard */
 #transcribe:not([data-results="true"]) :is(.tx-hero, .tx-chart-wrap, .tx-score) { display: none; }
 #transcribe:not([data-results="true"]) .tx-piano { padding-top: clamp(9rem, 34vh, 17rem); }
-body:has(#transcribe[data-results="true"]) .hint { display: none; }
 /* The steps belong to the link */
 .tx-steps { display: none; }
 #transcribe[data-stage="start"]:not(.listening) :is(#tx-listen-form:focus-within, #tx-listen-form:has(#tx-link:not(:placeholder-shown))) ~ .tx-steps:not([hidden]) { display: flex; }
@@ -628,7 +627,6 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 @media (max-width: 600px) {
   main { padding: 1rem; }
   .site-header { padding: 0.75rem 1rem; }
-  .hint { padding: 0.5rem 1rem 0; }
   .site-footer { padding: 1rem; }
   .tx-row .btn { flex: 1 1 auto; }
   .tx-controls { width: 100%; }
@@ -671,7 +669,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; color: #000; }
   body { min-height: 0; padding-bottom: 0 !important; }
-  .site-header, .hint, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
+  .site-header, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, .tx-compare, .tx-score-note, .score-mark, #tx-unsure-note { display: none !important; }
