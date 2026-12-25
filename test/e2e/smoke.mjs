@@ -700,13 +700,14 @@ const PARTS = {
       const paper = document.createElement('div');
       paper.style.width = '1200px';
       document.body.append(paper);
-      const score = createScore(paper, { xml: document.createElement('a'), midi: document.createElement('a') });
+      const [xml, midi, pdf, name] = ['a', 'a', 'button', 'input'].map((tag) => document.createElement(tag));
+      const score = createScore(paper, { xml, midi, pdf, name });
       const out = [];
       for (const { quality, intervals } of CHORD_TYPES) {
-        for (const [root, name] of [[10, 'Bb'], [6, 'F#']]) {
+        for (const [root, letter] of [[10, 'Bb'], [6, 'F#']]) {
           const notes = [0, 2].flatMap((start) => intervals.map((x, i) => ({ midi: (i ? 60 : 36) + root + x, start, end: start + 1.9, amp: 0.7 })));
           const arr = arrange(notes, { bpm: 120 });
-          const symbol = name + quality;
+          const symbol = letter + quality;
           const chord = { ...arr.chords[0].chord, root, quality, bass: null, symbol, tones: intervals.map((x) => pc(root + x)) };
           await score.render({ ...arr, chords: [{ ...arr.chords[0], start: 0, end: 4, unsure: false, chord }] }, 'x');
           if (![...paper.querySelectorAll('svg text')].some((t) => t.textContent === prettySymbol(symbol))) out.push(symbol);
