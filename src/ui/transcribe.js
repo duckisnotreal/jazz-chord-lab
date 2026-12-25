@@ -444,7 +444,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(arr, cache.src);
+    compare.show(arr, cache.src, cache);
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;

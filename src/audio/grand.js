@@ -2,14 +2,13 @@
 // note, how loud and how bright, how long the string rings on, and how hard and
 // how long the notes of a song were played.
 import { pc } from '../music/theory.js';
-import { LOUDER, RECORDED } from './grand-levels.js';
+import { HIGH, LOUDER, RECORDED } from './grand-levels.js';
 
 const NAMES = { 0: 'C', 3: 'Eb', 6: 'Gb', 9: 'A' };
 /** The touches (1 soft to 127 hard) that were recorded. */
 export const LAYERS = Object.keys(LOUDER).map(Number);
-export const USUAL = 60; // the layer for single chords, and the first that is loaded
-const LOUDNESS = 0.25; // dB for each step of touch
-const BRIGHTNESS = 0.16; // dB of the high tones for each step away from the recorded touch
+export const USUAL = 61; // the layer for single chords, and the first that is loaded
+const BRIGHTNESS = 0.35; // dB of the high tones for each step away from the recorded touch
 const MOST = 5; // dB
 const SOFTEST = 12;
 const HARDEST = 124;
@@ -22,8 +21,17 @@ export const recordedFor = (midi) => nearest(RECORDED, midi);
 export const layerFor = (touch) => nearest(LAYERS, touch);
 export const fileOf = (from, layer) => `${layer}/${NAMES[from % 12]}${Math.floor(from / 12) - 1}.mp3`;
 
+/** How loud a touch is, in dB against the usual one: a string sounds with the square of the touch. */
+export const loudnessOf = (touch) => 40 * Math.log10(Math.max(1, touch) / USUAL);
 /** How loud (a factor) the recording of note `from` in this layer is played for a touch. */
-export const levelOf = (from, layer, touch) => 10 ** ((LOUDNESS * (touch - USUAL) - LOUDER[layer][RECORDED.indexOf(from)]) / 20);
+export const levelOf = (from, layer, touch) => 10 ** ((loudnessOf(touch) - LOUDER[layer][RECORDED.indexOf(from)]) / 20);
+/** Cents that a well tuned grand is above the even steps: its overtones are a little high, and octaves must not beat. */
+export function stretchOf(midi) {
+  const x = (midi - 63) / 45;
+  return x < 0 ? -13 * x * x : 6 * x + 20 * x ** 3;
+}
+/** How much faster (a factor) the recording of note `from` is played to sound as this key. */
+export const ratioOf = (from, midi) => 2 ** ((midi - from) / 12 + (stretchOf(midi) - HIGH[RECORDED.indexOf(from)]) / 1200);
 /** What the high tones need (dB) to sound like this touch and not like the recorded one. */
 export const brightnessOf = (layer, touch) => Math.max(-MOST, Math.min(MOST, BRIGHTNESS * (touch - layer)));
 /** How fast a string is quiet after its key is let go, in seconds: long strings take longer. */
@@ -45,7 +53,7 @@ export function touches(notes) {
   const calm = Math.min(1, WIDEST / Math.max(1, at(0.75) - at(0.25)));
   return {
     of: ({ amp }) => Math.min(HARDEST, Math.max(SOFTEST, heart + calm * (127 * amp - at(0.5)))),
-    level: 10 ** ((LOUDNESS * (MIDDLE - heart)) / 20),
+    level: 10 ** ((loudnessOf(MIDDLE) - loudnessOf(heart)) / 20),
   };
 }
 
@@ -80,5 +88,42 @@ export function ringing(notes, { chords, bars, pedal }) {
     until = Math.min(until, next.get(x.midi) ?? Infinity);
     next.set(x.midi, x.start);
     return { ...x, until: Math.max(until, x.start + 0.05) };
+  }).reverse();
+}
+
+const AFTER = 0.03; // s after the foot went up, until it is down again
+const SHORTEST = 0.1; // s
+/**
+ * When the foot is down: as it was heard; else, when there is a pedal, from each chord or bar to the next one.
+ * @param {{chords:{start:number}[], bars:number[], pedal:boolean|{start:number, end:number}[]}} song @param {number} length s
+ * @returns {{start:number, end:number}[]}
+ */
+export function feetOf({ chords, bars, pedal }, length) {
+  if (Array.isArray(pedal)) return pedal;
+  if (!pedal) return [];
+  const changes = [...new Set([...chords.map((s) => s.start), ...bars])].filter((t) => t < length).sort((a, b) => a - b);
+  return changes.map((t, i) => ({ start: t + CATCH + AFTER, end: (changes[i + 1] ?? length + LONGEST) + CATCH })).filter((p) => p.end - p.start > SHORTEST);
+}
+
+const TOGETHER = 0.02; // s: a pedal that goes down as the key goes up still catches the string
+/**
+ * The notes as they were heard, each with the time its string is quiet: the foot holds it after the key.
+ * @template {{start:number, end:number, midi:number}} T
+ * @param {T[]} notes by start @param {{start:number, end:number}[]} feet by start
+ * @returns {(T & {until:number})[]}
+ */
+export function asPlayed(notes, feet) {
+  const next = new Map(); // key -> when it is struck again
+  let p = feet.length - 1;
+  return [...notes].reverse().map((x) => {
+    while (p > 0 && feet[p].start > x.end + TOGETHER) p--;
+    // notes that begin earlier may end later: look around
+    let q = p;
+    while (q + 1 < feet.length && feet[q + 1].start <= x.end + TOGETHER) q++;
+    const foot = feet[q];
+    let until = foot && foot.start <= x.end + TOGETHER && x.end < foot.end ? foot.end : x.end;
+    until = Math.max(x.start + 0.05, Math.min(until, next.get(x.midi) ?? Infinity));
+    next.set(x.midi, x.start);
+    return { ...x, until };
   }).reverse();
 }

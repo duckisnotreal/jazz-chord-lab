@@ -1,6 +1,8 @@
 // Made by scripts/make-piano.mjs. The recorded notes of the piano, and for each touch (1 to 127) they were struck with:
 // how much louder (dB) the file of each note is than that note on an even keyboard, struck with touch 61.
 export const RECORDED = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108];
+/** Cents that each recorded string is above the even steps. */
+export const HIGH = [-25, -25, -17, -11, -6, -9, -6, -4, -2, -8, -2, -5, -1, -1, 0, -3, 1, 4, 3, 4, 7, 7, 10, 12, 9, 20, 17, 24, 35, 74];
 export const LOUDER = {
   30: [6.3, 5.2, 6.3, 6.4, 6.7, 6.2, 7.1, 7, 7.7, 6.9, 8.2, 8.4, 11, 9.3, 8.2, 12.6, 11.5, 12.9, 13.1, 14.1, 16.2, 10, 14.6, 13.8, 15, 16.8, 17.5, 15.8, 20.5, 19.2],
   40: [7.6, 6.3, 7.2, 6.8, 7.3, 6.8, 7.7, 8, 7.9, 7.2, 8.2, 9.1, 10, 9.5, 8.2, 11.7, 11.3, 11.9, 12.5, 13.6, 12.9, 9.3, 13.7, 14.1, 15, 16, 17.5, 15.1, 19.7, 19.6],

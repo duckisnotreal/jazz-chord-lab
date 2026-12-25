@@ -94,6 +94,7 @@ export function createEcho({ block, fft, parts }) {
   const before = [new Float32Array(block), new Float32Array(block)]; // the block before this one
   /** @type {({re:Float32Array, im:Float32Array}|null)[]} the spectra of what went in, the newest first */
   const went = [];
+  const spare = []; // spectra to be used again
   const outRe = new Float32Array(n);
   const outIm = new Float32Array(n);
   const silent = (x) => {
@@ -101,6 +102,11 @@ export function createEcho({ block, fft, parts }) {
     return true;
   };
   return {
+    /** Forget what went in. */
+    clear() {
+      spare.push(...went.splice(0));
+      for (const side of before) side.fill(0);
+    },
     /** Whether something still sounds in here. */
     get rings() {
       return went.some(Boolean);
@@ -113,14 +119,14 @@ export function createEcho({ block, fft, parts }) {
     through(left, right, give) {
       let now = null;
       if (![left, right, ...before].every(silent)) {
-        const old = went.length >= parts.length ? went.pop() : null;
-        now = old ?? { re: new Float32Array(n), im: new Float32Array(n) };
+        if (went.length >= parts.length) spare.push(went.pop());
+        now = spare.pop() || { re: new Float32Array(n), im: new Float32Array(n) };
         now.re.set(before[0]);
         now.re.set(left, block);
         now.im.set(before[1]);
         now.im.set(right, block);
         fft(now.re, now.im);
-      } else if (went.length >= parts.length) went.pop();
+      } else if (went.length >= parts.length) spare.push(went.pop());
       went.unshift(now);
       before[0].set(left);
       before[1].set(right);

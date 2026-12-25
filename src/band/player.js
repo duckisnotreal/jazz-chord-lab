@@ -15,7 +15,7 @@ const NOTES = {
   sax: { from: 'band/sax', files: ['D3', 'Gb3', 'Bb3', 'D4', 'Gb4', 'Bb4', 'D5'], level: 1.5, fade: 0.12 },
   trumpet: { from: 'band/trumpet', files: ['Bb3', 'D4', 'Gb4', 'Bb4', 'D5', 'Gb5'], level: 1.7, fade: 0.12 },
   strings: { from: 'band/strings', files: ['A3', 'Db4', 'F4', 'A4', 'Db5', 'F5', 'A5'], level: 0.8, fade: 0.35 },
-  piano: { from: 'piano/60', files: ['C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5', 'Eb5', 'Gb5', 'A5'], level: 0.75, fade: 0.25, even: (midi) => levelOf(midi, USUAL, USUAL) },
+  piano: { from: 'piano/61', files: ['C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5', 'Eb5', 'Gb5', 'A5'], level: 0.75, fade: 0.25, even: (midi) => levelOf(midi, USUAL, USUAL) },
 };
 const PITCH = { C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
 const midiOf = (name) => PITCH[name.slice(0, -1)] + 12 * (Number(name.at(-1)) + 1);

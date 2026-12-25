@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recordingLevel, sheetNotes } from '../src/audio/sheet-player.js';
+import { heardNotes, performanceOf, recordingLevel, sheetNotes } from '../src/audio/sheet-player.js';
 import { beatClock, beatTime } from '../src/analysis/rhythm.js';
 
 const near = (a, b, off = 1e-6) => assert.ok(Math.abs(a - b) <= off, `${a} is not ${b}`);
@@ -74,4 +74,15 @@ test('sheetNotes: every note knows the hand that plays it', () => {
   assert.ok(notes.filter((x) => x.midi >= 72).every((x) => x.cls === ''));
   assert.ok(notes.some((x) => x.cls === 'lh'));
   assert.ok(notes.filter((x) => x.cls === 'lh').every((x) => x.midi < 72));
+});
+
+test('heardNotes: every note at its own time, held by the pedal, struck as hard as it was heard', () => {
+  const notes = [{ start: 1.013, end: 1.2, midi: 64, amp: 0.3 }, { start: 0.991, end: 1.4, midi: 48, amp: 0.6 }, { start: 3, end: 3.1, midi: 64, amp: 0.45 }];
+  const heard = heardNotes(notes, [{ start: 1.1, end: 2.5 }]);
+  assert.deepEqual(heard.notes.map((x) => [x.start, x.until]), [[0.991, 2.5], [1.013, 2.5], [3, 3.1]]);
+  const { strikes, feet, tune, level } = performanceOf(heard, 1.01);
+  assert.equal(tune, 1.01);
+  assert.equal(feet.length, 1);
+  assert.ok(level > 0 && strikes[0].touch > strikes[2].touch && strikes[2].touch > strikes[1].touch);
+  assert.deepEqual(heardNotes([]).notes, []);
 });

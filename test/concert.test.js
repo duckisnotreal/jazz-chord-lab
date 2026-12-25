@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createEcho, prepareAnswer } from '../src/audio/echo.js';
+import { dice, hall, strings } from '../src/audio/resonance.js';
+import { BLOCK, createConcert } from '../src/audio/concert.js';
+import { choose, createDesk } from '../src/audio/concert-desk.js';
+import { fileOf } from '../src/audio/grand.js';
+
+const RATE = 32000;
+const random = dice(5);
+const noise = (n, fade = Infinity) => Float32Array.from({ length: n }, (_, i) => (2 * random() - 1) * Math.exp(-i / fade));
+const power = (x, from, to) => {
+  let sum = 0;
+  for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i++) sum += x[i] * x[i];
+  return sum / ((to - from) * RATE);
+};
+const dB = (a, b) => 10 * Math.log10(a / b);
+
+test('echo: the same as working it out the long way, and nothing for nothing', () => {
+  const block = 256;
+  const answer = [noise(700, 200), noise(700, 200)];
+  const sound = [noise(6 * block), noise(6 * block)].map((x) => x.fill(0, 600));
+  const echo = createEcho(prepareAnswer(answer, block));
+  const heard = [new Float32Array(6 * block), new Float32Array(6 * block)];
+  for (let b = 0; b < 6; b++) {
+    const part = (x) => x.subarray(b * block, (b + 1) * block);
+    echo.through(part(sound[0]), part(sound[1]), (l, r) => [l, r].forEach((x, c) => heard[c].set(x, b * block)));
+  }
+  for (const c of [0, 1]) {
+    for (let i = 0; i < 6 * block; i += 7) {
+      let sum = 0;
+      for (let k = 0; k <= i && k < 700; k++) sum += answer[c][k] * sound[c][i - k];
+      assert.ok(Math.abs(sum - heard[c][i]) < 1e-3, `side ${c} at ${i}`);
+    }
+  }
+  echo.through(new Float32Array(block), new Float32Array(block), () => {});
+  assert.equal(echo.rings, false);
+  echo.through(new Float32Array(block), new Float32Array(block), () => assert.fail('nothing sounds'));
+});
+
+test('strings and hall: they die away, low tones last, no two sides the same', () => {
+  for (const [name, make, long] of [['strings', strings, 3], ['hall', hall, 1]]) {
+    const [left, right] = make(RATE);
+    assert.ok(Math.abs(power(left, 0, left.length / RATE) * left.length + power(right, 0, right.length / RATE) * right.length - 2) < 1e-3, name);
+    assert.ok(power(left, long, long + 0.3) < power(left, 0.1, 0.4) / 5, `${name} dies away`);
+    assert.ok(Math.abs(left.at(-1)) < 1e-4, `${name} ends softly`);
+    let same = 0;
+    for (let i = 0; i < left.length; i++) same += left[i] * right[i];
+    assert.ok(Math.abs(same) < 0.9, `${name} is wide`);
+    assert.deepEqual(make(RATE)[0].subarray(0, 500), left.subarray(0, 500), 'the same for everybody');
+  }
+});
+
+const BEGINS = 60;
+/** A string: a tone with overtones that dies away. */
+function recordingOf(hz, seconds = 3) {
+  const tone = (i) => 12000 * Math.exp(-i / RATE) * (Math.sin((2 * Math.PI * hz * i) / RATE) + 0.4 * Math.sin((4 * Math.PI * hz * i) / RATE));
+  const left = Int16Array.from({ length: seconds * RATE }, (_, i) => (i < BEGINS ? 0 : tone(i - BEGINS)));
+  return { left, right: left, rate: RATE, begins: BEGINS };
+}
+const DRY = { strings: -200, hall: -200 };
+function play({ strikes, feet = [], from = 0, mix = DRY, seconds = 3, ratio = 1, recording = recordingOf(220), rate = RATE }) {
+  const concert = createConcert({ rate, strikes, feet, from, mix, voiceFor: () => ({ recording, ratio, gain: 1, bright: 0 }), dampingOf: () => 0.05 });
+  const n = Math.ceil((seconds * rate) / BLOCK);
+  const out = [new Float32Array(n * BLOCK), new Float32Array(n * BLOCK)];
+  for (let b = 0; b < n; b++) concert.next().forEach((x, c) => out[c].set(x, b * BLOCK));
+  return { left: out[0], right: out[1], concert };
+}
+
+test('concert: a note is its recording, moved to its key, and ends when the damper falls', () => {
+  const strikes = [{ midi: 57, start: 0.5, until: 1.5, touch: 60 }];
+  const { left } = play({ strikes });
+  assert.ok(power(left, 0, 0.49) < 1e-15);
+  const want = recordingOf(220).left;
+  for (const t of [0.6, 1, 1.4]) {
+    const i = Math.round(t * RATE);
+    assert.ok(Math.abs(left[i] - want[i - RATE / 2 + BEGINS] / 32768) < 0.01, `at ${t}`);
+  }
+  assert.ok(dB(power(left, 1.9, 2), power(left, 1.4, 1.5)) < -40, 'the damper');
+  const higher = play({ strikes, ratio: 1.5 }).left;
+  const crossings = (x) => {
+    let n = 0;
+    for (let i = RATE; i < 1.4 * RATE; i++) if (x[i] <= 0 && x[i + 1] > 0) n++;
+    return n / 0.4;
+  };
+  assert.ok(Math.abs(crossings(higher) - 330) < 4, `${crossings(higher)}`);
+});
+
+test('concert: it begins anywhere as if it had always played, and no block shows its edges', () => {
+  const strikes = [{ midi: 57, start: 0, until: 2.8, touch: 60 }];
+  const whole = play({ strikes }).left;
+  const later = play({ strikes, from: 1 }).left;
+  for (const t of [1.1, 1.5, 2.2]) assert.ok(Math.abs(whole[Math.round(t * RATE)] - later[Math.round((t - 1) * RATE)]) < 0.01, `at ${t}`);
+  for (let i = 100; i < 2.7 * RATE; i++) assert.ok(Math.abs(whole[i] - 2 * whole[i - 1] + whole[i - 2]) < 0.005, `a corner at ${i}`);
+});
+
+test('concert: with the pedal the other strings ring along, and stop when it goes up', () => {
+  const strikes = [{ midi: 57, start: 0.2, until: 0.6, touch: 60 }];
+  const mix = { strings: -10, hall: -200 };
+  const dry = play({ strikes, mix }).left;
+  const held = play({ strikes, mix, feet: [{ start: 0, end: 2 }] }).left;
+  assert.ok(dB(power(held, 1.3, 1.9), power(dry, 0.2, 0.5)) > -45, 'they ring');
+  assert.ok(power(dry, 1.3, 1.9) < power(held, 1.3, 1.9) / 1000, 'not without it');
+  assert.ok(dB(power(held, 2.8, 2.9), power(held, 1.8, 1.9)) < -40, 'the dampers fall');
+  const { concert } = play({ strikes, feet: [{ start: 0, end: 2 }], seconds: 12, mix: { strings: -10, hall: -10 } });
+  assert.equal(concert.goesOn, false, 'at last it is quiet and costs nothing');
+});
+
+test('desk: the nearest recording plays until the right one is here; an old performance is not answered', () => {
+  const has = new Set([fileOf(60, 61), fileOf(60, 109), fileOf(72, 93)]);
+  assert.deepEqual(choose({ midi: 61, touch: 90 }, (f) => has.has(f)), { from: 60, layer: 109 });
+  assert.deepEqual(choose({ midi: 72, touch: 90 }, (f) => has.has(f)), { from: 72, layer: 93 });
+  assert.equal(choose({ midi: 72, touch: 90 }, () => false), null);
+  const answers = [];
+  const desk = createDesk((message, give) => answers.push({ ...message, give }));
+  desk({ do: 'sound', file: fileOf(57, 61), ...recordingOf(220) });
+  const song = { strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0, rate: RATE };
+  desk({ do: 'open', id: 1, ...song });
+  desk({ do: 'more', id: 1 });
+  desk({ do: 'open', id: 2, ...song, level: 0.5 });
+  desk({ do: 'more', id: 1 });
+  desk({ do: 'more', id: 2 });
+  assert.deepEqual(answers.map((x) => x.id), [1, 2]);
+  assert.equal(answers[0].left.length, BLOCK);
+  assert.equal(answers[0].give.length, 2);
+  assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
+});
