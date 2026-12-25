@@ -1,6 +1,7 @@
 // The login window, the button in the header and the line that says how many
 // free songs are left.
 import { FREE_SONGS } from '../account/limits.js';
+import { within } from '../hear/download.js';
 import { currentLanguage } from '../i18n.js';
 import { initBuy } from './buy.js';
 import { initShop } from './shop.js';
@@ -8,6 +9,7 @@ import { initShop } from './shop.js';
 const LOOK_AGAIN = 4000; // ms between two looks whether the address was confirmed
 const LOOKS = 150;
 const COPIED = 1500; // ms
+const ANSWER = 20_000; // ms; no answer after this is a lost line
 /** Pages inside other apps, where Google refuses to log anyone in. */
 const INSIDE_APP = /FBAN|FBAV|FB_IAB|Instagram|Zalo|Line\/|musical_ly|TikTok|MicroMessenger/i;
 
@@ -30,6 +32,7 @@ const PROBLEMS = {
   'auth/cancelled-popup-request': '',
   'permission-denied': 'The server refused this. Its rules may be older than this page.',
   unavailable: "Can't reach the login service. Check your connection.",
+  unknown: "Can't reach the login service. Check your connection.", // what the database says without a line
   changed: 'This order has just changed. Look at it again.',
 };
 const problem = (err) => PROBLEMS[err?.code] ?? "That didn't work. Try again, or log in the other way.";
@@ -118,7 +121,7 @@ export function initAccount($, account) {
     else if (unconfirmed && unsent) ui.lead.textContent = `The link to ${email} could not be sent. Wait a few minutes, then press "Send it again".`;
     else if (unconfirmed) ui.lead.textContent = `We sent a link to ${email}. Open it, then come back here. If it is not there, look in the spam folder.`;
     else ui.lead.textContent = busy ? 'One moment' : `${FREE_SONGS} songs are free.`;
-    ui.more.hidden = !none || buy.on;
+    ui.more.hidden = !none || !buy.closed;
     ui.submit.textContent = isNew ? 'Create account' : 'Log in';
     ui.change.textContent = isNew ? 'I have an account' : 'Create an account';
     ui.forgot.hidden = isNew;
@@ -173,8 +176,8 @@ export function initAccount($, account) {
     ui.title.focus();
   };
 
-  /** Do something with the login service, one thing at a time, and say what went wrong. */
-  const withService = async (work, done = '') => {
+  /** Do something with the login service, one thing at a time, and say what went wrong. patience: ms, 0 = no end. */
+  const withService = async (work, done = '', patience = 0) => {
     if (ui.box.classList.contains('busy')) return false; // Enter pressed twice
     say('');
     ui.box.classList.add('busy');
@@ -182,7 +185,8 @@ export function initAccount($, account) {
       if (!account.service) await account.again();
       if (!account.service) throw Object.assign(new Error('no service'), { code: 'auth/network-request-failed' });
       account.service.speak(currentLanguage());
-      await work(account.service);
+      const doing = work(account.service).then(() => true);
+      if (!(await (patience ? within(doing, patience) : doing))) throw Object.assign(new Error('No answer'), { code: 'unavailable' });
       say(done);
       return true;
     } catch (err) {
@@ -200,13 +204,18 @@ export function initAccount($, account) {
     draw(account.state);
   };
 
-  const parts = { turnTo, redraw: () => draw(account.state), withService, say };
+  const parts = { turnTo, redraw: () => draw(account.state), withService: (work, done) => withService(work, done, ANSWER), say };
   const buy = initBuy($, account, parts);
   const shop = initShop($, account, parts);
   for (const button of ui.box.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {
-      const text = $(button.dataset.copy).textContent;
-      await navigator.clipboard.writeText(/₫$/.test(text) ? text.replace(/\D/g, '') : text).catch(() => {});
+      const from = $(button.dataset.copy);
+      const text = from.textContent;
+      try {
+        await navigator.clipboard.writeText(/₫$/.test(text) ? text.replace(/\D/g, '') : text);
+      } catch { // some pages inside other apps may not: mark it, to copy it by hand
+        return getSelection().selectAllChildren(from);
+      }
       button.textContent = 'Copied';
       setTimeout(() => (button.textContent = 'Copy'), COPIED);
     });

@@ -86,6 +86,7 @@ main() {
   fi
   admin=$(printf %s "$admin" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
   [[ $admin =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$ ]] || stop "\"$admin\" is not an email address. Run this again."
+  [ "$admin" != you@example.com ] || stop 'you@example.com is only an example. Run this again with your own address.'
   say "No limit for: $admin"
 
   site=${SITE:-}

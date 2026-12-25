@@ -59,7 +59,10 @@ export async function createService(config) {
     return { person: person.data()?.used ?? 0, device: own.data()?.used ?? 0, network: data ? { used: data.used, since: data.since.toMillis(), start: data.since } : null, bought };
   };
   /** @returns {Promise<Order|null>} */
-  const order = async () => (await look('orders', auth.currentUser.uid)) ?? null;
+  const order = async () => {
+    const its = await look('orders', auth.currentUser.uid);
+    return its ? { ...its, at: its.at.toMillis() } : null;
+  };
 
   return {
     /** Tells who is logged in: now, and whenever that changes. @param {(person:Person|null)=>void} tell */
@@ -167,7 +170,7 @@ export async function createService(config) {
       if (!code) batch.set(S.doc(db, 'codes', mine), { uid });
       batch.set(S.doc(db, 'orders', uid), { code: mine, email, songs, price, state, at: S.serverTimestamp() });
       await batch.commit();
-      return { code: mine, songs, price, state };
+      return { code: mine, songs, price, state, at: Date.now() };
     },
 
     // ---- For the admin ----
@@ -192,17 +195,24 @@ export async function createService(config) {
       const now = (await write.get(place)).data();
       if (now?.songs !== seen.songs || now.price !== seen.price || (now.paid?.toMillis() ?? 0) !== seen.paid) throw Object.assign(new Error('Another order'), { code: 'changed' });
       const at = S.serverTimestamp();
-      write.update(place, { state: 'paid', paid: at });
+      write.update(place, { state: 'paid', paid: at, hand: at, came: price, got: songs });
       write.set(S.doc(db, 'bought', seen.uid), { songs: S.increment(songs) }, { merge: true });
       write.set(S.doc(S.collection(db, 'payments')), { uid: seen.uid, code: now.code, email: now.email, songs, price, at });
     }),
-    /** Payments that came, but nobody got songs for: an unknown code, or too little money. */
+    /** This person says that the money is on its way, but it never came. @param {string} uid */
+    refuse: (uid) => S.updateDoc(S.doc(db, 'orders', uid), { state: 'open' }),
+    /** Payments that came, but nobody got songs for: an unknown code, too little money, or perhaps paid by hand already. */
     async lost() {
       const { docs } = await S.getDocs(S.query(S.collection(db, 'payments'), S.where('songs', '==', 0), S.limit(NEWEST)));
       return docs.map((doc) => ({ id: doc.id, ...doc.data(), at: doc.data().at.toMillis() })).filter((slip) => !slip.done).sort((a, b) => b.at - a.at);
     },
-    /** @param {string} id of a lost payment: the admin has looked after it */
-    settle: (id) => S.updateDoc(S.doc(db, 'payments', id), { done: true }),
+    /** The admin has looked after a lost payment. @param {{id:string, uid:string}} slip @param {number} [songs] given for it */
+    async settle({ id, uid }, songs = 0) {
+      const batch = S.writeBatch(db);
+      batch.update(S.doc(db, 'payments', id), { done: true, songs: songs || S.deleteField() }); // with 0, lost() would find nothing but old ones one day
+      if (songs) batch.set(S.doc(db, 'bought', uid), { songs: S.increment(songs) }, { merge: true });
+      await batch.commit();
+    },
     /** Since when SePay is connected; 0 when it is not. */
     connected: async () => (await look('shop', 'hook'))?.at.toMillis() ?? 0,
     /**

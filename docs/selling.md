@@ -22,17 +22,19 @@ from SePay.
 3. Choose `jazz-chord-lab` and press **Save and Deploy**. Change nothing: the name must stay `noctave`.
 4. After a minute or two it shows the new address, like `https://noctave.your-name.workers.dev`. Open it.
 
-From now on Cloudflare publishes every change by itself.
+From now on Cloudflare publishes every change by itself. The old address, `github.io`, goes on working, but **Buy songs**
+is hidden there.
 
 ### 2. The login learns the new address
 
-Open [Google Cloud Shell](https://shell.cloud.google.com), paste this line with your own address, and press Enter:
+Open [Google Cloud Shell](https://shell.cloud.google.com), paste this line and press Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s move
+curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash -s move
 ```
 
-It asks for the new address from step 1. It also brings the rules for payments.
+It asks for your admin address (the one that makes sheets without a limit) and for the new address from step 1. It also
+brings the rules for payments.
 
 ### 3. Say where the money goes
 
@@ -50,6 +52,7 @@ It asks for the new address from step 1. It also brings the rules for payments.
    - Event: **Có tiền vào** (money comes in)
    - URL: the one from Noctave
    - Security: **API Key**, with the key from Noctave
+   - If it asks for the content type: **application/json**
    - Leave the filter for payment codes off. Noctave finds its codes itself and ignores all other payments.
 
 ### 5. Try it
@@ -62,10 +65,13 @@ like `{"success":true,"message":"2 songs given."}`.
 
 - **Payments** in your account shows who has paid. A red dot on the round button means that someone waits for you.
 - "Nobody has this code": money came with a code that does not exist, for example with a typing mistake. Look at the
-  payment in your bank app, then give the songs by hand or send the money back.
+  payment in your bank app, then give the songs by hand or send the money back. When the message has nothing that looks
+  like a code (a sign is missing), Noctave shows nothing: then look for the amount and the time.
 - "Too little for a song": less came than one pack costs.
 - "says it is paid": the buyer pressed "I have paid, but no songs came". Look in your bank app for the code. If the
-  money is there, press **The money is here**. The songs are given at once.
+  money is there, press **The money is here**. The songs are given at once. If it is not, press **No money came**.
+- "You gave songs by hand for this code. Is it the same payment?": you gave the songs, and SePay told of such a payment
+  later. Nothing was given for it. Look in your bank app whether the money came once or twice.
 - More money gives more songs: 50,000 ₫ are five packs, whatever was ordered.
 
 Without SePay all of this works, too, but you press **The money is here** for every buyer.
@@ -82,7 +88,7 @@ every transaction of the linked bank account counts, not only those for Noctave.
   that can only write down a payment and give the songs for it, once for each payment. No page can change that.
 - The key for SePay is the password of that helper account. It is shown once and kept nowhere, only its fingerprint
   is. If it gets into wrong hands, press **Make a new key**: the old one is worth nothing from then on. Someone with the
-  key could pretend payments, but could not read who your buyers are.
+  key could pretend payments, and look up the mail address behind a code that is known, but could not list your buyers.
 - The small server (`server/sepay.js`) has no secrets. It keeps nothing about payments that are not for Noctave.
 - The notes are found in the visitor's browser. A programmer can change the page there and get around the limit.
 

@@ -16,10 +16,10 @@ async function firebase({ docs = {}, logins = [] } = {}) {
     'shop/hook': { uid: 'cashier', mark: await textMark(KEY) },
     'shop/open': { on: true, songs: 2, price: 10000 },
     'codes/NOC7K2P4': { uid: 'anna' },
-    'orders/anna': { code: 'NOC7K2P4', songs: 2, price: 10000, state: 'open' },
+    'orders/anna': { code: 'NOC7K2P4', songs: 2, price: 10000, state: 'open', at: new Date() },
     ...docs,
   };
-  const wrap = (v) => (typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v });
+  const wrap = (v) => (typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : { stringValue: v });
   const asked = [];
   globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
     const { host, pathname } = new URL(url);
@@ -56,7 +56,8 @@ test('a payment gives the songs to whoever has the code, once', async () => {
   const { store } = await firebase();
   assert.deepEqual(await send(PAYMENT), [200, true]);
   assert.equal(store['bought/anna'].songs, 2);
-  assert.deepEqual([store['orders/anna'].state, store['orders/anna'].paid], ['paid', 'now']);
+  const { state, paid, came, got } = store['orders/anna'];
+  assert.deepEqual([state, paid, came, got], ['paid', 'now', 10000, 2]);
   assert.deepEqual(slips(store), [['payments/sepay-92704-FT26360123', { uid: 'anna', code: 'NOC7K2P4', songs: 2, price: 10000, at: 'now' }]]);
   // SePay tells it again when it has not heard our answer.
   assert.deepEqual(await send(PAYMENT), [200, true]);
@@ -78,6 +79,29 @@ test('as many songs as the money is worth', async () => {
   assert.deepEqual(await songs(10000, { 'shop/open': { on: true, songs: 1, price: 20000 } }), [2, 2], 'the price of the order counts, not a new one');
 });
 
+test('an old order does not keep its price for ever', async () => {
+  // Ordered while 2 songs cost 1,000 for a moment, and paid much later.
+  const cheap = (hours) => ({ 'orders/anna': { code: 'NOC7K2P4', songs: 200, price: 100000, state: 'open', at: new Date(Date.now() - hours * 3600 * 1000) } });
+  for (const [hours, songs] of [[1, 200], [23, 200], [25, 20]]) {
+    const { store } = await firebase({ docs: cheap(hours) });
+    assert.deepEqual(await send({ ...PAYMENT, transferAmount: 100000 }), [200, true]);
+    assert.equal(store['bought/anna'].songs, songs, `${hours} hours later`);
+  }
+});
+
+test('a payment that the admin counted by hand is not counted again when SePay tells of it late', async () => {
+  const given = (hours) => ({ 'orders/anna': { code: 'NOC7K2P4', songs: 2, price: 10000, state: 'paid', at: new Date(), hand: new Date(Date.now() - hours * 3600 * 1000) }, 'bought/anna': { songs: 2 } });
+  const { store } = await firebase({ docs: given(2) });
+  assert.deepEqual(await send(PAYMENT), [200, true]);
+  assert.equal(store['bought/anna'].songs, 2);
+  assert.deepEqual(slips(store)[0][1], { uid: 'anna', code: 'NOC7K2P4', songs: 0, price: 10000, at: 'now' }, 'the admin is asked');
+  assert.deepEqual(await send({ ...PAYMENT, id: 5, transferAmount: 20000 }), [200, true]);
+  assert.equal(store['bought/anna'].songs, 6, 'another amount is another payment');
+  const later = await firebase({ docs: given(30) });
+  assert.deepEqual(await send(PAYMENT), [200, true]);
+  assert.equal(later.store['bought/anna'].songs, 4, 'a day later, too');
+});
+
 test('a code that nobody has is written down for the admin', async () => {
   const { store } = await firebase();
   assert.deepEqual(await send({ ...PAYMENT, content: 'NOC22222' }), [200, true]);
@@ -85,7 +109,7 @@ test('a code that nobody has is written down for the admin', async () => {
 });
 
 test('the code is found however the bank writes it', async () => {
-  for (const [field, text] of [['content', 'noc7k2p4'], ['content', 'CUSTOMER NGUYEN VAN A noc7k2p4- Ma GD 123'], ['code', 'NOC7K2P4'], ['description', 'BankAPINotify NOC7K2P4']]) {
+  for (const [field, text] of [['content', 'NOC 7K2P4'], ['content', 'NGUYEN VAN A N0C-7k2-p4 cam on'], ['content', 'Nocturne99 NOC7K2P4'], ['content', 'NOCTAVE99 mua bai NOC7K2P4'], ['content', 'NOC22222 NOC7K2P4'], ['content', 'noc7k2p4'], ['content', 'CUSTOMER NGUYEN VAN A noc7k2p4- Ma GD 123'], ['code', 'NOC7K2P4'], ['description', 'BankAPINotify NOC7K2P4']]) {
     const { store } = await firebase();
     assert.deepEqual(await send({ ...PAYMENT, content: '', [field]: text }), [200, true]);
     assert.equal(store['bought/anna']?.songs, 2, text);
@@ -98,6 +122,40 @@ test('nothing is kept of payments that are not about songs', async () => {
     assert.deepEqual(await send({ ...PAYMENT, ...other }), [200, true]);
     assert.deepEqual([slips(store).length, logins.length, asked.length], [0, 0, 1]);
   }
+  // Letters that only look like a code without the gaps between the words
+  const { store } = await firebase();
+  assert.deepEqual(await send({ ...PAYMENT, content: 'VO NGOC AN O CAN THO chuyen no cham hai ngay' }), [200, true]);
+  assert.equal(slips(store).length, 0);
+});
+
+test('a message that comes as a form is understood, too', async () => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(PAYMENT)) form.append(name, value ?? '');
+  for (const body of [form, new URLSearchParams([...form])]) {
+    const { store } = await firebase();
+    const res = await hear(new Request('https://noctave.example/sepay', { method: 'POST', headers: { authorization: `Apikey ${KEY}` }, body }));
+    assert.deepEqual([res.status, await res.json()], [200, { success: true, message: '2 songs given.' }]);
+    assert.equal(store['bought/anna'].songs, 2);
+  }
+});
+
+test('a login that the database refuses is not used again', async () => {
+  const { store, logins } = await firebase();
+  const right = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('payments/') ? Response.json({}, { status: 403 }) : right(url, init));
+  assert.deepEqual(await send(PAYMENT), [503, false]);
+  globalThis.fetch = right;
+  assert.deepEqual(await send(PAYMENT), [200, true]);
+  assert.deepEqual([logins.length, store['bought/anna'].songs], [2, 2]);
+});
+
+test('many wrong keys at once ask the database once', async (t) => {
+  const { asked } = await firebase();
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  await send(PAYMENT, { key: 'first' });
+  t.mock.timers.tick(6000);
+  await Promise.all(Array.from({ length: 50 }, (_, i) => send(PAYMENT, { key: `guess${i}` })));
+  assert.equal(asked.length, 2);
 });
 
 test('without the right key nothing happens, and nobody is asked to log in', async () => {

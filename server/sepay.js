@@ -8,17 +8,19 @@ import { FIREBASE } from '../src/account/config.js';
 import { textMark } from '../src/account/marks.js';
 import { cashierMail } from '../src/account/pay.js';
 
-const CODE = /NOC[2-9A-HJKMNP-Z]{5}/;
+/** What looks like a code in the words of a bank: at every place where one may begin. */
+const codesIn = (text) => [...text.matchAll(/(?=(NOC[2-9A-HJKMNP-Z]{5}))/g)].map((m) => m[1]);
 const HOUR = 3600 * 1000; // ms, how long a login is good
 const EARLY = 5 * 60 * 1000; // ms before that a new one is made
 const KNOWN = 60 * 1000; // ms that the mark of the key is known without asking
+const KEEPS = 24 * HOUR; // ms that an order keeps its price when the shop has a new one
 const AGAIN = 5 * 1000; // ms; asked sooner when a key is not right: there may be a new one
 
 /** The answers SePay understands: anything but success makes it send the message again later. */
 const answer = (status, success, message) => Response.json({ success, message }, { status, headers: { 'cache-control': 'no-store' } });
 /** A field as Firestore writes it, and back. */
 const pack = (v) => (typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v });
-const unpack = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([name, v]) => [name, 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : undefined]));
+const unpack = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([name, v]) => [name, 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : 'timestampValue' in v ? Date.parse(v.timestampValue) : undefined]));
 
 // Kept while this copy of the server runs
 let login = { key: '', token: '', until: 0 };
@@ -54,21 +56,28 @@ export async function hear(request, { FIRESTORE = 'https://firestore.googleapis.
     // the questions that the database answers for free.
     const key = /^apikey\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
     const its = key && (await textMark(key));
-    if (Date.now() - hook.asked > (its === hook.mark ? KNOWN : AGAIN)) hook = { mark: (await read('shop/hook', ''))?.mark ?? '', asked: Date.now() };
+    if (Date.now() - hook.asked > (its === hook.mark ? KNOWN : AGAIN)) {
+      if (hook.asked) hook.asked = Date.now(); // when many come at once, one of them asks
+      hook = { mark: (await read('shop/hook', ''))?.mark ?? '', asked: Date.now() };
+    }
     if (!its || its !== hook.mark) return answer(401, false, 'The key is not right.');
 
     let message;
     try {
-      message = await request.json();
+      const form = request.clone();
+      message = await request.json().catch(async () => Object.fromEntries(await form.formData()));
     } catch {
-      return answer(400, false, 'This is not JSON.');
+      return answer(400, false, 'This is not a message of SePay.');
     }
     const { id, transferType, transferAmount, content, description, code, referenceCode } = message ?? {};
     const price = Math.floor(Number(transferAmount));
     if (transferType !== 'in' || !(price > 0)) return answer(200, true, 'No money came in.');
     // Most messages of a bank account are not about songs. Nothing of them is kept.
-    const found = CODE.exec([code, content, description].filter(Boolean).join(' ').toUpperCase())?.[0];
-    if (!found) return answer(200, true, 'Not for Noctave.');
+    const text = [code, content, description].filter(Boolean).join(' ').toUpperCase();
+    const written = codesIn(text);
+    const typed = codesIn(text.replace(/[^0-9A-Z]/g, '').replaceAll('N0C', 'NOC')); // by hand: "NOC 7K2P4", "N0C-7K2P4"
+    const codes = [...new Set([...written, ...typed])].slice(0, 5);
+    if (!codes.length) return answer(200, true, 'Not for Noctave.');
     if (!/^\d+$/.test(String(id))) return answer(400, false, 'A payment needs a number.');
     // The same payment may be told several times. Its name is made of the numbers that stay the same.
     const slip = `sepay-${id}-${String(referenceCode ?? '').replace(/[^0-9A-Za-z]/g, '').slice(0, 40)}`;
@@ -82,12 +91,19 @@ export async function hear(request, { FIRESTORE = 'https://firestore.googleapis.
     }
     const { token } = login;
 
-    const [known, owner, shop] = await Promise.all([read(`payments/${slip}`, token), read(`codes/${found}`, token), read('shop/open', token)]);
+    const [known, shop, ...owners] = await Promise.all([read(`payments/${slip}`, token), read('shop/open', token), ...codes.map((c) => read(`codes/${c}`, token))]);
     if (known) return answer(200, true, 'This payment was counted before.');
-    const uid = owner?.uid ?? '';
+    // Other words look like a code, too ("Nocturne"): the first that belongs to someone.
+    const at = owners.findIndex(Boolean);
+    if (at < 0 && !written.length) return answer(200, true, 'Not for Noctave.');
+    const [found, uid] = [codes[Math.max(at, 0)], owners[at]?.uid ?? ''];
     const order = uid ? await read(`orders/${uid}`, token) : null;
-    // What was ordered at that price; or as many as the money is worth.
-    const songs = order && price === order.price ? order.songs : order && shop ? Math.floor(price / shop.price) * shop.songs : 0;
+    const isNew = (time) => Date.now() - time < KEEPS;
+    const ordered = order?.price === price;
+    // The admin gave songs for this order by hand today: this may be the same payment, told late. The admin decides.
+    const twice = ordered && order.hand && isNew(order.hand);
+    // What was ordered at that price, if that is not long ago; or as many as the money is worth now.
+    const songs = !order || twice ? 0 : ordered && isNew(order.at) ? order.songs : shop ? Math.floor(price / shop.price) * shop.songs : 0;
 
     const name = (path) => `${root}/${path}`;
     const stamp = (fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' });
@@ -99,18 +115,18 @@ export async function hear(request, { FIRESTORE = 'https://firestore.googleapis.
     if (songs) {
       writes.push(
         { update: { name: name(`bought/${uid}`), fields: { last: pack(slip) } }, updateMask: { fieldPaths: ['last'] }, updateTransforms: [{ fieldPath: 'songs', increment: pack(songs) }] },
-        { update: { name: name(`orders/${uid}`), fields: { state: pack('paid') } }, updateMask: { fieldPaths: ['state'] }, updateTransforms: [stamp('paid')], currentDocument: { exists: true } },
+        { update: { name: name(`orders/${uid}`), fields: { state: pack('paid'), came: pack(price), got: pack(songs) } }, updateMask: { fieldPaths: ['state', 'came', 'got'] }, updateTransforms: [stamp('paid')], currentDocument: { exists: true } },
       );
     }
     const { status } = await ask(':commit', { token, body: { writes } });
     if (status !== 200) {
       // Told twice at the same moment: the other one has counted it.
       if (await read(`payments/${slip}`, token)) return answer(200, true, 'This payment was counted before.');
-      if (status === 401 || status === 403) login = { key: '', token: '', until: 0 };
       throw new Error(`commit: ${status}`);
     }
     return answer(200, true, songs ? `${songs} songs given.` : 'Written down for the admin.');
   } catch (err) {
+    login = { key: '', token: '', until: 0 }; // it may have been the login: the next message gets a new one
     console.error('SePay:', err.message); // no names and no numbers
     return answer(503, false, 'Try again later.');
   }

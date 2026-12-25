@@ -495,10 +495,15 @@ const PARTS = {
     await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Thank you', null, { timeout: 20_000 });
     check(!(await buyer.isVisible('#pay-qr')) && (await buyer.isVisible('#pay-contact')), 'paid, but nothing came: the window says what happens now');
     await picture(buyer, 'sent');
+    await buyer.tap('#pay-back');
+    await buyer.waitForSelector('#pay-qr:visible', { timeout: 20_000 });
+    check(!(await buyer.isVisible('#pay-sent')) && (await text(buyer, '#pay-back')) === 'Back', 'the QR code can be seen again');
+    await buyer.tap('#pay-back');
+    check((await text(buyer, '#ac-title')) === 'Thank you' && (await buyer.isVisible('#pay-unpaid')), 'and the way back');
     check((await sepay('NOC22222', 10000)) === '200,true', 'money with a code that nobody has');
     await admin.tap('#shop-again');
     await admin.waitForFunction(() => document.querySelectorAll('#shop-orders li').length === 1 && document.querySelectorAll('#shop-lost li').length === 1, null, { timeout: 20_000 });
-    check(/20,000 ₫4 songshoa@example\.com/.test(await text(admin, '#shop-orders')) && /Nobody has this code/.test(await text(admin, '#shop-lost')), 'the admin sees both');
+    check(/20,000 ₫4 songshoa@example\.com.*says it is paid/.test(await text(admin, '#shop-orders')) && /Nobody has this code/.test(await text(admin, '#shop-lost')), 'the admin sees both');
     await picture(admin, 'waiting');
     await admin.tap('#shop-lost button');
     await admin.waitForFunction(() => !document.querySelector('#shop-lost li'), null, { timeout: 20_000 });
@@ -519,6 +524,71 @@ const PARTS = {
     await left(buyer, '5 paid songs left');
     check(true, 'the buyer has them at once');
     check((await text(admin, '#ac-shop')) === 'Payments', 'nobody is waiting any more');
+
+    // The lost message comes after all.
+    check((await sepay(`MBVCB.1.${code}.CT tu 0987`, 20000)) === '200,true', 'SePay tells of the same payment late');
+    await admin.tap('#shop-again');
+    await admin.waitForSelector('#shop-lost li', { timeout: 20_000 });
+    check(/You gave songs by hand for this code/.test(await text(admin, '#shop-lost')) && /hoa@example\.com/.test(await text(admin, '#shop-lost')), 'the admin is asked');
+    await picture(admin, 'twice');
+    await admin.tap('#shop-lost button:has-text("The same payment")');
+    await admin.waitForFunction(() => !document.querySelector('#shop-lost li'), null, { timeout: 20_000 });
+    await buyer.reload();
+    await left(buyer, '5 paid songs left');
+    check(true, 'and nothing was given twice');
+
+    // The price changes while someone is in the bank app.
+    const again = async () => {
+      await buyer.tap('#ac-open');
+      await buyer.waitForSelector('#ac-buy:not([hidden])', { timeout: 20_000 });
+    };
+    const shopPrice = async (price, on = true) => {
+      if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');
+      await admin.fill('#shop-price', String(price));
+      await admin.setChecked('#shop-on', on);
+      await admin.tap('#shop-form button[type=submit]');
+      await note(admin, on ? 'People can buy songs now' : 'Nobody can buy songs now');
+    };
+    const claims = async (n) => {
+      await admin.tap('#shop-again');
+      await admin.waitForFunction((n) => document.querySelectorAll('#shop-orders li').length === n, n, { timeout: 20_000 });
+    };
+    await again();
+    await buyer.tap('#ac-buy');
+    await buyer.tap('#pay-choose button[type=submit]');
+    await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Pay 10,000 ₫', null, { timeout: 20_000 });
+    await shopPrice(20000);
+    await buyer.tap('#pay-sent');
+    await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Thank you', null, { timeout: 20_000 });
+    check(true, 'the buyer can say that it is paid at the old price');
+    await claims(1);
+    await admin.tap('#shop-orders button:has-text("The money is here")');
+    check(/Give 2 songs/.test(await text(admin, '.shop-ask')), 'and the admin gives what was ordered');
+    check((await sepay('NOC33333', 10000)) === '200,true', 'meanwhile other money comes');
+    await admin.tap('#shop-again');
+    await admin.waitForSelector('#shop-lost li', { timeout: 20_000 });
+    check((await text(admin, '#ac-shop')) === 'Payments (2)', 'a form that was left open hides nothing');
+    await admin.tap('#shop-lost button');
+    await admin.tap('#shop-orders button:has-text("No money came")');
+    await claims(0);
+    check(true, 'no money came: the admin says so');
+    await buyer.reload();
+    await again();
+    check((await text(buyer, '#ac-waiting')) === 'You ordered 2 songs for 10,000 ₫. Not paid yet.' && (await text(buyer, '#ac-buy')) === 'Show the QR code', 'the buyer finds the order again');
+    await picture(buyer, 'order');
+    await shopPrice(10000, false);
+    await buyer.reload();
+    await buyer.tap('#ac-open');
+    await buyer.waitForSelector('#ac-paid:not([hidden])', { timeout: 20_000 });
+    check(!(await buyer.isVisible('#ac-buy')), 'the shop has closed: nothing more to buy');
+    await buyer.tap('#ac-paid');
+    await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Thank you', null, { timeout: 20_000 });
+    check(!(await buyer.isVisible('#pay-back')), 'but what was paid can still be said');
+    await claims(1);
+    await admin.tap('#shop-orders button:has-text("No money came")');
+    await claims(0);
+    await buyer.tap('#ac-close');
+    await shopPrice(10000);
 
     // The shop closes; what was bought stays.
     if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');

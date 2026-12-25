@@ -216,7 +216,7 @@ const spend = (p, used, id = hash(randomUUID()), more = {}) => [
   const pay = (id, songs, { uid = a.uid, slipSongs = songs, slipUid = uid, price = 10000, orders = true, slip = true } = {}) => [
     ...(slip ? [put(`payments/${id}`, { uid: slipUid, code: own, songs: slipSongs, price })] : []),
     { update: { name: `${ROOT}/bought/${uid}`, fields: { last: { stringValue: id } } }, updateMask: { fieldPaths: ['last'] }, updateTransforms: [{ fieldPath: 'songs', increment: { integerValue: String(songs) } }] },
-    ...(orders ? [{ ...put(`orders/${uid}`, { state: 'paid' }, ['paid']), updateMask: { fieldPaths: ['state'] } }] : []),
+    ...(orders ? [{ ...put(`orders/${uid}`, { state: 'paid', came: price, got: songs }, ['paid']), updateMask: { fieldPaths: ['state', 'came', 'got'] } }] : []),
   ];
   check(!(await commit(cashier.who, pay('sepay-1-A', 2))), 'before SePay is connected its account can do nothing');
   check(!(await connect(a.who, a.uid)), 'nobody makes oneself the cashier');
@@ -239,6 +239,24 @@ const spend = (p, used, id = hash(randomUUID()), more = {}) => [
   check(!(await commit(cashier.who, [put(`bought/${a.uid}`, { songs: 99, last: 'sepay-3-A' }, [])])), 'no other way to change them');
   check(!(await commit(cashier.who, [{ ...put(`orders/${a.uid}`, { state: 'paid', songs: 50 }, ['paid']), updateMask: { fieldPaths: ['state', 'songs'] } }])), 'an order is not rewritten');
   check(await commit(cashier.who, [put('payments/sepay-4-A', { uid: '', code: 'NOC22222', songs: 0, price: 10000 })]), 'a payment for nobody is written down');
+  // "I have paid"
+  const say = (state, more = {}) => commit(a.who, [put(`orders/${a.uid}`, { code: own, email: a.email, ...PACK, state, ...more })]);
+  const sell = (on, price) => commit(admin.who, [{ update: { name: `${ROOT}/shop/open`, fields: { on: { booleanValue: on }, price: field(price) } }, updateMask: { fieldPaths: ['on', 'price'] } }]);
+  const refuse = () => commit(admin.who, [{ ...put(`orders/${a.uid}`, { state: 'open' }, []), updateMask: { fieldPaths: ['state'] } }]);
+  check(!(await say('sent')), 'what was counted is not looked for again');
+  check(await say('open') && await say('sent'), 'a new order, and it is paid');
+  check(await refuse(), 'the admin finds no money');
+  check(await sell(true, 20000) && await say('sent'), 'it can be said when the shop has another price by now');
+  check(!(await say('open')), 'but nothing is ordered at the old price');
+  check(await refuse() && !(await say('sent', { songs: 200 })) && !(await say('sent', { price: 1000 })), 'and the order stays as it was');
+  check(await sell(false, 10000) && await say('sent'), 'also when the shop has closed');
+  check(await sell(true, 10000), 'the shop opens again');
+  // The first songs of a person
+  const c = buyer();
+  const its = code();
+  check(await commit(c.who, order(c, its)), 'another order');
+  const first = (more) => commit(cashier.who, [put('payments/sepay-9-A', { uid: c.uid, code: its, songs: 2, price: 10000 }), put(`bought/${c.uid}`, { songs: 2, last: 'sepay-9-A', ...more }, [])]);
+  check(!(await first({ used: -1000 })) && !(await first({ x: 1 })) && await first({}), 'come alone, without a word about how many were used');
   for (const path of ['orders', 'payments', 'people', 'bought', 'codes', `people/${a.uid}`, `bought/${a.uid}`, 'admin/me']) check(!(await read(cashier.who, path)).ok, `the cashier does not see ${path.replace(a.uid, '<someone>')}`);
   check(!(await commit(cashier.who, [put('shop/open', { price: 1 })])) && !(await commit(cashier.who, [put('shop/hook', { uid: 'x' })])), 'nor changes the price or the key');
   check(!(await commit(a.who, pay('sepay-5-A', 2))), 'and nobody else can do what the cashier does');

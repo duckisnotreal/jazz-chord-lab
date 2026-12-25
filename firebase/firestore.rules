@@ -111,10 +111,19 @@ service cloud.firestore {
       allow create: if verified() && isMe(uid) && fair()
         && getAfter(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == uid;
       allow update: if isAdmin()
-        || (verified() && isMe(uid) && fair() && request.resource.data.code == resource.data.code)
+        || (verified() && isMe(uid) && fair() && request.resource.data.code == resource.data.code
+          && (request.resource.data.state == 'open' || resource.data.state != 'paid')) // counted already: nothing to look for
+        || (verified() && isMe(uid) && saysPaid())
         || (isCashier() && request.resource.data.state == 'paid' && request.resource.data.paid == request.time
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'paid']));
+          && request.resource.data.came is int && request.resource.data.got is int // the money, and the songs for it
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'paid', 'came', 'got']));
 
+      // The money is on its way: this can be said also when the shop has closed or has another price since.
+      function saysPaid() {
+        let now = request.resource.data;
+        return resource.data.state == 'open' && now.state == 'sent' && now.at == request.time
+          && now.diff(resource.data).affectedKeys().hasOnly(['state', 'at']);
+      }
       function fair() {
         let now = request.resource.data;
         let shop = get(/databases/$(database)/documents/shop/open).data;
@@ -132,7 +141,7 @@ service cloud.firestore {
     // once. One song is used in one request with its mark above.
     match /bought/{uid} {
       allow get: if isMe(uid) || isAdmin();
-      allow create: if isAdmin() || (isCashier() && paidFor(0));
+      allow create: if isAdmin() || (isCashier() && paidFor(0) && request.resource.data.keys().hasOnly(['songs', 'last']));
       allow update: if isAdmin()
         || (verified() && isMe(uid) && oneSongLess())
         || (isCashier() && paidFor(resource.data.get('songs', 0)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['songs', 'last']));
