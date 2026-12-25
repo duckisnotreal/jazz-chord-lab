@@ -2,7 +2,7 @@
 // by bit, so that a long one needs no memory. It starts when it likes, and not every browser can play every file. So the
 // recording that the page keeps is heard until this one is there and in time.
 
-const NEAR = 0.025; // s: in time
+const NEAR = 0.02; // s: in time
 const LOST = 0.08; // s: while it is heard it may be a little further off
 const FAR = 0.3; // s: go there instead of catching up
 const STEADY = 4; // looks in a row that found it in time
