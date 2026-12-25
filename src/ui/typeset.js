@@ -45,9 +45,16 @@ const SIGN = 0.9; // and for each sharp or flat
 const METER = 4.5; // and for 4/4, on the first one
 const BARLINE = 1.5; // around each bar
 const SPARE = 1;
+const NAME_GAP = 0.8; // between two chord names
+
+/** The least room for a bar of one staff: for its notes, and for the chord names above them. */
+function least(bar) {
+  const names = bar.staffEntries.flatMap((x) => x.graphicalChordContainers ?? []);
+  return Math.max(bar.minimumStaffEntriesWidth, names.reduce((sum, x) => sum + x.PositionAndShape.Size.width + NAME_GAP, 0));
+}
 
 /** Let the library break the lines like that. */
-function breakLines({ MusicSystemBuilder: { prototype } }) {
+function breakLines({ MusicSystemBuilder: { prototype }, MusicSheetCalculator }) {
   const build = prototype.buildMusicSystems;
   prototype.buildMusicSystems = function buildEvenly() {
     const bars = this.measureList.filter((staves) => staves?.[0]);
@@ -60,28 +67,32 @@ function breakLines({ MusicSystemBuilder: { prototype } }) {
       parts.push(keys.length > 0);
     });
     const width = this.getFullPageSystemWidth() - SPARE;
-    const room = (from, to) => width - CLEF - SIGN * signs[from] - (from ? 0 : METER) - BARLINE * (to - from + 1) - (parts[to + 1] ? SIGN * (signs[to] + signs[to + 1]) : 0);
-    const starts = new Set(evenLines(bars.map((staves) => Math.max(...staves.map((m) => m.minimumStaffEntriesWidth))), room, parts));
+    const players = MusicSheetCalculator.prototype.maxInstrNameLabelLength.call(this); // their names, in front of the first line
+    const first = METER + (players && players + this.rules.SystemLabelsRightMargin);
+    const room = (from, to) => width - CLEF - SIGN * signs[from] - (from ? 0 : first) - BARLINE * (to - from + 1) - (parts[to + 1] ? SIGN * (signs[to] + signs[to + 1]) : 0);
+    const starts = new Set(evenLines(bars.map((staves) => Math.max(...staves.map(least))), room, parts));
     bars.forEach((staves, i) => (staves[0].parentSourceMeasure.printNewSystemXml = starts.has(i)));
     return build.call(this);
   };
 }
 
-const NAME_GAP = 0.8; // staff spaces between two chord names
-
 /**
- * How far each chord name of a line moves so that none touches the next and the last one ends inside the line.
+ * How far each chord name of a line moves so that none touches the next and all are inside the line. Names that need
+ * more room than there is overlap a little, all by the same.
  * @param {{at:number, width:number}[]} names from left to right
- * @param {number} end of the line
+ * @param {number} start of the line
+ * @param {number} end
  * @returns {number[]}
  */
-export function apart(names, end) {
+export function apart(names, start, end) {
+  const wide = names.reduce((sum, x) => sum + x.width, 0);
+  const gap = Math.min(NAME_GAP, (end - start - wide) / Math.max(1, names.length - 1));
   const to = [];
-  names.forEach(({ at }, i) => to.push(i ? Math.max(at, to[i - 1] + names[i - 1].width + NAME_GAP) : at));
+  names.forEach(({ at }, i) => to.push(Math.max(at, i ? to[i - 1] + names[i - 1].width + gap : start)));
   let room = end;
   for (let i = names.length - 1; i >= 0 && to[i] + names[i].width > room; i--) {
     to[i] = room - names[i].width;
-    room = to[i] - NAME_GAP;
+    room = to[i] - gap;
   }
   return to.map((x, i) => x - names[i].at);
 }
@@ -96,8 +107,8 @@ function partNames({ MusicSheetCalculator: { prototype } }) {
     line.push(...bar.staffEntries.flatMap((x) => x.graphicalChordContainers ?? []).map((x) => x.PositionAndShape));
     if (i < bar.ParentStaffLine.Measures.length - 1) return;
     const names = line.map((box) => ({ at: box.Parent.AbsolutePosition.x + box.RelativePosition.x + box.BorderLeft, width: box.Size.width }));
-    const { AbsolutePosition: { x }, Size: { width } } = bar.PositionAndShape;
-    apart(names, x + width).forEach((by, k) => (line[k].RelativePosition.x += by));
+    const start = bar.ParentStaffLine.Measures[0].PositionAndShape.AbsolutePosition.x;
+    apart(names, start, system.PositionAndShape.Size.width).forEach((by, k) => (line[k].RelativePosition.x += by));
   };
 }
 

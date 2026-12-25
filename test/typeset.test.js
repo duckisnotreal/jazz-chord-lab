@@ -33,11 +33,14 @@ test('evenLines: a bar wider than the page gets its own line, a new key begins o
 });
 
 test('apart: chord names do not touch, stay inside the line, and move no more than they must', () => {
-  const ends = (names, end) => apart(names, end).map((by, i) => [names[i].at + by, names[i].at + by + names[i].width]);
-  assert.deepEqual(apart([{ at: 0, width: 3 }, { at: 10, width: 3 }], 50), [0, 0]);
+  const ends = (names, end) => apart(names, 0, end).map((by, i) => [names[i].at + by, names[i].at + by + names[i].width]);
+  assert.deepEqual(apart([{ at: 0, width: 3 }, { at: 10, width: 3 }], 0, 50), [0, 0]);
   const close = ends([{ at: 0, width: 5 }, { at: 3, width: 5 }, { at: 20, width: 4 }], 50);
   assert.ok(close[1][0] > close[0][1] && close[2][0] === 20);
   const late = ends([{ at: 0, width: 4 }, { at: 40, width: 6 }, { at: 47, width: 6 }], 50);
   assert.ok(late[2][1] <= 50 && late[1][1] < late[2][0] && late[0][0] === 0);
-  assert.deepEqual(apart([], 50), []);
+  assert.deepEqual(apart([], 0, 50), []);
+  const full = ends([0, 5, 10, 15].map((at) => ({ at, width: 12 })), 40); // more than there is room for
+  assert.ok(full[0][0] >= -1e-9 && full.at(-1)[1] <= 40 + 1e-9);
+  assert.ok(full.every(([at], i) => !i || at > full[i - 1][0]));
 });

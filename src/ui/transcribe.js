@@ -391,9 +391,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     setStatus('Arranging', { progress: 85 });
+    state.arranging = run;
     await nextFrame();
     let arr;
-    state.arranging = run;
     try {
       ({ cleaned: cache.cleaned, ...arr } = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });
