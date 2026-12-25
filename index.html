@@ -144,8 +144,9 @@
       <section class="tx-score card" id="tx-score-area" aria-labelledby="tx-score-heading">
         <div class="tx-score-head">
           <h3 id="tx-score-heading">Piano score</h3>
+          <button id="tx-dl-pdf" class="btn primary" type="button" disabled>Download PDF</button>
           <details id="tx-tools" class="tx-tools">
-            <summary>Tempo and downloads</summary>
+            <summary>Tempo, name and more downloads</summary>
             <div class="tx-controls">
               <label class="field">Tempo
                 <input id="tx-tempo" type="number" min="40" max="240" step="1" inputmode="numeric" placeholder="auto">
@@ -159,7 +160,6 @@
               <label class="field sheet-name">Name
                 <input id="tx-name" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Name of the sheet" disabled>
               </label>
-              <button id="tx-dl-pdf" class="btn" type="button" disabled>Download PDF</button>
               <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
               <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
               <a id="tx-dl-played" class="btn" aria-disabled="true">Download MIDI as played</a>

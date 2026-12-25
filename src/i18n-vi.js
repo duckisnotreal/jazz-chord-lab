@@ -191,7 +191,7 @@ export const ENTRIES = [
   ['Make these chords jazzier', 'Làm các hợp âm này jazz hơn'],
   ['Arrange it for a band', 'Phối khí cho ban nhạc'],
   ['Piano score', 'Bản nhạc piano'],
-  ['Tempo and downloads', 'Tốc độ và tải về'],
+  ['Tempo, name and more downloads', 'Tốc độ, tên và tải về khác'],
   ['Fix the barlines', 'Sửa vạch nhịp'],
   ['Tap the beat', 'Gõ theo nhịp'],
   ['If the beat is wrong, press Start and tap along with the music on every beat. Begin with a beat 1.', 'Nếu nhịp bị sai, hãy bấm Bắt đầu rồi gõ theo nhạc ở mỗi phách. Hãy bắt đầu từ phách 1.'],

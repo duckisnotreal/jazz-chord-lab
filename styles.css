@@ -548,6 +548,7 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
 /* Score */
 .tx-score-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
 .tx-score-head h3 { margin: 0; }
+#tx-dl-pdf { flex: none; min-height: 44px; margin-inline-start: auto; }
 .tx-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-tools summary { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; cursor: pointer; font-weight: 600; color: var(--accent-text); }
 .tx-tools summary::after { content: ""; width: 0.6rem; height: 0.4rem; background: currentcolor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
