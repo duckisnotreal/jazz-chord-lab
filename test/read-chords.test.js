@@ -200,3 +200,14 @@ test('readChords: a sixth chord without its fifth, on a root outside the key, is
   assert.match(chords[1].chord.symbol, /^Abm(\/Cb)?$/, names(chords));
 });
 
+test('readChords: a chord that the left hand breaks is named with the bass it begins with', () => {
+  // F major: C over E as E C G C in sixteenths, then a held chord above; its lowest notes are close together.
+  const broken = (low, others, at) => [n(low, at, 1.9), ...others.map((m, i) => n(m, at + 0.25 * (i + 1), 0.3))];
+  const notes = [
+    n(41, 0, 1.9), ...chord([57, 60, 65], 0, 1.9),
+    ...broken(40, [55, 60, 43, 55], 2), ...chord([67, 72, 76], 2, 1.9),
+    n(38, 4, 1.9), ...chord([57, 62, 65], 4, 1.9),
+    n(46, 6, 1.9), ...chord([58, 62, 65], 6, 1.9), n(41, 8, 1.9), ...chord([57, 60, 65], 8, 1.9)];
+  assert.equal(names(readChords(notes, beats(120, 10), net).chords), 'F C/E Dm Bb F');
+});
+
