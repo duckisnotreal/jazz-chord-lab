@@ -8,8 +8,10 @@
 const TOGETHER = 0.035; // s, notes this close are struck at once
 const NEXT = 0.07; // s from one finger to the next
 const NEXT_OF_MANY = 0.095; // s, when there are three or more
+const NEXT_OF_LAST = 0.13; // s, in the last chord of a piece, which may also be rolled from the top down
 const STEP = 3; // semitones between them on average; a run goes in smaller steps
 const HELD = 0.12; // s after the last note is struck all are still down
+const HELD_OF_MANY = 0.06; // s, when more than three were struck one after the other: the lowest are let go first
 const PACE = 1.4; // times the time between its notes: what is nearer before and after a chord belongs to the same run
 const FINGERS = 10;
 const BRUSHED = 0.1; // s, a crushed note is shorter
@@ -26,27 +28,36 @@ const highest = (notes) => Math.max(...notes.map((x) => x.midi));
 export function rollsIn(notes) {
   const list = [];
   for (const x of [...notes].sort((a, b) => a.start - b.start)) {
-    if (list.length && x.start - list.at(-1).t < TOGETHER) list.at(-1).notes.push(x);
-    else list.push({ t: x.start, notes: [x] });
+    if (list.length && x.start - list.at(-1).t < TOGETHER) {
+      list.at(-1).notes.push(x);
+      list.at(-1).to = x.start;
+    } else list.push({ t: x.start, to: x.start, notes: [x] });
   }
   const out = new Map();
   const isChord = (strikes) => {
     const all = strikes.flatMap((s) => s.notes);
-    const quick = strikes.length > 2 || strikes[1].t - strikes[0].t < NEXT;
-    return quick && highest(all) - lowest(all) >= STEP * (all.length - 1) && all.every((x) => x.end > strikes.at(-1).t + HELD);
+    const last = strikes.at(-1);
+    const quick = strikes.length > 2 || strikes[1].t - strikes[0].to < NEXT;
+    return quick && highest(all) - lowest(all) >= STEP * (all.length - 1) && all.every((x) => x.end > last.t + (strikes.length > 3 && !last.notes.includes(x) ? HELD_OF_MANY : HELD));
   };
   /** Broken chords in the pedal: the notes go on at the same pace before and after. */
   const inRun = (i, j) => {
     const near = (PACE * (list[j - 1].t - list[i].t)) / (j - 1 - i);
     return i > 0 && j < list.length && list[i].t - list[i - 1].t < near && list[j].t - list[j - 1].t < near;
   };
+  /** Whether all that is left is one chord from the top down. */
+  const isLastDown = (i) => {
+    const rest = list.slice(i);
+    return rest.length > 2 && rest.length <= FINGERS && rest.every((s, k) => !k || (s.t - rest[k - 1].to < NEXT_OF_LAST && highest(s.notes) < lowest(rest[k - 1].notes)));
+  };
   for (let i = 0; i < list.length; ) {
     let j = i + 1;
-    while (j < list.length && list[j].t - list[j - 1].t < NEXT_OF_MANY && lowest(list[j].notes) > highest(list[j - 1].notes)) j++;
+    while (j < list.length && list[j].t - list[j - 1].to < NEXT_OF_MANY && lowest(list[j].notes) > highest(list[j - 1].notes)) j++;
     if (list.slice(i, j).flatMap((s) => s.notes).length > FINGERS) {
       i = j; // a run
       continue;
     }
+    if (isLastDown(i)) j = list.length;
     // The last notes may go on with something else: the longest beginning that is a chord.
     while (j - i > 1 && !isChord(list.slice(i, j))) j--;
     if (j - i > 1 && !inRun(i, j)) {

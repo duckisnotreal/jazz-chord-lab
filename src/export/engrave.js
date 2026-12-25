@@ -36,6 +36,26 @@ function strikes(notes, clock, rolls) {
   return out;
 }
 
+const SLIDE = 0.09; // s from one small note to the next
+const STEPS = 2; // semitones
+const SMALL = 4; // more of them in a row are a run
+const STAYS = 2; // times the time between them: so long the note they lead to is left alone
+const SAME_PACE = 1.4; // times that: what comes just before them belongs to the same run
+/** Quick steps into a note, played by one hand, have no place of their own in the beat: they get that of the note. */
+function slides(list) {
+  const leads = (a, b) => !a.roll && a.notes.length === 1 && b.t - a.t < SLIDE && b.notes.some((y) => y.midi !== a.notes[0].midi && Math.abs(y.midi - a.notes[0].midi) <= STEPS);
+  for (let to = list.length - 1; to > 0; to--) {
+    let from = to;
+    while (from > 0 && leads(list[from - 1], list[from])) from--;
+    if (from === to || to - from > SMALL) continue;
+    const pace = (list[to].t - list[from].t) / (to - from);
+    if (list[to + 1]?.t - list[to].t < STAYS * pace || list[from].t - list[from - 1]?.t < SAME_PACE * pace) continue;
+    for (let i = from; i < to; i++) list[i].pos = list[to].pos;
+    to = from + 1;
+  }
+  return list;
+}
+
 /** Where a rolled chord is written: on the beat it passes, or on the middle of one. */
 function strongest(from, to) {
   for (const parts of [1, 2]) {
@@ -89,7 +109,7 @@ function write(arr) {
   const played = (hand) => arr.voicing.filter((x) => (x.hand ?? (x.midi < arr.split ? 'L' : 'R')) === hand);
   const [right, left] = [[...arr.melody, ...played('R')], [...arr.bass, ...played('L')]];
   const rolls = rolledChords(left, right);
-  const groups = { right: strikes(right, clock, rolls), left: strikes(left, clock, rolls) };
+  const groups = { right: slides(strikes(right, clock, rolls)), left: slides(strikes(left, clock, rolls)) };
   // What both hands strike together shares one position.
   const lined = Object.values(groups).flat().sort((a, b) => a.t - b.t);
   let lead = null;

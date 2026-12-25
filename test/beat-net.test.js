@@ -89,6 +89,16 @@ test('hearBeats: swing in strict tempo does not slide over to the notes between 
   assert.ok(met > 0.95 * right.length, `${met} of ${right.length} beats`);
 });
 
+test('hearBeats: who slows down at the end still has the last chord on a beat', () => {
+  const slows = (b) => 0.5 + 0.62 * b + 0.62 * 0.035 * Math.max(0, b - 58) ** 2; // the last beats are up to 40 % longer
+  const notes = song(slows, 16);
+  const end = Math.max(...beatsOf(slows, 16));
+  const last = [38, 50, 57, 62, 66].map((midi, i) => ({ midi, start: slows(64) + i * 0.05, end: slows(64) + 3, amp: 0.7 }));
+  assert.ok(end < slows(64));
+  const { beats } = hearBeats([...notes, ...last], beatNet());
+  for (const b of [60, 61, 62, 63, 64]) assert.ok(beats.some((t) => Math.abs(t - slows(b)) < 0.07), `beat ${b}`);
+});
+
 test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
   const notes = song((b) => 0.5 + b * 0.62);
   let asked = 0;
