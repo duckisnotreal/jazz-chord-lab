@@ -321,6 +321,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.working = false;
     state.arrangeId++;
     state.cache = null;
+    state.file = null; // the recording, when it was uploaded
     state.arr = null;
     state.byHand = false;
     state.entries = [];
@@ -446,7 +447,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(arr, cache.src, cache);
+    compare.show(arr, cache.src, cache, state.file);
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;
@@ -770,7 +771,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       setStatus("Couldn't read that file. Try an MP3, M4A, WAV or MP4 file.", { error: true });
       return;
     }
-    if (run === state.runId) await runPipeline(decoded.pcm, decoded.sr, title);
+    if (run !== state.runId) return;
+    state.file = file;
+    await runPipeline(decoded.pcm, decoded.sr, title);
   };
   ui.file.addEventListener('change', () => {
     const file = ui.file.files?.[0];

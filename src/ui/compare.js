@@ -66,8 +66,11 @@ export function createCompare($, { score, onTime, onSeek }) {
   window.addEventListener('hashchange', () => isOn() && player.pause());
 
   return {
-    /** @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], pedal?:any[]}} heard */
-    show(arr, src, heard) {
+    /**
+     * @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], pedal?:any[]}} heard
+     * @param {File|null} [file] the recording as it was uploaded
+     */
+    show(arr, src, heard, file) {
       const sheet = sheetNotes(arr);
       ({ bars, notes } = sheet);
       ui.seek.max = String(Math.max(sheet.length, src.pcm.length / src.sr));
@@ -79,7 +82,7 @@ export function createCompare($, { score, onTime, onSeek }) {
         radios[0].checked = true;
         player.listenTo((hear = 'sheet'));
       }
-      player.load(sheet, heard, src);
+      player.load(sheet, heard, src, file);
       piano.prepare();
     },
     /** When a bar of the sheet starts, and the number of the bar that starts nearest to t. */

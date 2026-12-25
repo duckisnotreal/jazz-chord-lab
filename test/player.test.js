@@ -48,9 +48,10 @@ class Param {
 let clock; // the audio context of the test
 /**
  * A browser without any sound, but with a clock. Its worker answers each request for a block after a moment; the block says
- * which key was struck: the notes of a song in these tests are all the same key. firstMs: for the first block of each performance.
+ * which key was struck: the notes of a song in these tests are all the same key. firstMs: for the first block of each performance;
+ * playMs: how long an audio element takes to start or to go somewhere; cannot: it does not know this kind of file.
  */
-function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false } = {}) {
+function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false, playMs = 150, cannot = false } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: (began += 1e6) });
   // In Node 20 a mocked interval goes on when it is cleared in its own call; in a browser it does not.
   const { setInterval: every, clearInterval: stop } = globalThis;
@@ -67,7 +68,7 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockM
     Object.assign(globalThis, { setInterval: every, clearInterval: stop });
     mock.timers.reset();
   });
-  const log = { workers: [], asked: [], fetched: [], sources: [] };
+  const log = { workers: [], asked: [], fetched: [], sources: [], elements: [] };
   const node = (more = {}) => ({ connect(to) { this.to = to; return to; }, disconnect() { this.to = null; }, ...more });
   const later = (ms, what) => new Promise((resolve) => setTimeout(() => resolve(what), ms));
   const buffer = (channels, length, sampleRate) => {
@@ -109,6 +110,32 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockM
         return sound;
       }
     },
+    Audio: class {
+      constructor() {
+        log.elements.push(this);
+        Object.assign(this, { paused: true, readyState: 0, from: 0, since: 0, speed: 1 });
+      }
+      get currentTime() {
+        return this.from + (this.paused ? 0 : (this.speed * Math.max(0, Date.now() - this.since)) / 1000);
+      }
+      set currentTime(t) {
+        Object.assign(this, { from: t, since: Date.now() + playMs });
+      }
+      get playbackRate() {
+        return this.speed;
+      }
+      set playbackRate(speed) {
+        if (Date.now() > this.since) Object.assign(this, { from: this.currentTime, since: Date.now() });
+        this.speed = speed;
+      }
+      async play() {
+        if (cannot) throw new Error('NotSupportedError');
+        Object.assign(this, { paused: false, readyState: 4, since: Date.now() + playMs });
+      }
+      pause() {
+        Object.assign(this, { from: this.currentTime, paused: true });
+      }
+    },
     AudioContext: class {
       constructor() {
         clock = this;
@@ -132,6 +159,11 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockM
       createBuffer(channels, length, rate) {
         return buffer(channels, length, rate);
       }
+      createMediaElementSource(element) {
+        const source = node({ element, at: 0, until: Infinity });
+        log.sources.push(source);
+        return source;
+      }
       createBufferSource() {
         const source = node({
           start(at, offset = 0) { Object.assign(this, { at, offset, until: at + this.buffer.duration - offset }); },
@@ -154,11 +186,11 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockM
     const out = {};
     for (const source of log.sources) {
       const now = source.to && (Date.now() - clock.zero) / 1000;
-      if (!(source.at <= now && now < source.until)) continue;
+      if (!(source.at <= now && now < source.until) || source.element?.paused) continue;
       let loud = 1;
       let at = source;
       while ((at = at.to)) if (at.louder) loud *= at.gain.at(now);
-      const name = source.buffer.numberOfChannels === 1 ? 'recording' : source.buffer.getChannelData(0)[0];
+      const name = source.element ? 'file' : source.buffer.numberOfChannels === 1 ? 'recording' : source.buffer.getChannelData(0)[0];
       if (loud > 0.05) out[name] = Math.max(out[name] ?? 0, loud);
     }
     return Object.keys(out).join(' and ');
@@ -337,4 +369,46 @@ test('player: Pause right after a change stops both pianos', async (t) => {
   await wait(60);
   assert.equal(heard(), '');
   assert.deepEqual(await wait(600), ['']);
+});
+
+test('player: Recording is the uploaded file itself as soon as that is in time, and what the page kept until then', async (t) => {
+  const { log, heard, wait } = browser(t);
+  const { player, line } = song();
+  player.load({ notes: line(60, 0.5), feet: [], length: 18 }, { notes: line(72, 0.9) }, { pcm: new Float32Array(20 * SR).fill(0.1), sr: SR }, new Blob(['music']));
+  player.listenTo('recording');
+  player.play();
+  await wait(100);
+  assert.equal(heard(), 'recording');
+  assert.deepEqual((await wait(3000)).filter((x) => !x), []);
+  assert.equal(heard(), 'file');
+  const [element] = log.elements;
+  assert.ok(Math.abs(element.currentTime - player.time) < 0.03, `${element.currentTime} ${player.time}`);
+  assert.equal(element.playbackRate, 1);
+  player.seek(9);
+  await wait(200);
+  assert.deepEqual((await wait(3000)).filter((x) => !x), []);
+  assert.equal(heard(), 'file');
+  assert.ok(Math.abs(element.currentTime - player.time) < 0.03);
+  player.listenTo('sheet');
+  await wait(800);
+  assert.equal(heard(), '60');
+  assert.ok(element.paused, 'nobody listens to it');
+  player.listenTo('recording');
+  await wait(1500);
+  assert.equal(heard(), 'file');
+  player.pause();
+  await wait(400);
+  assert.equal(heard(), '');
+  assert.ok(element.paused);
+  assert.equal(log.elements.length, 1);
+});
+
+test('player: a file that the browser cannot play is heard as the page kept it', async (t) => {
+  const { heard, wait } = browser(t, { cannot: true });
+  const { player, line } = song();
+  player.load({ notes: line(60, 0.5), feet: [], length: 18 }, { notes: line(72, 0.9) }, { pcm: new Float32Array(20 * SR).fill(0.1), sr: SR }, new Blob(['music']));
+  player.listenTo('recording');
+  player.play();
+  await wait(200);
+  assert.deepEqual(await wait(2500), ['recording']);
 });
