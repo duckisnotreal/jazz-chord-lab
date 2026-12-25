@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PERIODS, INPUTS, beatPath, hearBeats, strikes } from '../src/analysis/beat-net.js';
 import { arrange } from '../src/arrange/arrange.js';
 import { beatNet } from './beat-net-helper.js';
@@ -89,14 +90,14 @@ test('hearBeats: swing in strict tempo does not slide over to the notes between 
   assert.ok(met > 0.95 * right.length, `${met} of ${right.length} beats`);
 });
 
-test('hearBeats: who slows down at the end still has the last chord on a beat', () => {
-  const slows = (b) => 0.5 + 0.62 * b + 0.62 * 0.035 * Math.max(0, b - 58) ** 2; // the last beats are up to 40 % longer
-  const notes = song(slows, 16);
-  const end = Math.max(...beatsOf(slows, 16));
-  const last = [38, 50, 57, 62, 66].map((midi, i) => ({ midi, start: slows(64) + i * 0.05, end: slows(64) + 3, amp: 0.7 }));
-  assert.ok(end < slows(64));
-  const { beats } = hearBeats([...notes, ...last], beatNet());
-  for (const b of [60, 61, 62, 63, 64]) assert.ok(beats.some((t) => Math.abs(t - slows(b)) < 0.07), `beat ${b}`);
+test('hearBeats: the example slows down at the end, and its last chord stands on a beat', () => {
+  const { notes } = JSON.parse(readFileSync(new URL('../vendor/example/canon.json', import.meta.url), 'utf8'));
+  const run = notes.filter((x) => x.start > 55.8 && x.start < 56.8).map((x) => x.start); // four sixteenths, slower and slower
+  const chord = Math.min(...notes.filter((x) => x.start > 56.8).map((x) => x.start));
+  assert.equal(run.length, 4);
+  const { beats } = hearBeats(notes, beatNet());
+  for (const at of [run[0], chord]) assert.ok(beats.some((t) => Math.abs(t - at) < 0.04), `a beat at ${at}`);
+  assert.ok(!beats.some((t) => t > run[0] + 0.1 && t < chord - 0.1), 'and none between them');
 });
 
 test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
