@@ -38,16 +38,17 @@ function track(events) {
 const velocity = (amp) => Math.max(1, Math.min(127, Math.round(40 + 80 * (amp ?? 1))));
 
 /** Note events of one hand, on MIDI channel `ch`, note-offs first at equal ticks. */
-function noteTrack(name, events, ch, swing, program) {
+function noteTrack(name, events, ch, { swing, compound }, program) {
+  const perDiv = compound ? 1.5 * TICKS_PER_DIV : TICKS_PER_DIV; // then 12 divisions are a dotted quarter
   const evs = [];
   // Swung eighths are written straight but played long-short.
-  const tick = (div) => (swing && div % DIVISIONS === DIVISIONS / 2 ? div + 2 : div) * TICKS_PER_DIV;
+  const tick = (div) => (swing && div % DIVISIONS === DIVISIONS / 2 ? div + 2 : div) * perDiv;
   const notes = events
     .flatMap((e) => {
       const at = tick(e.startDiv);
       const grace = graceStrikes(e.grace); // quick notes just before; at the very start there is no room for them
       return [
-        ...(at ? grace : []).flatMap((notes, i) => notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * TICKS_PER_DIV, off: at }))),
+        ...(at ? grace : []).flatMap((notes, i) => notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * perDiv, off: at }))),
         ...e.notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at, off: tick(e.startDiv + e.durDiv) })),
       ];
     })
@@ -77,21 +78,21 @@ function noteTrack(name, events, ch, swing, program) {
 
 /**
  * A type-1 MIDI file.
- * @param {{bpm:number, perBar:number, swing:boolean}} song perBar = quarter notes in a bar
+ * @param {{bpm:number, perBar:number, swing:boolean, compound?:boolean}} song perBar = beats in a bar; compound = they are dotted quarters
  * @param {{name:string, events:import('./engrave.js').Event[], channel:number, program?:number}[]} parts
  * @returns {Uint8Array}
  */
-export function writeMidi({ bpm, perBar, swing }, parts) {
-  const usPerQuarter = Math.round(60_000_000 / (bpm || 120));
+export function writeMidi({ bpm, perBar, swing, compound = false }, parts) {
+  const usPerQuarter = Math.round(60_000_000 / ((bpm || 120) * (compound ? 1.5 : 1)));
   const conductor = track([
     { tick: 0, bytes: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] },
-    { tick: 0, bytes: [0xff, 0x58, 0x04, perBar, 2, 24, 8] },
+    { tick: 0, bytes: [0xff, 0x58, 0x04, ...(compound ? [3 * perBar, 3, 36] : [perBar, 2, 24]), 8] },
   ]);
   const bytes = [
     ...chunk('MThd', [0, 1, 0, parts.length + 1, (TICKS >> 8) & 0xff, TICKS & 0xff]),
     ...conductor,
   ];
-  for (const p of parts) for (const b of noteTrack(p.name, p.events, p.channel, swing, p.program)) bytes.push(b);
+  for (const p of parts) for (const b of noteTrack(p.name, p.events, p.channel, { swing, compound }, p.program)) bytes.push(b);
   return new Uint8Array(bytes);
 }
 
@@ -131,8 +132,8 @@ export function playedMidi(notes, pedal = []) {
  * @returns {Uint8Array}
  */
 export function toMidi(arr) {
-  const { voices, measure, swing } = engrave(arr);
-  return writeMidi({ bpm: arr.bpm, perBar: measure / DIVISIONS, swing }, [
+  const { voices, measure, swing, compound } = engrave(arr);
+  return writeMidi({ bpm: arr.bpm, perBar: measure / DIVISIONS, swing, compound }, [
     { name: 'Right hand', events: [...voices[1], ...voices[2]], channel: 0 },
     { name: 'Left hand', events: [...voices[5], ...voices[6]], channel: 0 },
   ]);

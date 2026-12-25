@@ -111,8 +111,8 @@ function plainOffbeats(events, measure) {
  * @param {Event} held
  * @param {Event[]} inner what is played while it is held
  */
-function simpler(held, inner, measure, line) {
-  const starts = new Set(cuts(held.startDiv, held.startDiv + held.durDiv, measure).map((x) => x.at));
+function simpler(held, inner, measure, line, compound) {
+  const starts = new Set(cuts(held.startDiv, held.startDiv + held.durDiv, measure, undefined, compound).map((x) => x.at));
   const plain = inner.every((x) => !x.grace && x.roll === undefined && !x.notes.some((n) => held.notes.some((h) => h.midi === n.midi)));
   if (plain && inner.every((x) => starts.has(x.startDiv))) return 'joins';
   const late = inner[0].startDiv - held.startDiv >= LATE * held.durDiv;
@@ -125,9 +125,10 @@ function simpler(held, inner, measure, line) {
  * @param {(seconds:number)=>number} place
  * @param {number} measure divisions in a bar
  * @param {'tune'|'bass'} line what the lead notes are
+ * @param {boolean} [compound] in compound time
  * @returns {[Event[], Event[]]}
  */
-export function handVoices(strikes, place, measure, line) {
+export function handVoices(strikes, place, measure, line, compound = false) {
   const main = [];
   const under = [];
   for (let i = 0; i < strikes.length; ) {
@@ -164,7 +165,7 @@ export function handVoices(strikes, place, measure, line) {
   }
   // Now that it is known how long the held notes are.
   for (const { held, inner } of under) {
-    const how = simpler(held, inner, measure, line);
+    const how = simpler(held, inner, measure, line, compound);
     if (how === 'joins') for (const x of inner) x.joins = true;
     if (how === 'follows') {
       held.durDiv = inner[0].startDiv - held.startDiv;
