@@ -22,13 +22,12 @@ export function createOriginal(file, env = {}) {
   let mine = null; // the audio context it plays in
   let steady = 0;
   let lead = LEAD;
-  let fresh = false; // it has just gone to a place: how long that took can be learned
+  let gone = null; // the place it has just gone to, until it moves on from there
 
   const goTo = (t) => {
     steady = 0;
-    fresh = true;
     el.playbackRate = 1;
-    el.currentTime = Math.max(0, t + lead);
+    el.currentTime = gone = Math.max(0, t + lead);
   };
   return {
     /** Get going at this place, unheard. The first time inside a tap. @param {AudioContext} ctx @param {AudioNode} into */
@@ -56,9 +55,10 @@ export function createOriginal(file, env = {}) {
         steady = 0;
         return false;
       }
+      if (gone !== null && Math.abs(el.currentTime - gone) < 1e-3) return false; // on its way
       const off = el.currentTime - t;
-      if (fresh) lead = Math.min(MOST, Math.max(0, lead - off));
-      fresh = false;
+      if (gone !== null) lead = Math.min(MOST, Math.max(0, lead - off)); // it is better the next time
+      gone = null;
       const heard = steady >= STEADY;
       if (Math.abs(off) > FAR) goTo(t);
       else if (Math.abs(off) > (heard ? LOST : NEAR)) {
