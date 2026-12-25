@@ -356,6 +356,49 @@ const PARTS = {
     check(true, 'after a failed download it opens with Retry');
   },
 
+  /** Somebody taps along with the recording: twice as slowly as the site heard it, and a little late. */
+  async tapping({ base, open, check, say }) {
+    const page = await open({ context: { viewport: { width: 390, height: 800 } }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    const tempo = () => page.$eval('#tx-tempo', (el) => parseInt(el.placeholder, 10));
+    const auto = await tempo();
+    await page.click('#tx-beat-open');
+    check((await page.isVisible('#tx-beat-pad')) && (await page.isHidden('#tx-cmp-play')), 'only the pad is there');
+    await page.click('#tx-beat-pad');
+    await page.click('#tx-beat-done');
+    check((await page.textContent('#tx-beat-say')) === 'Tap at least 4 beats.', 'no taps are no beat');
+    // On every second beat, that is on each chord: from 1.0 s, every 1.74 s, until 20 s.
+    const taps = await page.evaluate(async () => {
+      const pad = document.querySelector('#tx-beat-pad');
+      const seek = document.querySelector('#tx-cmp-seek');
+      let n = 0;
+      for (let k = 0; ; k++) {
+        const at = 1.04 + 1.74 * k + (k % 3 === 1 ? 0.03 : k % 3 === 2 ? -0.02 : 0);
+        if (at > 20) return n;
+        while (Number(seek.value) < at) await new Promise((r) => setTimeout(r, 5));
+        if (k === 4) document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+        else pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        n++;
+      }
+    });
+    check((await page.textContent('#tx-beat-count')) === String(taps) && taps > 9, `${taps} taps, one of them on the keyboard`);
+    const old = await page.$eval('#tx-score', (el) => el.innerHTML.length);
+    await page.click('#tx-beat-done');
+    check((await page.isHidden('#tx-beat')) && (await page.isVisible('#tx-cmp-play')), 'the player is back');
+    await page.waitForFunction((n) => document.querySelector('#tx-score').innerHTML.length !== n && document.querySelector('#tx-status').hidden, old, { timeout: TIMEOUT });
+    const tapped = await tempo();
+    say(`${auto} beats a minute, tapped ${tapped}`);
+    check(Math.abs(tapped - auto / 2) < 2, `the sheet has the tapped beat (${auto}, now ${tapped})`);
+    check((await page.$$eval('#tx-chart .chart-chord', (els) => els.slice(0, 8).map((e) => e.dataset.symbol).join(' '))) === 'D A Bm F#m G D G A', 'with the same chords, now one on each beat');
+    await page.click('#tx-beat-open');
+    await page.click('#tx-beat-auto');
+    await page.waitForFunction((bpm) => parseInt(document.querySelector('#tx-tempo').placeholder, 10) === bpm, auto, { timeout: TIMEOUT });
+    check(true, 'and back to the automatic beat');
+  },
+
   async jazzier({ base, open, check }) {
     const jz = await open({ context: { viewport: { width: 360, height: 800 } } });
     await jz.goto(`${base}/#jazzier`);

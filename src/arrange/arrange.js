@@ -164,10 +164,10 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, handsNet?:any, others?:Note[][]}} [opts] net = the
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, handsNet?:any, others?:Note[][], given?:{beats:number[], bar:any, bpm:number}}} [opts] net = the
  *   chord network (createChordNet), beatNet = the beat network (createBeatNet), handsNet = the one for the hands (createHandsNet), heard = everything the model heard,
  *   before cleaning: faint chord notes still help to name chords, others = the same music as another ear heard it: a
- *   second opinion for the chords
+ *   second opinion for the chords, given = the beat that somebody tapped, see tapped.js
  * @returns {Arrangement}
  */
 export function arrange(notes, opts = {}) {
@@ -179,8 +179,10 @@ export function arrange(notes, opts = {}) {
   const steady = onTime(notes); // a tune behind the beat hides where the beat is
   const hear = (at) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played }) : null);
   const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
-  const heardBeats = hear(opts.bpm);
-  if (heardBeats) {
+  const { given } = opts; // somebody tapped along
+  const heardBeats = given ? null : hear(opts.bpm);
+  if (given) ({ bpm, beats } = given);
+  else if (heardBeats) {
     ({ bpm, beats } = heardBeats);
     if (opts.net && !opts.bpm) {
       read = look(beats);
@@ -208,7 +210,7 @@ export function arrange(notes, opts = {}) {
   }
   if (opts.net && beats.length) {
     read ??= look(beats);
-    const better = heardBeats ? beats : onTheBeat(beats, read.chords, steady);
+    const better = heardBeats || given ? beats : onTheBeat(beats, read.chords, steady);
     read = readChords(notes, better, opts.net, opts.others, { usual: better === beats ? read.usual : undefined });
     beats = better;
   }
@@ -235,6 +237,6 @@ export function arrange(notes, opts = {}) {
   }
 
   const { melody, voicing, bass } = parts(steady, split, opts.handsNet);
-  const bars = findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
-  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats) };
+  const bars = given ? { beats, bar: given.bar } : findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
+  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given) };
 }

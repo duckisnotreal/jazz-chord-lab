@@ -2,17 +2,18 @@
 // go to any place.
 import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
+import { speakerDelay } from '../audio/sound.js';
 import { clock } from './clock.js';
 
 const SLOW = 300; // ms: a shorter wait is nothing to talk about
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
- * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onSeek:(t:number)=>void}} on
+ * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onSeek:(t:number)=>void, onEnd?:()=>void}} on
  *   onTime: the place in the song and the written notes that sound there (null while the recording is heard); onSeek:
- *   the slider was moved into the bar that starts at t
+ *   the slider was moved into the bar that starts at t; onEnd: it stopped, at the end of the song or by a button
  */
-export function createCompare($, { score, onTime, onSeek }) {
+export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
   const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help'), hear: $('tx-cmp-hear'), hint: $('tx-cmp-hint') };
   let bars = [];
   let notes = [];
@@ -31,6 +32,7 @@ export function createCompare($, { score, onTime, onSeek }) {
       onTime(t, hear === 'sheet' ? notes.filter((x) => x.start <= t && t < x.end) : null);
     },
     onState(on) {
+      if (!on && ui.play.dataset.on === 'true') onEnd();
       ui.play.textContent = on ? 'Pause' : 'Play';
       ui.play.dataset.on = String(on);
     },
@@ -95,6 +97,15 @@ export function createCompare($, { score, onTime, onSeek }) {
       if (!isOn()) player.play();
     },
     seek: (t) => bars.length && player.seek(t),
+    /** Play what the pianist played, from the place where the slider is. Inside a tap. */
+    along() {
+      const best = radios.findLast((radio) => !radio.parentElement.hidden); // the recording, or as it was played
+      best.checked = true;
+      player.listenTo((hear = best.value));
+      if (!isOn()) player.play();
+    },
+    /** Which place in the song was heard when this happened. @param {Event} e */
+    heardAt: (e) => player.time - speakerDelay() - Math.max(0, performance.now() - e.timeStamp) / 1000,
     pause: () => isOn() && player.pause(),
     clear() {
       player.clear();

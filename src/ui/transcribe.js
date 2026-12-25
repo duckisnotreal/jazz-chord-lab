@@ -17,7 +17,9 @@ import { keyAt } from '../music/key-changes.js';
 import { noteName, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 import { createStrings } from './strings.js';
+import { tappedBeats } from '../analysis/tapped.js';
 import { createBarFix } from './bar-fix.js';
+import { createTapAlong } from './tap-along.js';
 import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
@@ -235,8 +237,25 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     score,
     onTime: (t, written) => state.arr && state.cache && follow(t, written),
     onSeek: (t) => barFix.on && barFix.pick(t),
+    onEnd: () => tapAlong.ended(),
   });
   const barFix = createBarFix($, { onMove: (arr, t) => redraw(arr, t), onPick: (t) => (t === null ? score.mark(null) : compare.seek(t)), numberAt: compare.numberAt });
+
+  /** The sheet is written with this beat, or with the one that the site finds itself (undefined). */
+  const withBeat = (given) => {
+    state.cache.given = given;
+    state.bpm = undefined;
+    ui.tempo.value = '';
+    state.byHand = true;
+    rearrange();
+  };
+  const tapAlong = createTapAlong($, {
+    start: () => compare.along(),
+    stop: () => compare.pause(),
+    heardAt: (e) => compare.heardAt(e),
+    onTaps: (taps) => withBeat(tappedBeats(taps, state.cache.notes, state.arr) ?? state.cache.given),
+    onAutomatic: () => withBeat(undefined),
+  });
 
   const selectSpan = (span) => {
     state.selected = span;
@@ -332,6 +351,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     panel.show(null);
     compare.clear();
     barFix.clear();
+    tapAlong.clear();
     score.clear();
     ui.print.disabled = true;
     // The tempo set for one song means nothing for the next.
@@ -382,6 +402,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       renderChart([]);
       compare.clear();
       barFix.clear();
+    tapAlong.clear();
       score.clear();
       ui.print.disabled = true;
       offerTempos(0);
@@ -448,6 +469,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     }
     if (run !== state.arrangeId) return false;
     compare.show(arr, cache.src, cache, state.file);
+    tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0 });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;
@@ -458,7 +480,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
 
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, pedal, src, owner, before, example }, ear) => {
+  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
     state.kept = arr;
     if (example || owner !== library.owner) return; // someone else has logged in since
     // The same recording again: the sheet from before may be put right by hand. It gives way to a better ear, or to
@@ -470,7 +492,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     const about = { name: title, seconds, bpm: Math.round(arr.bpm), ear };
-    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
+    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, given, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
       () => {
         if (state.kept !== arr) return;
         ui.songKept.textContent = 'Kept in My sheets.';
@@ -499,8 +521,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     if (run !== state.runId) return;
-    const { arr, moves = [], notes, close, second, cleaned, pedal, tune, split, bpm } = sheet;
-    state.cache = { notes, close, second, cleaned, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
+    const { arr, moves = [], notes, close, second, cleaned, given, pedal, tune, split, bpm } = sheet;
+    state.cache = { notes, close, second, cleaned, given, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
     state.split = split;
     ui.split.value = String(split);
     state.bpm = bpm;
@@ -615,7 +637,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           setStatus('One moment', { progress: 0 });
         }
         shown = true;
-        state.cache = { ...asKept({ notes, close, second, pedal }), src, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR, owner: library.owner, before: before?.ear };
+        state.cache = { ...asKept({ notes, close, second, pedal }), src, given: state.cache?.given, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR, owner: library.owner, before: before?.ear };
         await rearrange();
       };
       let light = null; // what the quick ear heard
@@ -1156,12 +1178,14 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   ui.tempo.addEventListener('change', () => {
     const v = Number(ui.tempo.value);
     state.bpm = ui.tempo.value && v >= MIN_BPM && v <= MAX_BPM ? v : undefined;
+    if (state.cache) state.cache.given = undefined;
     if (!state.bpm) ui.tempo.value = '';
     adjust();
   });
   // Many songs can be counted slow or fast, and one of the two is easier to read.
   for (const [button, by] of [[ui.half, 1 / 2], [ui.double, 2]]) {
     button.addEventListener('click', () => {
+      if (state.cache) state.cache.given = undefined;
       state.bpm = Math.round((state.bpm ?? state.arr.bpm) * by); // also when the sheet of the last press is not there yet
       ui.tempo.value = String(state.bpm);
       offerTempos(state.bpm);
@@ -1174,6 +1198,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.taps.push(now);
     const bpm = tapTempo(state.taps.map((t) => t / 1000));
     if (bpm >= MIN_BPM && bpm <= MAX_BPM) {
+      if (state.cache) state.cache.given = undefined;
       state.bpm = Math.round(bpm);
       ui.tempo.value = String(state.bpm);
       clearTimeout(state.tapTimer);
