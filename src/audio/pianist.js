@@ -21,7 +21,8 @@ const MOST = 64e6; // bytes of recordings that are kept
 const RINGS_ON = 6; // times the damping: then nothing is left of a string
 const END = 0.03; // s to fade a recording that is cut
 const FAST = 0.012; // s to fade in and out
-const LOST = 2000; // ms without an answer, the first time
+const LOADING = 10000; // ms for the worker to arrive; then the page works the sound out itself
+const LOST = 3000; // ms without a word from there, the first time
 const EARLY = 5; // places at the beginning of a song that are compared with the recording
 const LATER = 12; // and in the rest of it
 
@@ -29,20 +30,30 @@ const LATER = 12; // and in the rest of it
 function createLine(onAnswer) {
   let send = null;
   let worker = null;
+  let word = 0; // ms, when something was heard from there
+  let over = false;
   const waiting = [];
+  const answer = (message) => {
+    if (over) return;
+    word = Date.now();
+    onAnswer(message);
+  };
   const use = (way) => {
+    clearTimeout(slow);
+    word = Date.now();
     send = way;
     for (const [message, give] of waiting.splice(0)) send(message, give);
   };
   const here = () => {
     worker?.terminate();
     worker = null;
-    const desk = createDesk(onAnswer);
-    use((message) => setTimeout(() => desk(message)));
+    const desk = createDesk(answer);
+    use((message) => setTimeout(() => over || desk(message)));
   };
+  const slow = setTimeout(() => send || over || here(), LOADING);
   try {
     worker = new Worker(new URL('./concert-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = (e) => (e.data.ready ? use((message, give) => worker.postMessage(message, give)) : onAnswer(e.data));
+    worker.onmessage = (e) => (e.data.ready ? use((message, give) => worker.postMessage(message, give)) : answer(e.data));
     worker.onerror = (e) => {
       if (send) return;
       e.preventDefault?.();
@@ -53,7 +64,13 @@ function createLine(onAnswer) {
   }
   return {
     send: (message, give = []) => (send ? send(message, give) : waiting.push([message, give])),
-    end: () => worker?.terminate(),
+    /** For how long nothing was heard from there, ms; it is not to blame while it is still on its way. */
+    silence: () => (send ? Date.now() - word : 0),
+    end() {
+      over = true;
+      clearTimeout(slow);
+      worker?.terminate();
+    },
   };
 }
 
@@ -71,37 +88,50 @@ function shorten(x, length) {
 
 export function createPianist() {
   let line = null;
-  let lane = null; // the performance the desk works on
   let ids = 0;
   let patience = LOST;
+  const lanes = new Set(); // the performances the desk works on: two while one fades into the other
   const here = new Map(); // file -> {seconds, bytes} the desk has
-  let queue = []; // {file, seconds} still to be fetched, the most urgent first
+  let queue = new Map(); // file -> seconds, still to be fetched, the most urgent first
   const coming = new Map(); // file -> seconds
   const failed = new Set();
-
   let likeness = null; // the song whose recording the piano is compared with
-  const answered = (message) => (message.ours ? likeness?.take(message) : lane?.take(message));
+
+  const answered = (message) => {
+    patience = LOST;
+    if (message.ours) likeness?.take(message);
+    else for (const lane of lanes) lane.take(message);
+  };
   const send = (message, give) => {
     line ??= createLine(answered);
     line.send(message, give);
   };
 
   const fetchNext = () => {
-    while (queue.length && coming.size < AT_ONCE) {
-      const next = queue.shift();
-      if ((here.get(next.file)?.seconds ?? 0) >= next.seconds || coming.has(next.file) || failed.has(next.file)) continue;
-      coming.set(next.file, next.seconds);
-      get(next).then((sound) => {
+    for (const [file, seconds] of queue) {
+      if (coming.size >= AT_ONCE) return;
+      if (coming.has(file)) continue; // perhaps not as long as it is needed now: it has its turn when it is here
+      queue.delete(file);
+      if (failed.has(file) || here.get(file)?.seconds >= seconds) continue;
+      coming.set(file, seconds);
+      get({ file, seconds }).then((sound) => {
         const { left, right } = sound;
-        here.set(next.file, { seconds: next.seconds, bytes: 4 * left.length });
-        send({ do: 'sound', file: next.file, ...sound }, [left.buffer, right.buffer]);
-      }, () => failed.add(next.file)).finally(() => {
-        coming.delete(next.file);
+        here.set(file, { seconds, bytes: 4 * left.length });
+        send({ do: 'sound', file, ...sound }, [left.buffer, right.buffer]);
+      }, () => failed.add(file)).finally(() => {
+        coming.delete(file);
         fetchNext();
-        lane?.pump();
+        for (const lane of lanes) lane.pump();
         likeness?.pump();
       });
     }
+  };
+  /** Fetch these in this order. @param {Map<string, number>} files @param {boolean} [first] before what was wanted earlier */
+  const want = (files, first = true) => {
+    const all = first ? [...files, ...queue] : [...queue, ...files];
+    queue = new Map();
+    for (const [file, seconds] of all) queue.set(file, Math.max(seconds, queue.get(file) ?? 0));
+    fetchNext();
   };
   const get = async ({ file, seconds }) => {
     const answer = await fetch(new URL(file, SOUNDS));
@@ -113,7 +143,7 @@ export function createPianist() {
     return { left, right, rate: buffer.sampleRate, begins };
   };
 
-  /** Which recordings a performance needs, how long each is heard, and which strike needs it first. */
+  /** Which recording each strike needs, and how long each is heard. */
   const needs = (strikes) => {
     const all = new Map();
     const files = strikes.map((x) => {
@@ -125,19 +155,34 @@ export function createPianist() {
     });
     return { files, all };
   };
+  /** The recordings for the beginning of a song. */
+  const beginning = (strikes) => {
+    const { files, all } = needs(strikes);
+    return new Map(files.flatMap((file, i) => (strikes[i].start < SOON ? [[file, all.get(file)]] : [])));
+  };
 
   /** What is kept from other songs may go when it is too much. */
-  const tidy = (wanted) => {
+  const tidy = () => {
     let bytes = [...here.values()].reduce((sum, x) => sum + x.bytes, 0);
     const files = [];
     for (const [file, x] of here) {
       if (bytes < MOST) break;
-      if (wanted.has(file)) continue;
+      if ([...lanes].some((lane) => lane.files.has(file))) continue;
       bytes -= x.bytes;
       here.delete(file);
       files.push(file);
     }
     if (files.length) send({ do: 'forget', files });
+  };
+
+  /** Nothing is heard from the desk any more (a phone took its memory): a new one goes on where the music is. */
+  const lost = () => {
+    patience *= 2; // or it is only slow
+    line.end();
+    line = null;
+    here.clear();
+    likeness?.again();
+    for (const lane of lanes) lane.again();
   };
 
   /**
@@ -148,19 +193,17 @@ export function createPianist() {
     const id = ++ids;
     const rate = ctx.sampleRate;
     const { files, all } = needs(strikes);
-    tidy(all);
-    const order = new Set(strikes.flatMap((x, i) => (x.until > from ? [files[i]] : [])));
-    failed.clear();
-    queue = [...order].map((file) => ({ file, seconds: all.get(file) }));
+    const wanted = new Map(strikes.flatMap((x, i) => (x.until > from ? [[files[i], all.get(files[i])]] : [])));
     const out = ctx.createGain();
     out.connect(into);
     const sources = new Set();
     let blocks = []; // that wait for begin()
     let zero = null; // when the first block is heard, on the clock of the speakers
+    let reaches = 0; // until when there is sound, on the same clock
     let asked = 0;
     let taken = 0;
     let checked = 0; // the strikes before this one have their recordings
-    let over = false;
+    let silent = Infinity; // when it was ended
     let since = 0; // when the last block was asked for, ms
     const opened = Date.now();
     let first;
@@ -180,6 +223,7 @@ export function createPianist() {
       source.buffer = buffer;
       source.connect(out);
       source.start(late ? ctx.currentTime + 0.005 : at, late);
+      reaches = at + seconds;
       sources.add(source);
       source.onended = () => sources.delete(source);
     };
@@ -194,14 +238,23 @@ export function createPianist() {
     };
     const mine = {
       ready,
+      files: all,
+      gain: out.gain,
+      /** Nobody hears it yet: it waits for the right recordings, however late it gets. */
+      unheard: false,
+      /** Until when there is sound, on the clock of the speakers. */
+      get reaches() {
+        return reaches;
+      },
       /** Ask for sound as far ahead as it is needed. */
       pump() {
-        if (over || lane !== mine) return;
-        if (asked > taken && Date.now() - since > patience) return lost();
+        if (silent < Infinity) return;
+        if (asked > taken && Math.min(line.silence(), Date.now() - since) > patience) return lost();
         const played = zero === null ? 0 : ctx.currentTime - zero;
         const ahead = globalThis.document?.hidden ? AHEAD_HIDDEN : AHEAD;
-        while (asked - taken < ASKED && asked * seconds - played < ahead && from + asked * seconds < ends) {
-          const hurry = zero === null ? Date.now() - opened > PATIENCE : asked * seconds - played < URGENT;
+        // One block at least, also after the last note: somebody waits for it.
+        while (asked - taken < ASKED && asked * seconds - played < ahead && (!asked || from + asked * seconds < ends)) {
+          const hurry = zero === null ? Date.now() - opened > PATIENCE : !mine.unheard && asked * seconds - played < URGENT;
           if (!hurry && !complete(from + (asked + 1) * seconds)) return;
           asked++;
           since = Date.now();
@@ -209,7 +262,7 @@ export function createPianist() {
         }
       },
       take({ id: whose, left, right }) {
-        if (whose !== id || over) return;
+        if (whose !== id) return;
         const k = taken++;
         if (zero === null) blocks.push([left, right]);
         else give(k, left, right);
@@ -217,56 +270,54 @@ export function createPianist() {
         mine.pump();
         likeness?.pump();
       },
-      /** The first block is heard at this time (of the audio clock). */
+      /** The first block is heard at this time (of the audio clock); it may be over already: then the later ones are. */
       begin(at) {
         zero = Math.ceil(at * rate - 1e-6) / rate;
         blocks.forEach(([left, right], k) => give(k, left, right));
         blocks = [];
         mine.pump();
       },
-      gain: out.gain,
-      /** Silence, a moment after `at`. */
+      /** Silence, a moment after `at`. It can be called again when it has to be sooner. */
       end(at = ctx.currentTime) {
-        if (over) return;
-        over = true;
-        first();
-        if (lane === mine) lane = null;
+        if (at >= silent) return;
+        if (silent === Infinity) {
+          lanes.delete(mine);
+          send({ do: 'close', id });
+          first();
+        }
+        silent = at;
+        out.gain.cancelScheduledValues(ctx.currentTime);
         out.gain.setTargetAtTime(0, at, FAST);
         for (const source of sources) source.stop(Math.max(at, ctx.currentTime) + 8 * FAST);
         setTimeout(() => out.disconnect(), 1000 * (Math.max(0, at - ctx.currentTime) + 1));
       },
+      /** With a new desk: it goes on where the music is. */
+      again() {
+        asked = taken = Math.max(taken, zero === null ? 0 : Math.ceil((ctx.currentTime - zero) / seconds));
+        checked = 0;
+        send({ do: 'open', id, rate, strikes, feet, from: from + taken * seconds, level, tune });
+        want(wanted);
+        mine.pump();
+      },
     };
-    /** The desk is gone (a phone took its memory): a new one goes on where the music is. */
-    const lost = () => {
-      patience *= 2; // or it is only slow
-      line.end();
-      line = null;
-      here.clear();
-      likeness?.again();
-      const k = zero === null ? 0 : Math.max(taken, Math.ceil((ctx.currentTime - zero) / seconds));
-      [asked, taken, checked] = [k, k, 0];
-      queue = [...order].map((file) => ({ file, seconds: all.get(file) }));
-      send({ do: 'open', id, rate, strikes, feet, from: from + k * seconds, level, tune });
-      fetchNext();
-      mine.pump();
-    };
-    lane = mine;
-    send({ do: 'open', id, rate, strikes, feet, from, level, tune });
-    fetchNext();
-    mine.pump();
+    lanes.add(mine);
+    tidy();
+    failed.clear();
+    mine.again();
     return mine;
   };
 
   return {
     open,
+    /** Have the worker fetched: before many other files are, on a weak line. */
+    prepare: () => (line ??= createLine(answered)),
     /** A performance may be played soon: get the desk and the recordings for its beginning ready. */
     expect({ strikes }, rate) {
       send({ do: 'warm', rate });
       if (navigator.connection?.saveData) return;
-      const { files, all } = needs(strikes);
       failed.clear();
-      queue = [...new Set(files.filter((_, i) => strikes[i].start < SOON))].map((file) => ({ file, seconds: all.get(file) }));
-      fetchNext();
+      queue.clear();
+      want(beginning(strikes));
     },
     /**
      * Compare the piano with the recording of the same notes, a few places at the beginning first, the others as their
@@ -299,22 +350,18 @@ export function createPianist() {
           pieces.push({ ours, wide, theirs: theirs.map((x) => x * gain * gain) });
           const tone = pieces.length >= Math.min(EARLY, early.length) && toneBetween(pieces);
           if (tone) onTone(tone, !places.length);
-          if (!lane) likeness.pump(); // while it plays: one for each block of sound
+          if (!lanes.size) likeness.pump(); // while it plays: one for each block of sound
         },
         again() {
           busy = false;
         },
       };
-      if (!navigator.connection?.saveData && !lane) {
-        const { files, all } = needs(strikes);
-        queue.push(...[...new Set(files.filter((_, i) => strikes[i].start < SOON))].map((file) => ({ file, seconds: all.get(file) })));
-        fetchNext();
-      }
+      if (!navigator.connection?.saveData) want(beginning(strikes), false);
       likeness.pump();
     },
     /** Another song: nothing is to be fetched for the old one. */
     forget() {
-      queue = [];
+      queue.clear();
       likeness = null;
     },
   };

@@ -1,8 +1,8 @@
 // The concert grand: works out the sound of a whole performance ahead of time, block by block. Every note comes from a
 // recording of a real grand, struck as hard as it was played; while the pedal is down all other strings ring along;
 // when a damper falls the string dies away as it does; and all of it stands in a hall. Pure numbers, no browser.
-import { createEcho, prepareAnswer } from './echo.js';
-import { hall, strings } from './resonance.js';
+import { answerInSteps, createEcho, prepareAnswer } from './echo.js';
+import { hall, stringsInSteps } from './resonance.js';
 
 /** @typedef {{left:Int16Array, right:Int16Array, rate:number, begins:number}} Recording begins: the first sample of the sound */
 /** @typedef {{recording:Recording, ratio:number, gain:number, bright:number}} Voice ratio: how much faster it is played; bright: dB of its high tones */
@@ -77,23 +77,34 @@ function ring(v, outL, outR, from, to, fade, fadeHigh) {
 }
 
 let body = null; // what the piano and the hall answer
-/**
- * Worked out once. The hall takes a moment, the strings half a second: they may come a little later than the first notes.
- * @param {number} rate @param {boolean} [whole] false: only the hall
- */
-export function bodyFor(rate, whole = true) {
-  if (body?.rate !== rate) body = { rate, hall: prepareAnswer(hall(rate), BLOCK), strings: null, rest: [] };
-  if (whole) body.strings ??= prepareAnswer(strings(rate), BLOCK);
+/** Worked out once: the hall at once, the strings when there is time: see stringUp(). @param {number} rate */
+export function bodyFor(rate) {
+  if (body?.rate !== rate) body = { rate, hall: prepareAnswer(hall(rate), BLOCK), strings: null, rest: [], work: stringing(rate) };
   return body;
+}
+function* stringing(rate) {
+  return yield* answerInSteps(yield* stringsInSteps(rate), BLOCK);
 }
 
 /**
- * Without the strings that ring along when they are not worked out yet: see bodyFor(). Plain: the struck strings only.
+ * Do a little of the work on the strings that ring along: half a second in all, on a slow phone some seconds. They may come
+ * a little later than the first notes. @param {number} rate @returns {boolean} whether there is more to do
+ */
+export function stringUp(rate) {
+  const mine = bodyFor(rate);
+  if (mine.strings) return false;
+  const { done, value } = mine.work.next();
+  if (done) mine.strings = value;
+  return !done;
+}
+
+/**
+ * Without the strings that ring along when they are not worked out yet: see stringUp(). Plain: the struck strings only.
  * @param {{rate:number, strikes:Strike[], feet:{start:number, end:number}[], from?:number, voiceFor:(x:Strike)=>Voice|null, dampingOf:(midi:number)=>number, mix?:{strings:number, hall:number}, plain?:boolean}} what
  *   strikes and feet in the order of time; from: where it begins, s; voiceFor: the recording for a strike, null when there is none
  */
 export function createConcert({ rate, strikes, feet, from = 0, voiceFor, dampingOf, mix = MIX, plain = false }) {
-  const body = plain ? { hall: null, strings: null, rest: [] } : bodyFor(rate, false);
+  const body = plain ? { hall: null, strings: null, rest: [] } : bodyFor(rate);
   const [STRINGS, HALL] = [10 ** (mix.strings / 20), 10 ** (mix.hall / 20)];
   const room = body.hall && createEcho(body.hall);
   let voices = [];
@@ -189,7 +200,7 @@ export function createConcert({ rate, strikes, feet, from = 0, voiceFor, damping
             out[1][i] += STRINGS * p.after * b[i];
           }
         });
-        if (p.after > 1e-3) return true;
+        if (p.after > 1e-3 && (p.end > t1 || p.echo.rings)) return true;
         p.echo.clear();
         body.rest.push(p.echo);
         return false;

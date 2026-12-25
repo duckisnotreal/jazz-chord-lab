@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEcho, prepareAnswer } from '../src/audio/echo.js';
 import { dice, hall, strings } from '../src/audio/resonance.js';
-import { BLOCK, bodyFor, createConcert } from '../src/audio/concert.js';
+import { BLOCK, createConcert, stringUp } from '../src/audio/concert.js';
 import { blockFor, choose, createDesk, createWidener } from '../src/audio/concert-desk.js';
 import { fileOf } from '../src/audio/grand.js';
 
@@ -36,6 +36,33 @@ test('echo: the same as working it out the long way, and nothing for nothing', (
   echo.through(new Float32Array(block), new Float32Array(block), () => {});
   assert.equal(echo.rings, false);
   echo.through(new Float32Array(block), new Float32Array(block), () => assert.fail('nothing sounds'));
+});
+
+test('echo: silence takes no memory', () => {
+  const block = 64;
+  const echo = createEcho(prepareAnswer([new Float32Array(200).fill(0.1), new Float32Array(200).fill(0.1)], block));
+  const some = new Float32Array(block).fill(0.5);
+  const none = new Float32Array(block);
+  const made = [];
+  const Real = globalThis.Float32Array;
+  globalThis.Float32Array = class extends Real {
+    constructor(...a) {
+      super(...a);
+      made.push(this.length);
+    }
+  };
+  try {
+    for (let i = 0; i < 40; i++) echo.through(i % 10 ? none : some, none, () => {});
+    echo.clear();
+    for (let i = 0; i < 40; i++) echo.through(i % 10 ? none : some, none, () => {});
+  } finally {
+    globalThis.Float32Array = Real;
+  }
+  assert.ok(made.filter((n) => n === 2 * block).length <= 10, `${made.length} arrays`);
+});
+
+test('hall: also for speakers that carry only low tones (a headset on the phone)', () => {
+  for (const rate of [8000, 16000]) assert.ok(hall(rate).every((side) => side.every(Number.isFinite)), `${rate}`);
 });
 
 test('strings and hall: they die away, low tones last, no two sides the same', () => {
@@ -95,7 +122,9 @@ test('concert: it begins anywhere as if it had always played, and no block shows
 });
 
 test('concert: with the pedal the other strings ring along, and stop when it goes up', () => {
-  bodyFor(RATE);
+  let steps = 1;
+  while (stringUp(RATE)) steps++;
+  assert.ok(steps > 88, 'a step for each key at least: whoever asks for sound need not wait for all of them');
   const strikes = [{ midi: 57, start: 0.2, until: 0.6, touch: 60 }];
   const mix = { strings: -10, hall: -200 };
   const dry = play({ strikes, mix }).left;
@@ -105,9 +134,11 @@ test('concert: with the pedal the other strings ring along, and stop when it goe
   assert.ok(dB(power(held, 2.8, 2.9), power(held, 1.8, 1.9)) < -40, 'the dampers fall');
   const { concert } = play({ strikes, feet: [{ start: 0, end: 2 }], seconds: 12, mix: { strings: -10, hall: -10 } });
   assert.equal(concert.goesOn, false, 'at last it is quiet and costs nothing');
+  const { concert: empty } = play({ strikes: [], feet: [{ start: 0, end: 2 }], seconds: 3 });
+  assert.equal(empty.goesOn, false, 'nor does a pedal through which nothing sounds');
 });
 
-test('desk: the nearest recording plays until the right one is here; an old performance is not answered', () => {
+test('desk: the nearest recording plays until the right one is here; two performances at a time, none after its end', () => {
   const has = new Set([fileOf(60, 61), fileOf(60, 109), fileOf(72, 93)]);
   assert.deepEqual(choose({ midi: 61, touch: 90 }, (f) => has.has(f)), { from: 60, layer: 109 });
   assert.deepEqual(choose({ midi: 72, touch: 90 }, (f) => has.has(f)), { from: 72, layer: 93 });
@@ -122,13 +153,16 @@ test('desk: the nearest recording plays until the right one is here; an old perf
   desk({ do: 'open', id: 1, ...song });
   desk({ do: 'more', id: 1 });
   desk({ do: 'open', id: 2, ...song, level: 0.5 });
+  desk({ do: 'more', id: 2 });
+  desk({ do: 'more', id: 1 });
+  desk({ do: 'close', id: 1 });
   desk({ do: 'more', id: 1 });
   desk({ do: 'more', id: 2 });
-  assert.deepEqual(answers.map((x) => x.id), [1, 2]);
+  assert.deepEqual(answers.map((x) => x.id), [1, 2, 1, 2]);
   assert.equal(answers[0].left.length, BLOCK);
   assert.equal(answers[0].give.length, 2);
   assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
-  desk({ do: 'close' }); // nothing is worked out any more
+  assert.ok(power(answers[2].left, 0, 0.25) < power(answers[0].left, 0, 0.25) / 2, 'each goes on where it was');
 });
 
 test('desk: speakers with a very high rate get points between, without edges', () => {

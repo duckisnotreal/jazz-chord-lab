@@ -51,13 +51,21 @@ export function createFft(n) {
   };
 }
 
+/** Do work that comes in small steps at once. @template T @param {Generator<void, T>} steps @returns {T} */
+export function atOnce(steps) {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return /** @type {T} */ (value);
+  }
+}
+
 /**
  * What an answer (left and right) looks like to the echoes below: cut into blocks, each as its spectrum.
- * Both sides travel through one transform, as the real and the imaginary part of its numbers.
+ * Both sides travel through one transform, as the real and the imaginary part of its numbers. In small steps.
  * @param {[Float32Array, Float32Array]} sides
  * @param {number} block samples, a power of two
  */
-export function prepareAnswer([left, right], block) {
+export function* answerInSteps([left, right], block) {
   const n = 2 * block;
   const fft = createFft(n);
   const parts = [];
@@ -81,9 +89,12 @@ export function prepareAnswer([left, right], block) {
       part.apartIm[k] = (lIm - rIm) / 2 / n;
     }
     parts.push(part);
+    yield;
   }
   return { block, fft, parts };
 }
+/** The same at once. @param {[Float32Array, Float32Array]} sides @param {number} block */
+export const prepareAnswer = (sides, block) => atOnce(answerInSteps(sides, block));
 
 /**
  * An echo that goes through a song block by block. It costs nothing while nothing sounds in it.
@@ -95,6 +106,7 @@ export function createEcho({ block, fft, parts }) {
   /** @type {({re:Float32Array, im:Float32Array}|null)[]} the spectra of what went in, the newest first */
   const went = [];
   const spare = []; // spectra to be used again
+  const done = (spectrum) => spectrum && spare.push(spectrum);
   const outRe = new Float32Array(n);
   const outIm = new Float32Array(n);
   const silent = (x) => {
@@ -104,7 +116,7 @@ export function createEcho({ block, fft, parts }) {
   return {
     /** Forget what went in. */
     clear() {
-      spare.push(...went.splice(0));
+      went.splice(0).forEach(done);
       for (const side of before) side.fill(0);
     },
     /** Whether something still sounds in here. */
@@ -118,15 +130,15 @@ export function createEcho({ block, fft, parts }) {
      */
     through(left, right, give) {
       let now = null;
+      if (went.length >= parts.length) done(went.pop());
       if (![left, right, ...before].every(silent)) {
-        if (went.length >= parts.length) spare.push(went.pop());
         now = spare.pop() || { re: new Float32Array(n), im: new Float32Array(n) };
         now.re.set(before[0]);
         now.re.set(left, block);
         now.im.set(before[1]);
         now.im.set(right, block);
         fft(now.re, now.im);
-      } else if (went.length >= parts.length) spare.push(went.pop());
+      }
       went.unshift(now);
       before[0].set(left);
       before[1].set(right);

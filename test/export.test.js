@@ -340,6 +340,7 @@ test('playedMidi: every note at its own time and as hard as it was struck, with 
     { start: 1.0104, end: 1.5, midi: 60, amp: 0.5 },
     { start: 0.25, end: 0.9, midi: 48, amp: 0.8 },
     { start: 1.3, end: 2, midi: 60, amp: 1 }, // struck again before the key was seen to go up
+    { start: 1.3003, end: 1.4, midi: 60, amp: 0.3 }, // no key can do that
   ];
   const read = (bytes) => events(chunks(bytes)[2].data);
   const at = (s) => Math.round(s * 960);

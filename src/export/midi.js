@@ -104,13 +104,14 @@ const PEDAL = 64;
 export function playedMidi(notes, pedal = []) {
   const tick = (s) => Math.max(0, Math.round(s * 2 * TICKS));
   const events = [];
-  const sounding = new Map(); // key -> its last note: a key goes up before it is struck again
+  const sounding = new Map(); // key -> {on, off} of its last note: a key goes up before it is struck again
   for (const x of [...notes].sort((a, b) => a.start - b.start)) {
     const on = tick(x.start);
     const before = sounding.get(x.midi);
-    if (before && before.tick > on) before.tick = on;
+    if (before?.on === on) continue; // the same strike, heard twice
+    if (before && before.off.tick > on) before.off.tick = on;
     const off = { tick: Math.max(on + 1, tick(pedal.length ? x.end : Math.max(x.end, x.rings ?? 0))), order: 0, bytes: [0x80, x.midi, 0] };
-    sounding.set(x.midi, off);
+    sounding.set(x.midi, { on, off });
     events.push({ tick: on, order: 2, bytes: [0x90, x.midi, Math.max(1, Math.min(127, Math.round(127 * x.amp)))] }, off);
   }
   for (const { start, end } of pedal) {

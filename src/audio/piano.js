@@ -1,53 +1,48 @@
-// Single chords on the piano (browser): a recorded grand from the site itself, each note in eight
-// strengths. A tap always gives a sound: when the recordings take too long to
-// arrive, the nearest one that is here plays, or a simple tone.
-import { LAYERS, USUAL, brightnessOf, dampingOf, fileOf, layerFor, levelOf, ratioOf, recordedFor } from './grand.js';
+// Single chords on the piano (browser): a recorded grand from the site itself, in short, light files. A tap always gives
+// a sound: when the recordings take too long to arrive, the nearest one that is here plays, or a simple tone.
+import { USUAL, dampingOf, levelOf, nameOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
 import { createLimiter, createStage, firstSound } from './room.js';
 import { wakeSound } from './sound.js';
 
-const SOUNDS = new URL('../../vendor/piano/', import.meta.url);
+const SOUNDS = new URL('../../vendor/piano/chords/', import.meta.url);
 const RATE = 32000; // the recordings; decoded as they are, they need less memory
 const SOON_NEEDED = [36, 84]; // midi: chords are played in here
 const PATIENCE = 1200; // ms to wait for the recordings
 const SOON = 0.03; // s
-const TOUCH = 64; // of a chord that is only shown
-const FADE_IN = 0.02; // s, for a string that rings already
+const TOUCH = 64; // 1 soft to 127 hard
 const TONE = 0.16; // loudness of the simple tone
-const BRIGHT_FROM = 2500; // Hz
-const HEARABLE = 0.7; // dB
 const STAGE = { level: 0.9, wet: 0.2, seconds: 1.9 }; // the piano in its room
 
-const sounds = new Map(); // file -> {buffer, begins}
-const loading = new Map(); // file -> Promise
-function load(file) {
-  if (!loading.has(file)) {
+const sounds = new Map(); // recorded note -> {buffer, begins}
+const loading = new Map(); // recorded note -> Promise
+/** @param {number} from a recorded note @param {'high'|'low'} [priority] */
+function load(from, priority = 'high') {
+  if (!loading.has(from)) {
     const promise = (async () => {
-      const answer = await fetch(new URL(file, SOUNDS));
-      if (!answer.ok) throw new Error(`no sound for ${file}`);
+      const answer = await fetch(new URL(`${nameOf(from)}.mp3`, SOUNDS), /** @type {any} */ ({ priority }));
+      if (!answer.ok) throw new Error(`no sound for ${from}`);
       // An offline context decodes before the first tap too.
       const buffer = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await answer.arrayBuffer());
-      sounds.set(file, { buffer, begins: firstSound(buffer) });
+      sounds.set(from, { buffer, begins: firstSound(buffer) });
     })();
-    promise.catch(() => loading.delete(file)); // try again next time
-    loading.set(file, promise);
+    promise.catch(() => loading.delete(from)); // try again next time
+    loading.set(from, promise);
   }
-  return loading.get(file);
+  return loading.get(from);
 }
 
-/** Fetch the usual recordings now, so that the first tap plays at once. */
+/** Fetch the usual recordings now, so that the first tap plays at once. Nothing else waits for them. */
 function prepare() {
   const [low, high] = SOON_NEEDED;
-  return Promise.allSettled(RECORDED.filter((m) => m >= low && m <= high).map((m) => load(fileOf(m, USUAL))));
+  return Promise.allSettled(RECORDED.filter((m) => m >= low && m <= high).map((m) => load(m, 'low')));
 }
 
-/** The recording for a note: the right one, or the best that is here by now. */
-function pick(midi, touch) {
-  const from = recordedFor(midi);
-  const byTouch = [...LAYERS].sort((a, b) => Math.abs(a - touch) - Math.abs(b - touch));
-  for (const layer of byTouch) if (sounds.has(fileOf(from, layer))) return { from, layer };
-  const near = RECORDED.filter((m) => sounds.has(fileOf(m, USUAL))); // moved far, but still a piano
-  return near.length ? { from: near.reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a)), layer: USUAL } : null;
+/** The recording for a note, or the nearest that is here by now: moved far, but still a piano. */
+function pick(midi) {
+  const right = recordedFor(midi);
+  if (sounds.has(right)) return right;
+  return [...sounds.keys()].reduce((best, m) => (best === null || Math.abs(m - midi) < Math.abs(best - midi) ? m : best), /** @type {number|null} */ (null));
 }
 
 let out = null; // where the notes go in the context of now
@@ -64,47 +59,30 @@ let playing = new Set();
 let timers = [];
 let playId = 0; // raised by stop(): playback that began earlier checks it and gives up
 
-/**
- * One note into `into`, at a time of the audio clock.
- * @param {{midi:number, at:number, dur:number, touch?:number, since?:number}} what touch: 1 soft to 127 hard; since: s that it has rung already
- * @returns {{source:AudioScheduledSourceNode, gain:GainNode, ctx:BaseAudioContext}}
- */
-function note(ctx, into, { midi, at, dur, touch = TOUCH, since = 0 }) {
-  const found = pick(midi, touch);
+/** One note of the piano, or a simple tone when there is no recording. */
+function note(ctx, midi, at, dur) {
+  const from = pick(midi);
   const release = dampingOf(midi);
   const gain = ctx.createGain();
-  gain.connect(into);
+  gain.connect(output(ctx));
   let source;
-  if (found) {
-    const { from, layer } = found;
-    const { buffer, begins } = sounds.get(fileOf(from, layer));
+  if (from !== null) {
+    const { buffer, begins } = sounds.get(from);
     source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = ratioOf(from, midi);
-    const level = levelOf(from, layer, touch);
-    if (since) {
-      gain.gain.value = 0; // it begins at 1, and the first sample of a string that rings is not silent: a click
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(level, at + FADE_IN);
-    } else gain.gain.setValueAtTime(level, at);
+    const level = levelOf(from, USUAL, TOUCH);
+    gain.gain.setValueAtTime(level, at);
     gain.gain.setValueAtTime(level, at + dur);
-    const bright = brightnessOf(layer, touch);
-    if (Math.abs(bright) > HEARABLE) {
-      const tone = ctx.createBiquadFilter();
-      tone.type = 'highshelf';
-      tone.frequency.value = BRIGHT_FROM;
-      tone.gain.value = bright;
-      source.connect(tone).connect(gain);
-    } else source.connect(gain);
-    source.start(at, begins + since * source.playbackRate.value);
+    source.connect(gain);
+    source.start(at, begins);
   } else {
     source = ctx.createOscillator();
     source.type = 'triangle';
     source.frequency.value = 440 * 2 ** ((midi - 69) / 12);
-    const tone = (TONE * touch) / TOUCH;
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(tone, at + 0.01);
-    gain.gain.linearRampToValueAtTime(tone * 0.4, at + dur);
+    gain.gain.linearRampToValueAtTime(TONE, at + 0.01);
+    gain.gain.linearRampToValueAtTime(TONE * 0.4, at + dur);
     source.connect(gain);
     source.start(at);
   }
@@ -114,26 +92,16 @@ function note(ctx, into, { midi, at, dur, touch = TOUCH, since = 0 }) {
 }
 
 function strike(ctx, midi, at, dur) {
-  const sound = note(ctx, output(ctx), { midi, at, dur });
+  const sound = note(ctx, midi, at, dur);
   playing.add(sound);
   sound.source.onended = () => playing.delete(sound);
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** The recordings that these notes need, beginning with the usual touch. @param {{midi:number, touch?:number}[]} notes */
-const needed = (notes, layerOf) => [...new Set(notes.map((x) => fileOf(recordedFor(x.midi), layerOf(x.touch ?? TOUCH))))].filter((f) => !sounds.has(f));
-
-/**
- * Wait until these notes can sound, but not for long. Their right touch may come a little later.
- * @param {{midi:number, touch?:number}[]} notes
- */
-async function arrived(notes) {
-  const first = needed(notes, () => USUAL);
-  const right = needed(notes, layerFor);
-  if (!first.length && !right.length) return;
-  const usual = Promise.allSettled(first.map(load));
-  const all = usual.then(() => Promise.allSettled(right.map(load)));
-  await Promise.race([all, wait(PATIENCE)]);
+/** Wait until these notes can sound, but not for long. @param {number[]} midis */
+async function arrived(midis) {
+  const missing = [...new Set(midis.map(recordedFor))].filter((from) => !sounds.has(from));
+  if (missing.length) await Promise.race([Promise.allSettled(missing.map((from) => load(from))), wait(PATIENCE)]);
 }
 
 /** Silence anything playing and cancel chords still waiting to start. */
@@ -157,7 +125,7 @@ function stop() {
 async function playChord(midis, dur = 1.5) {
   const id = playId;
   const ctx = wakeSound();
-  await arrived(midis.map((midi) => ({ midi })));
+  await arrived(midis);
   if (id !== playId) return; // stop() was called meanwhile
   for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
 }
@@ -171,7 +139,7 @@ async function playChord(midis, dur = 1.5) {
 async function playSequence(chords, beatSec = 0.9) {
   const id = playId;
   const ctx = wakeSound();
-  await arrived(chords.flat().map((midi) => ({ midi })));
+  await arrived(chords.flat());
   if (id !== playId) return false;
   chords.forEach((midis, i) => {
     const go = () => {
@@ -183,4 +151,4 @@ async function playSequence(chords, beatSec = 0.9) {
   return true;
 }
 
-export const piano = { prepare, playChord, playSequence, stop, arrived, note };
+export const piano = { prepare, playChord, playSequence, stop };

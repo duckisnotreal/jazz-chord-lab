@@ -14,6 +14,9 @@ const EVERY = 50; // ms
 const START = 0.08; // s
 const SWITCH = 0.02; // s, how fast one fades into the other
 const CHANGE = 0.25; // s ahead that the other notes begin
+const THERE = 0.05; // s of sound that must be ready before something is heard
+const BEHIND = 3; // s: a piano that is so late starts anew where the music is
+const OFTEN = 200; // ms: an arrow key that is held moves the slider sooner than that
 const BETTER = 1.5; // s that a better tone takes: it is not to be noticed
 const LOUD = 0.075; // the recording is brought to the level of the sheet, a quiet microphone too
 const PEAK = 0.95;
@@ -91,26 +94,29 @@ export function recordingLevel(pcm) {
 }
 
 /**
- * @param {{onTime:(t:number)=>void, onState:(playing:boolean)=>void}} on onTime gets the place in the song, in seconds
+ * @param {{onTime:(t:number)=>void, onState:(playing:boolean)=>void, onWait?:(waiting:boolean)=>void}} on onTime gets the place
+ *   in the song, in seconds; onWait: whether what was chosen is still on its way
  */
-export function createSheetPlayer({ onTime, onState }) {
+export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   /** @typedef {import('./pianist.js').Performance} Performance */
   /** @type {{sheet:Performance|null, played:Performance|null, length:number, pcm:Float32Array|null, sr:number, level:number}} level: how loud the recording is played */
   const nothing = { sheet: null, played: null, length: 0, pcm: null, sr: 0, level: 1 };
   let song = nothing;
   let sound = null; // the recording as an AudioBuffer, made when it is first played
-  let hear = 'sheet';
+  let hear = 'sheet'; // what was chosen
+  let notes = 'sheet'; // which notes the piano plays; it goes on with them, unheard, under the recording
   let place = 0; // s, while nothing plays
-  let run = null;
+  let run = null; // what plays: {lane: the piano, next: the piano with other notes, on its way, last: the one before, ...}
   let turn = 0; // raised by every start and stop
-  let waiting = null; // play was asked for, the first sound of the piano is on its way: its lane
+  let waiting = null; // play was asked for, nothing is heard yet: {notes, ctx, end}
+  let sought = 0; // when the place was last changed, ms
+  let told = false;
   let notesHeard = null; // what the performance was made from
   let tone = null; // what makes the piano sound like the one in the recording: for the heard performance
   const pianist = createPianist();
-  /** Which notes the piano plays; it goes on, unheard, under the recording. */
-  const notesOf = () => (hear === 'played' || (hear === 'recording' && run?.notes === 'played') ? 'played' : 'sheet');
 
   const now = () => (run ? Math.max(run.from, run.from + run.ctx.currentTime - run.time) : place);
+  const tellWait = (on) => on !== told && onWait((told = on));
 
   const halt = () => {
     turn++;
@@ -120,8 +126,7 @@ export function createSheetPlayer({ onTime, onState }) {
     place = now();
     clearInterval(run.timer);
     const { ctx, sources, recording } = run;
-    run.lane.end();
-    run.next?.end();
+    for (const lane of [run.lane, run.next, run.last]) lane?.end();
     recording.gain.setTargetAtTime(0, ctx.currentTime, SWITCH);
     for (const s of sources) s.stop(Math.max(ctx.currentTime, s.begins) + 0.15);
     run = null;
@@ -134,87 +139,119 @@ export function createSheetPlayer({ onTime, onState }) {
     const limiter = createLimiter(ctx);
     limiter.connect(ctx.destination);
     const heard = { piano: ctx.createGain(), recording: ctx.createGain() };
-    for (const name in heard) heard[name].connect(limiter);
+    for (const name in heard) {
+      heard[name].gain.value = 0;
+      heard[name].connect(limiter);
+    }
     const played = createTone(ctx, heard.piano);
     played.set(tone, 0);
-    way = { ctx, heard, into: { sheet: heard.piano, played: played.input }, played };
-    for (const name in heard) heard[name].gain.value = loud(name);
+    way = { ctx, heard, into: { sheet: heard.piano, played: played.input }, played, now: '' };
     return way;
   };
-  const loud = (name) => (name === (hear === 'recording' ? 'recording' : 'piano') ? 1 : 0);
-  const levels = () => {
-    for (const name in way?.heard) way.heard[name].gain.setTargetAtTime(loud(name), way.ctx.currentTime, SWITCH);
+  /** The piano or the recording comes out of the speakers. */
+  const letHear = (name, at = way.ctx.currentTime) => {
+    if (way.now === name) return;
+    way.now = name;
+    for (const [which, { gain }] of Object.entries(way.heard)) {
+      gain.cancelScheduledValues(way.ctx.currentTime);
+      gain.setTargetAtTime(which === name ? 1 : 0, at, SWITCH);
+    }
+  };
+
+  /** A piano gets ready to play the song from here. */
+  const open = (ctx, from) => Object.assign(pianist.open(ctx, wayOut(ctx).into[notes], song[notes], from), { notes, ctx });
+
+  /** Another piano gets ready, and goes on where the music is by then. What plays now plays until then. */
+  const join = async () => {
+    const mine = run;
+    const { ctx } = mine;
+    mine.next?.end();
+    const from = now() + CHANGE;
+    const lane = (mine.next = open(ctx, from));
+    lane.unheard = hear === 'recording';
+    lane.gain.value = 0;
+    await lane.ready;
+    if (run !== mine || mine.next !== lane) return;
+    const begins = mine.time + from - mine.from;
+    lane.begin(begins);
+    const at = Math.max(ctx.currentTime + 0.01, begins);
+    lane.gain.setValueAtTime(0, at);
+    lane.gain.setTargetAtTime(1, at, SWITCH);
+    mine.lane?.end(at);
+    [mine.last, mine.lane, mine.next] = [mine.lane, lane, null];
+    if (hear !== 'recording') letHear('piano', at);
+  };
+
+  /** What was chosen is heard as soon as it is there; until then the other goes on. */
+  const settle = () => {
+    const { lane, next, ctx } = run;
+    for (const x of [lane, next]) if (x) x.unheard = hear === 'recording';
+    const right = lane?.notes === notes && lane.reaches > ctx.currentTime - BEHIND;
+    if (right && next) {
+      next.end(); // changed again
+      run.next = null;
+    } else if (!right && next?.notes !== notes) join();
+    if (hear === 'recording') letHear('recording');
+    else if (lane?.notes === notes && lane.reaches > ctx.currentTime + THERE) letHear('piano');
+    tellWait(hear !== 'recording' && (run.lane?.notes !== notes || way.now !== 'piano'));
   };
 
   const tick = () => {
-    run.lane.pump();
+    run.lane?.pump();
     run.next?.pump();
+    settle();
     const t = now();
     if (t > song.length + AFTER) {
       halt();
       place = 0;
+      tellWait(false);
       onState(false);
       return onTime(0);
     }
     onTime(Math.min(t, song.length));
   };
 
-  /** Play from here, as soon as there is sound. */
+  /** The recording from here, beside the piano. */
+  const record = ({ ctx, recording, from, time, sources }) => {
+    if (!song.pcm?.length) return;
+    if (!sound) {
+      sound = ctx.createBuffer(1, song.pcm.length, song.sr);
+      sound.copyToChannel(song.pcm, 0);
+    }
+    if (from >= sound.duration) return;
+    const source = ctx.createBufferSource();
+    const level = ctx.createGain();
+    level.gain.value = song.level;
+    source.buffer = sound;
+    source.connect(level).connect(recording);
+    source.start(time, from);
+    source.begins = time;
+    sources.add(source);
+  };
+
+  /** Play from here, as soon as there is sound. The recording waits for nothing: the piano joins it. */
   const start = async (ctx) => {
     const mine = turn;
-    const { heard, into } = wayOut(ctx);
-    const notes = notesOf();
-    const lane = (waiting = pianist.open(ctx, into[notes], song[notes], place));
+    const { heard } = wayOut(ctx);
     const from = place;
-    const hurry = setInterval(lane.pump, EVERY);
-    await lane.ready;
-    clearInterval(hurry);
-    if (mine !== turn) return;
+    let lane = null;
+    if (hear !== 'recording') {
+      lane = waiting = open(ctx, from);
+      tellWait(true);
+      const hurry = setInterval(lane.pump, EVERY);
+      await lane.ready;
+      clearInterval(hurry);
+      if (mine !== turn) return;
+    }
     waiting = null;
     const recording = ctx.createGain();
     recording.connect(heard.recording);
-    run = { ctx, lane, next: null, notes, recording, from, time: ctx.currentTime + START, sources: new Set(), timer: 0 };
-    lane.begin(run.time);
-    if (song.pcm?.length) {
-      if (!sound) {
-        sound = ctx.createBuffer(1, song.pcm.length, song.sr);
-        sound.copyToChannel(song.pcm, 0);
-      }
-      if (from < sound.duration) {
-        const source = ctx.createBufferSource();
-        const level = ctx.createGain();
-        level.gain.value = song.level;
-        source.buffer = sound;
-        source.connect(level).connect(recording);
-        source.start(run.time, from);
-        source.begins = run.time;
-        run.sources.add(source);
-      }
-    }
+    run = { ctx, lane, next: null, last: null, recording, from, time: ctx.currentTime + START, sources: new Set(), timer: 0 };
+    lane?.begin(run.time);
+    record(run);
+    letHear(lane ? 'piano' : 'recording');
     run.timer = setInterval(tick, EVERY);
     tick();
-  };
-
-  /** The piano goes on with other notes at the same place. */
-  const change = async () => {
-    const mine = run;
-    const { ctx, into } = way;
-    mine.next?.end();
-    const from = now() + CHANGE;
-    const notes = notesOf();
-    const lane = pianist.open(ctx, into[notes], song[notes], from);
-    mine.next = lane;
-    mine.notes = notes;
-    lane.gain.value = 0;
-    await lane.ready;
-    if (run !== mine || mine.next !== lane) return;
-    lane.begin(mine.time + from - mine.from);
-    const at = Math.max(ctx.currentTime + 0.01, mine.time + from - mine.from);
-    lane.gain.setValueAtTime(0, at);
-    lane.gain.setTargetAtTime(1, at, SWITCH);
-    mine.lane.end(at);
-    mine.lane = lane;
-    mine.next = null;
   };
 
   /** Call it inside a tap. */
@@ -228,12 +265,15 @@ export function createSheetPlayer({ onTime, onState }) {
 
   const pause = () => {
     halt();
+    tellWait(false);
     onState(false);
   };
 
   return {
     play,
     pause,
+    /** The page is there: what playing needs may come before anything big does. */
+    prepare: pianist.prepare,
     get playing() {
       return Boolean(run);
     },
@@ -243,17 +283,22 @@ export function createSheetPlayer({ onTime, onState }) {
     /** @param {'sheet'|'played'|'recording'} which */
     listenTo(which) {
       hear = which;
-      levels();
-      if (waiting && notesOf() !== 'sheet') play();
-      else if (run && run.notes !== notesOf()) change();
+      if (which !== 'recording') notes = which;
+      if (run) settle();
+      else if (waiting && (which === 'recording' || waiting.notes !== notes)) play();
     },
     /** Go to a place in the song; goes on playing from there. */
     seek(t) {
-      const ctx = run?.ctx ?? (waiting && way?.ctx);
+      const ctx = (run ?? waiting)?.ctx;
+      const again = Date.now() - sought < OFTEN;
+      sought = Date.now();
       halt();
       place = Math.min(Math.max(0, t), song.length);
-      if (ctx) start(ctx);
-      else onTime(place);
+      if (ctx && again) { // when the key is let go
+        const timer = setTimeout(() => start(ctx), OFTEN);
+        waiting = { notes, ctx, end: () => clearTimeout(timer) };
+      } else if (ctx) start(ctx);
+      onTime(place);
     },
     /**
      * A new sheet. For the same recording it goes on where it was.
@@ -263,7 +308,7 @@ export function createSheetPlayer({ onTime, onState }) {
      */
     load(sheet, heard, { pcm, sr, tune }) {
       const same = song.pcm === pcm;
-      const ctx = same && (run?.ctx ?? (waiting && way?.ctx));
+      const ctx = same && (run ?? waiting)?.ctx;
       halt();
       if (!same) {
         sound = tone = null;
@@ -279,7 +324,7 @@ export function createSheetPlayer({ onTime, onState }) {
       song = { sheet: performanceOf(sheet), played, length, pcm, sr, level };
       if (ctx) start(ctx);
       else {
-        pianist.expect(song.sheet, likelyRate());
+        pianist.expect(song[notes], likelyRate());
         onState(false);
       }
       if (pcm.length && !known) {
