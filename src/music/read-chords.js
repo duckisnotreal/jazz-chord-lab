@@ -23,6 +23,22 @@ const WITH_THE_HAND = 0.9; // share of what the notes around it hold
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
 
+/** The tones that make the name of a chord what it is, as intervals from its root: Dm11 is nothing without its G. */
+export function namedTones(quality) {
+  const out = [];
+  if (/dim7/.test(quality)) out.push(9);
+  else if (/maj/i.test(quality)) out.push(11);
+  else if (/7|^m?(9|11|13)/.test(quality)) out.push(10);
+  if (/^m?6/.test(quality) || /(?<!b)13/.test(quality)) out.push(9);
+  if (/b13/.test(quality)) out.push(8);
+  if (/#11/.test(quality)) out.push(6);
+  else if (/11|sus4/.test(quality)) out.push(5);
+  if (/b9/.test(quality)) out.push(1);
+  else if (/#9/.test(quality)) out.push(3);
+  else if (/9|sus2/.test(quality)) out.push(2);
+  return out;
+}
+
 /** @returns {ChordGuess} */
 function guess(root, quality, bass, key, score) {
   const tones = INTERVALS.get(quality).map((i) => pc(root + i));
@@ -151,10 +167,15 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
   const line = underHeldNotes(spans, notes, net.types).map((s) => withNinth(s, notes, net.types));
   if (line.length) [line[0].start, line.at(-1).end] = [first, end];
 
-  const write = (key) => onlyStruck(line.map(({ from, to, chord, start, end: stop }) => {
+  const named = net.types.map(namedTones);
+  const write = (key) => onlyStruck(line.map(({ from, to, chord: said, start, end: stop }) => {
     const mean = new Float64Array(12 * K);
     for (let t = from; t < to; t++) for (let c = 0; c < 12 * K; c++) mean[c] += heard.chords[t * 12 * K + c] / (to - from);
-    const root = Math.floor(chord / K);
+    const root = Math.floor(said / K);
+    // No tone in the name that nobody plays.
+    const sounds = new Set(notes.filter((x) => x.start < stop - EARLY && x.end > start + EARLY).map((x) => pc(x.midi)));
+    const possible = [...named.keys()].filter((q) => named[q].every((i) => sounds.has(pc(root + i)))).map((q) => root * K + q);
+    const chord = !possible.length || possible.includes(said) ? said : possible.reduce((a, b) => (mean[b] > mean[a] ? b : a));
     const bass = slashBass(notes, root, start, stop);
     const others = [...mean.keys()].filter((c) => c !== chord).sort((a, b) => mean[b] - mean[a]).slice(0, OTHERS - 1);
     const candidates = [chord, ...others].map((c) => {
