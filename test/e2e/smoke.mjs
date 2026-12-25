@@ -344,6 +344,23 @@ const PARTS = {
     check((await page.inputValue('#tx-name')) === 'Canon in D', 'it has its name');
     check(await page.isVisible('#tx-cmp-hear label:has([value="recording"])'), 'its recording can be heard');
     check((await page.isHidden('#tx-library')) && (await page.isHidden('#tx-song-kept')), 'it is not kept in My sheets');
+    // The easy version: fewer notes on the same sheet, with files of its own.
+    const file = () => page.$eval('#tx-dl-xml', async (link) => ({ name: link.download, notes: ((await (await fetch(link.href)).text()).match(/<pitch>/g) ?? []).length }));
+    const heads = () => page.$$eval('#tx-score .vf-notehead', (els) => els.length);
+    const [full, drawn] = [await file(), await heads()];
+    const choose = async (version, name) => {
+      await page.click(`#tx-version label:has([value="${version}"])`);
+      await page.waitForFunction((n) => document.querySelector('#tx-dl-xml').download === n, name, { timeout: TIMEOUT });
+    };
+    await choose('easy', 'Canon in D (easy).musicxml');
+    await page.waitForFunction((n) => document.querySelectorAll('#tx-score .vf-notehead').length < n, drawn, { timeout: TIMEOUT });
+    const easy = await file();
+    check(full.name === 'Canon in D.musicxml' && easy.notes > 100 && easy.notes < full.notes, `the easy version has ${easy.notes} notes, the full one ${full.notes}`);
+    check((await page.inputValue('#tx-name')) === 'Canon in D', 'and the name stays');
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the switch fits on a phone');
+    await choose('full', 'Canon in D.musicxml');
+    await page.waitForFunction((n) => document.querySelectorAll('#tx-score .vf-notehead').length === n, drawn, { timeout: TIMEOUT });
+    check((await file()).notes === full.notes, 'and back');
     await page.click('#tx-new');
     check((await page.isVisible('#tx-example')) && (await page.isVisible('#tx-pick')), 'New song goes back to the start');
     // It cannot be fetched: said, and tried again.
