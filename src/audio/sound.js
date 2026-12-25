@@ -18,6 +18,9 @@ export function likelyRate() {
   }
 }
 
+/** How long after its time on the audio clock a sound is heard, in seconds: a wireless loudspeaker takes a while. */
+export const speakerDelay = () => ctx?.outputLatency || ctx?.baseLatency || 0;
+
 let ctx = null;
 let stuck = false;
 let checking = 0;

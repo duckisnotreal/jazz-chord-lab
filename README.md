@@ -10,7 +10,7 @@ Nothing to install.
 
 **It is made for recordings of a piano alone**: jazz, pop covers or classical. Singing or other instruments make the sheet less exact.
 
-The barlines follow a player who speeds up or slows down, in 4/4 or 3/4. Very free playing (rubato) stays hard: treat the barlines there as approximate.
+The barlines follow a player who speeds up or slows down, in 4/4 or 3/4. Very free playing (rubato) stays hard: treat the barlines there as approximate, or tap the beat yourself.
 
 ## How to use it: paste a link
 
@@ -70,6 +70,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
 - **Play** above the sheet plays what is written on a recorded concert grand, as hard as the keys were struck and with the pedal of the recording: while it is down, the other strings ring along. Switch to **As played** and you hear every note the site heard, exactly when and how it was played, on a piano whose tone is brought close to the one in the recording, or to **Recording** for the original. All three stay at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
+- **Tap the beat:** where the beat itself is wrong, press Start and tap along with the recording on every beat, from a beat 1 on: the whole song, or only the part that is wrong. A finger that is late or uneven does no harm: the beat goes to the notes that were meant (`src/analysis/tapped.js`). The sheet is written again with your beat.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
 - **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
 - Give the sheet a name, and download it as PDF, MusicXML or MIDI, or print it. **MIDI as played** is the performance itself: every note at its own time and as hard as it was struck, with the pedal.

@@ -78,16 +78,17 @@ function ask(src, type, job, onCheck) {
 /**
  * arrange then verifyArrangement; onCheck() when the check starts.
  * @param {Source} src sent to the worker once and reused
- * @param {{notes:Note[], close?:boolean, second?:Note[], cleaned?:any}} heard close: heard by a piano model; second:
- *   what the quick ear heard, a second opinion for the chords; cleaned: from an earlier arrangement of the same notes
+ * @param {{notes:Note[], close?:boolean, second?:Note[], cleaned?:any, given?:any}} heard close: heard by a piano model; second:
+ *   what the quick ear heard, a second opinion for the chords; cleaned: from an earlier arrangement of the same notes;
+ *   given: the beat that somebody tapped, see tapped.js
  * @param {number} split
  * @param {number|undefined} bpm
  * @param {()=>void} onCheck
  * @returns {Promise<Arrangement>}
  */
-export function arrangeAndCheck(src, { notes, close = false, second, cleaned }, split, bpm, onCheck) {
+export function arrangeAndCheck(src, { notes, close = false, second, cleaned, given }, split, bpm, onCheck) {
   if (!ids.has(notes)) ids.set(notes, ++jobs);
-  return ask(src, 'run', { notes, notesId: ids.get(notes), close, second, cleaned, split, bpm }, onCheck);
+  return ask(src, 'run', { notes, notesId: ids.get(notes), close, second, cleaned, given, split, bpm }, onCheck);
 }
 
 /**

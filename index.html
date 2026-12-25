@@ -160,6 +160,7 @@
         <div class="tx-score-note">
           <p id="tx-cmp-help" class="tx-cmp-help muted small" hidden><span id="tx-cmp-hint">Switch while it plays to compare the sheet with the recording.</span> <span>Tap a bar to start there.</span></p>
           <button id="tx-bars-open" class="btn small" type="button" aria-expanded="false" aria-controls="tx-bars" hidden>Fix the barlines</button>
+          <button id="tx-beat-open" class="btn small" type="button" aria-expanded="false" aria-controls="tx-beat" hidden>Tap the beat</button>
         </div>
         <div id="tx-score" class="tx-score-paper"><p class="muted">The score appears here when listening stops or a file is analysed.</p></div>
         <p id="tx-unsure-note" class="muted small" hidden>A chord marked ? didn't match the recording when it was checked a second time. Listen to it before you trust it.</p>
@@ -171,6 +172,13 @@
           <button id="tx-bars-earlier" class="btn small" type="button" aria-label="Barlines 1 beat earlier">← 1 beat</button>
           <button id="tx-bars-later" class="btn small" type="button" aria-label="Barlines 1 beat later">1 beat →</button>
           <button id="tx-bars-done" class="btn small" type="button">Done</button>
+        </div>
+        <div id="tx-beat" class="tx-beat" role="group" aria-label="Tap the beat" hidden>
+          <p id="tx-beat-say" class="tx-beat-say" role="status"></p>
+          <button id="tx-beat-pad" class="btn primary tx-beat-pad" type="button"><span id="tx-beat-word">Start</span> <span id="tx-beat-count" class="tx-beat-count"></span></button>
+          <button id="tx-beat-done" class="btn small" type="button" hidden>Done</button>
+          <button id="tx-beat-auto" class="btn small" type="button" hidden>Use the automatic beat</button>
+          <button id="tx-beat-cancel" class="btn small" type="button">Cancel</button>
         </div>
         <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">
         <button id="tx-cmp-play" class="btn primary" type="button" data-on="false">Play</button>

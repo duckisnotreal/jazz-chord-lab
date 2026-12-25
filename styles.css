@@ -590,6 +590,7 @@ body:has(#transcribe[data-results="true"]) .hint { display: none; }
 }
 body:has(#transcribe:not([hidden]) > .tx-compare:not([hidden])) { padding-bottom: 7rem; }
 body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11rem; }
+body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16rem; }
 #tx-cmp-play { min-width: 7rem; }
 #tx-cmp-play::before { content: ""; width: 0.8rem; height: 0.9rem; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 #tx-cmp-play[data-on="true"]::before { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%); }
@@ -599,8 +600,20 @@ body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11r
 .tx-compare .tx-cmp-time { order: 2; }
 .tx-score-note { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.75rem; }
 .tx-cmp-help { margin: 0; }
-#tx-bars-open { flex: none; min-height: 44px; }
-#transcribe:not([data-stage="done"]) #tx-bars-open { display: none; }
+.tx-score-note { flex-wrap: wrap; }
+.tx-score-note .tx-cmp-help { flex: 1 1 16rem; }
+:is(#tx-bars-open, #tx-beat-open) { flex: 0 1 auto; min-height: 44px; }
+#transcribe:not([data-stage="done"]) :is(#tx-bars-open, #tx-beat-open) { display: none; }
+/* Somebody taps along: nothing else is in the way of the fingers. */
+.tx-compare.tapping > :not(.tx-beat) { display: none; }
+.tx-beat { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+.tx-beat[hidden] { display: none; }
+.tx-beat .btn { min-height: 44px; }
+.tx-beat-say { flex: 1 0 100%; margin: 0; }
+.tx-beat .tx-beat-pad { flex: 1 0 100%; min-height: 6.5rem; font-size: 1.3rem; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.tx-beat-pad[data-hit] { filter: brightness(1.18); }
+.tx-beat-count { font-variant-numeric: tabular-nums; }
+.tx-beat-count:empty { display: none; }
 /* Move the barlines: a row above the player, only while it is needed */
 .tx-bars { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-bars[hidden] { display: none; }

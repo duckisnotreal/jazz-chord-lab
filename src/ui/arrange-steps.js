@@ -40,14 +40,14 @@ export function createSteps() {
   return {
     /**
      * @param {Source} src
-     * @param {{notes:any[], notesId:number, close?:boolean, second?:any[], cleaned?:Cleaned, split:number, bpm?:number}} job
+     * @param {{notes:any[], notesId:number, close?:boolean, second?:any[], cleaned?:Cleaned, given?:any, split:number, bpm?:number}} job
      *   close: from a piano model, which needs no cleaning; second: what the quick ear heard, a second opinion for the
      *   chords; cleaned: of a sheet from "My sheets", which has no recording any more to clean the notes with
      * @param {()=>void} onCheck when the check starts
      * @returns the arrangement; missing: the networks that were not there yet, with them a second try can be better;
      *   cleaned: to give back when the recording is gone
      */
-    async arrange(src, { notes: heard, notesId, close, second, cleaned, split, bpm }, onCheck) {
+    async arrange(src, { notes: heard, notesId, close, second, cleaned, given, split, bpm }, onCheck) {
       if (clean?.id !== notesId) {
         const others = () => (second && src.pcm.length < LONG * src.sr ? [cleanNotes(second, src)] : []);
         clean = { id: notesId, ...asKept(cleaned ?? { notes: close ? undefined : cleanNotes(heard, src), others: others() }) };
@@ -55,7 +55,7 @@ export function createSteps() {
       }
       const { notes, others } = clean;
       const { chords: net, beat: beatNet, hands: handsNet } = Object.fromEntries(await Promise.all(nets.map(async ([name, get]) => [name, await get()])));
-      const arr = arrange(notes, { split, bpm, heard, net, beatNet, handsNet, others });
+      const arr = arrange(notes, { split, bpm, given, heard, net, beatNet, handsNet, others });
       onCheck();
       const missing = [...(net ? [] : ['chords']), ...(beatNet ? [] : ['beat']), ...(handsNet ? [] : ['hands'])];
       // A sheet from "My sheets" has no recording any more to check it against.
