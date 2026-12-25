@@ -4,7 +4,7 @@
 import { DIVISIONS } from '../analysis/rhythm.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
-/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number}[], roll?:number}} Event roll = a rolled chord, after so many notes in the other hand */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number,same?:boolean}[], roll?:number}} Event grace: same = struck together with the one before; roll = a rolled chord, after so many notes in the other hand */
 /** @typedef {{t:number, div:number, lead?:Note, notes:Note[], roll?:number}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
 
 const HALF = 2 * DIVISIONS;
@@ -39,7 +39,8 @@ function oneChord(strikes) {
   const by = new Map();
   for (const x of main) by.set(x.midi, { ...bare(x), amp: Math.max(x.amp ?? 1, by.get(x.midi)?.amp ?? 0), end: Math.max(x.end, by.get(x.midi)?.end ?? 0) });
   const all = [...by.values()].sort((a, b) => a.midi - b.midi);
-  return { end: Math.max(...all.map((x) => x.end)), notes: all.map(bare), grace: grace.map(bare) };
+  const small = grace.map((x, i) => ({ ...bare(x), ...(i && x.t - grace[i - 1].t <= TOGETHER ? { same: true } : {}) }));
+  return { end: Math.max(...all.map((x) => x.end)), notes: all.map(bare), grace: small };
 }
 
 /**
@@ -66,6 +67,16 @@ export function toEvents(strikes, place, until = Infinity) {
     const roll = at.get(div).find((s) => s.roll !== undefined)?.roll;
     return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}), ...(roll === undefined ? {} : { roll }) };
   });
+}
+
+/** The grace notes of an event, those struck together in one group. @param {Event['grace']} [grace] */
+export function graceStrikes(grace = []) {
+  const out = [];
+  for (const x of grace) {
+    if (x.same && out.length) out.at(-1).push(x);
+    else out.push([x]);
+  }
+  return out;
 }
 
 /** Accompaniment that rings only a beat or less into the next bar stops at the barline. */

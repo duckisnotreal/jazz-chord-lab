@@ -1,6 +1,7 @@
 // Minimal Standard MIDI File writer: type 1, 480 ticks per quarter.
 // Track 0 = tempo and time signature, then one track per part.
 import { DIVISIONS, engrave } from './engrave.js';
+import { graceStrikes } from './hand-voices.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -44,9 +45,9 @@ function noteTrack(name, events, ch, swing, program) {
   const notes = events
     .flatMap((e) => {
       const at = tick(e.startDiv);
-      const grace = e.grace ?? []; // quick notes just before; at the very start there is no room for them
+      const grace = graceStrikes(e.grace); // quick notes just before; at the very start there is no room for them
       return [
-        ...(at ? grace : []).map((n, i) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * TICKS_PER_DIV, off: at })),
+        ...(at ? grace : []).flatMap((notes, i) => notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * TICKS_PER_DIV, off: at }))),
         ...e.notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at, off: tick(e.startDiv + e.durDiv) })),
       ];
     })

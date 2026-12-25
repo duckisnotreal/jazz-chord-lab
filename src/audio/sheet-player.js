@@ -1,6 +1,7 @@
 // Plays the written sheet, the performance that was heard and the recording side by side (browser), on one clock:
 // switching between them stays at the same place in the song, so the ear can compare.
 import { engrave } from '../export/engrave.js';
+import { graceStrikes } from '../export/hand-voices.js';
 import { asPlayed, feetOf, pedalFrom, ringing, touches } from './grand.js';
 import { createPianist } from './pianist.js';
 import { createLimiter } from './room.js';
@@ -35,9 +36,9 @@ export function sheetNotes(arr) {
     .flatMap(([voice, events]) => events.map((e) => ({ e, cls: Number(voice) >= 5 ? 'lh' : '' })))
     .flatMap(({ e, cls }) => {
       const at = seconds(e.startDiv);
-      const grace = e.grace ?? []; // quick notes just before
+      const grace = graceStrikes(e.grace); // quick notes just before
       return [
-        ...grace.map((n, i) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7, cls })),
+        ...grace.flatMap((notes, i) => notes.map((n) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7, cls }))),
         ...e.notes.map((n, i) => ({ start: at + (e.roll === undefined ? 0 : (e.roll + i) * FINGER), end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7, cls })),
       ];
     })

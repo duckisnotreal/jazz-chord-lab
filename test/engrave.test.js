@@ -160,6 +160,21 @@ test('engrave: a quick note before its neighbour is a grace note, a rolled chord
   checkScore(xml);
 });
 
+test('engrave: two grace notes are sixteenths under a beam, those struck together are a chord', () => {
+  const beats = { beats: [0, 1, 2, 3, 4], bpm: 60, bar: { perBar: 4, first: 0 } };
+  const small = (melody) => {
+    const arr = { ...arrOf({ melody, bass: [n(36, 1, 0.9)] }), ...beats };
+    const xml = toMusicXML(arr);
+    checkScore(xml);
+    const midi = toMidi(arr);
+    assert.ok(midi.length > 100);
+    return xml.match(/<note><grace.*?<\/note>/g).map((x) => [/slash/.test(x) ? '/' : '', /<chord/.test(x) ? '+' : '', x.match(/<step>(.)/)[1], x.match(/<type>(.*?)</)[1], ...[...x.matchAll(/<beam number="\d">(.*?)</g)].map((b) => b[1])].filter(Boolean).join(' '));
+  };
+  assert.deepEqual(small([n(71, 0.93, 0.07), n(72, 1, 0.9)]), ['/ B eighth']);
+  assert.deepEqual(small([n(74, 0.88, 0.06), n(71, 0.94, 0.06), n(72, 1, 0.9)]), ['D 16th begin begin', 'B 16th end end']);
+  assert.deepEqual(small([n(71, 0.93, 0.07), n(83, 0.93, 0.07), n(72, 1, 0.9), n(84, 1, 0.9)]), ['/ B eighth', '/ + B eighth']);
+});
+
 test('engrave: a rolled chord with a second in it stays whole', () => {
   for (const step of [0.02, 0.035, 0.05]) {
     const roll = [47, 52, 53, 57].map((m, i) => n(m, 0.5 + i * step, 1.4 - i * step));
@@ -245,7 +260,7 @@ function checkScore(xml) {
     const sums = {};
     for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
       const v = /<voice>(\d)/.exec(x)[1];
-      if (!x.includes('<chord/>') && !x.includes('<grace ')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
+      if (!x.includes('<chord/>') && !/<grace[ \/]/.test(x)) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
     }
     for (const s of Object.values(sums)) assert.equal(s, bar);
     const count = (re) => (m.match(re) ?? []).length;

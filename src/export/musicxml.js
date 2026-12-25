@@ -5,6 +5,7 @@ import { dynamics } from '../arrange/dynamics.js';
 import { tempoMarks } from '../arrange/tempo-marks.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave, pieces } from './engrave.js';
+import { graceStrikes } from './hand-voices.js';
 import { clefs, octaveShifts } from './range.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -271,8 +272,15 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
         `${bracket ? `<notations>${bracket}</notations>` : ''}</note>`;
       return;
     }
-    p.grace.forEach((x) => {
-      out += `<note><grace slash="yes"/>${how.pitch(x.midi, p.from)}<voice>${voice}</voice><type>eighth</type>${stem ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff></note>`;
+    // One grace note is a small eighth with a slash, more of them are small sixteenths under one beam.
+    const small = graceStrikes(p.grace);
+    small.forEach((notes, i) => {
+      const at = small.length < 2 ? '' : i === 0 ? 'begin' : i === small.length - 1 ? 'end' : 'continue';
+      notes.forEach((x, k) => {
+        out +=
+          `<note><grace${at ? '' : ' slash="yes"'}/>${k ? '<chord/>' : ''}${how.pitch(x.midi, p.from)}<voice>${voice}</voice><type>${at ? '16th' : 'eighth'}</type>` +
+          `${stem ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff>${at && !k ? `<beam number="1">${at}</beam><beam number="2">${at}</beam>` : ''}</note>`;
+      });
     });
     p.notes.forEach((x, k) => {
       const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
