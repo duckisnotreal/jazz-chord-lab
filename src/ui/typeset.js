@@ -74,10 +74,9 @@ function signsOf(staves) {
   return signs;
 }
 
+const lengthOf = (signs) => Math.max(0, ...signs.map((x) => x.at + x.lasts));
 /** The moments of a bar, see spacing.js. */
-function momentsOf(signs) {
-  return moments(signs.filter((x) => !x.hidden), Math.max(0, ...signs.map((x) => x.at + x.lasts)));
-}
+const momentsOf = (signs) => moments(signs.filter((x) => !x.hidden), lengthOf(signs));
 
 /** The least room for the chord names above a staff. */
 function names(bar) {
@@ -86,13 +85,13 @@ function names(bar) {
 
 const between = (a, b, part) => a + (b - a) * part;
 
-/** Where in the bar a time is, also between two moments. */
-function placeOf(at, all, places, room) {
+/** Where in the bar a time is, also between two moments. @param {number} length of the bar in quarters */
+function placeOf(at, all, places, length, room) {
   const next = all.findIndex((m) => m.at > at + SAME);
   const i = next < 0 ? all.length - 1 : next - 1;
   if (i < 0) return places[0] ?? 0;
   if (at - all[i].at < SAME) return places[i];
-  const [time, place] = next < 0 ? [Math.max(at, 4), room] : [all[next].at, places[next]];
+  const [time, place] = next < 0 ? [Math.max(at, length), room] : [all[next].at, places[next]];
   return between(places[i], place, (at - all[i].at) / (time - all[i].at));
 }
 
@@ -107,6 +106,7 @@ function spaceNotes(staves) {
         theirs(width, measure);
         const signs = signsOf(staves);
         const all = momentsOf(signs);
+        const length = lengthOf(signs);
         const stave = measure.getVFStave();
         const room = (stave.getNoteEndX() - stave.getNoteStartX()) / UNIT;
         const places = settle(all, room);
@@ -115,7 +115,7 @@ function spaceNotes(staves) {
           const column = note.getTickContext();
           if (!from.has(column)) {
             from.set(column, column.getX());
-            if (all.length) column.setX(placeOf(at, all, places, room) * UNIT - note.render_options.stave_padding);
+            if (all.length) column.setX(placeOf(at, all, places, length, room) * UNIT - note.render_options.stave_padding);
           }
           if (note.isCenterAligned?.()) note.center_x_shift += from.get(column) - column.getX();
         }
@@ -123,7 +123,7 @@ function spaceNotes(staves) {
         for (const { staffEntries } of staves) {
           for (const entry of staffEntries) {
             if (entry.graphicalVoiceEntries.length || !all.length) continue;
-            entry.PositionAndShape.RelativePosition.x = stave.getNoteStartX() / UNIT + placeOf(4 * entry.relInMeasureTimestamp.RealValue, all, places, room);
+            entry.PositionAndShape.RelativePosition.x = stave.getNoteStartX() / UNIT + placeOf(4 * entry.relInMeasureTimestamp.RealValue, all, places, length, room);
           }
         }
       }, { ours: true }));

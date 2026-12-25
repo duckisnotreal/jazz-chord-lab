@@ -155,17 +155,22 @@ export function handVoices(strikes, place, measure, line) {
     const inner = two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until);
     const end = Math.max(...inner.map((x) => x.startDiv + x.durDiv));
     e.durDiv = Math.min(one.find((x) => x.startDiv > e.startDiv)?.startDiv ?? Infinity, Math.max(e.startDiv + e.durDiv, end)) - e.startDiv;
-    const how = simpler(e, inner, measure, line);
-    if (how === 'joins') for (const x of inner) x.joins = true;
-    if (how === 'follows') {
-      e.durDiv = inner[0].startDiv - e.startDiv;
-      one.splice(one.indexOf(e) + 1, 0, inner[0]);
-      two = two.filter((x) => x !== inner[0]);
-    }
+    u.held = e;
+    u.inner = inner;
   }
   if (line === 'bass') {
     cutAtBars(one, measure);
     plainOffbeats(one, measure);
+  }
+  // Now that it is known how long the held notes are.
+  for (const { held, inner } of under) {
+    const how = simpler(held, inner, measure, line);
+    if (how === 'joins') for (const x of inner) x.joins = true;
+    if (how === 'follows') {
+      held.durDiv = inner[0].startDiv - held.startDiv;
+      one.splice(one.indexOf(held) + 1, 0, inner[0]);
+      two = two.filter((x) => x !== inner[0]);
+    }
   }
   cutAtBars(two, measure);
   plainOffbeats(two, measure);

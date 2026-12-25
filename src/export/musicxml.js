@@ -381,13 +381,13 @@ export function toMusicXML(arr, meta = {}) {
   // Two voices as they are written, see `joins` in hand-voices.js.
   const line = { ...voices };
   for (const [first, second] of [[1, 2], [5, 6]]) {
-    const joining = voices[second].filter((e) => e.joins);
-    if (!joining.length) continue;
-    line[second] = voices[second].filter((e) => !e.joins);
+    const joined = new Set();
     line[first] = voices[first].map((e) => {
-      const more = joining.filter((x) => x.startDiv > e.startDiv && x.startDiv < e.startDiv + e.durDiv);
+      const more = voices[second].filter((x) => x.joins && x.startDiv > e.startDiv && x.startDiv < e.startDiv + e.durDiv);
+      for (const x of more) joined.add(x);
       return more.length ? { ...e, more } : e;
     });
+    line[second] = voices[second].filter((e) => !joined.has(e));
   }
 
   const bpm = Math.round(arr.bpm || 120);

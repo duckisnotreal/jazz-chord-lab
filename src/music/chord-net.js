@@ -87,15 +87,25 @@ const DILATIONS = [1, 2, 4, 8, 16];
 /** @param {{types:string[], width:number, tensors:Record<string, Float32Array>}} model */
 export function createChordNet({ types, width: H, tensors: W }) {
   const K = types.length;
-  /** y += x * m + b for rows of numbers (m: inputs x outputs). */
+  /** y += x * m + b for rows of numbers (m: inputs x outputs). Nearly all the time goes here: four inputs at a time are faster. */
   const dense = (x, inputs, m, b, outputs, rows) => {
     const y = new Float32Array(rows * outputs);
+    const at = new Int32Array(inputs); // where the weights are of the inputs that are not 0
     for (let r = 0; r < rows; r++) {
       const o = r * outputs;
+      const from = r * inputs;
+      let n = 0;
+      for (let i = 0; i < inputs; i++) if (x[from + i] !== 0) at[n++] = i;
       for (let j = 0; j < outputs; j++) y[o + j] = b[j];
-      for (let i = 0; i < inputs; i++) {
-        const v = x[r * inputs + i];
-        if (v !== 0) for (let j = 0, w = i * outputs; j < outputs; j++) y[o + j] += v * m[w + j];
+      let k = 0;
+      for (; k + 3 < n; k += 4) {
+        const v1 = x[from + at[k]], v2 = x[from + at[k + 1]], v3 = x[from + at[k + 2]], v4 = x[from + at[k + 3]];
+        const w1 = at[k] * outputs, w2 = at[k + 1] * outputs, w3 = at[k + 2] * outputs, w4 = at[k + 3] * outputs;
+        for (let j = 0; j < outputs; j++) y[o + j] += v1 * m[w1 + j] + v2 * m[w2 + j] + v3 * m[w3 + j] + v4 * m[w4 + j];
+      }
+      for (; k < n; k++) {
+        const v = x[from + at[k]];
+        for (let j = 0, w = at[k] * outputs; j < outputs; j++) y[o + j] += v * m[w + j];
       }
     }
     return y;

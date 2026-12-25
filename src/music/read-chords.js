@@ -132,17 +132,18 @@ function onlyStruck(spans, notes) {
  * @param {number[]} beats
  * @param {{types:string[], read:(p:Uint8Array)=>{chords:Float32Array, change:Float32Array}}} net from createChordNet
  * @param {Note[][]} [others] the same music as another ear heard it, for a second opinion
- * @returns {{key:Key, chords:ChordSpan[]}}
+ * @param {{quick?:boolean, usual?:any}} [opts] quick: only one look at each, without halved beats: it takes a third of the
+ *   time; usual: what such a quick reading with the same beats gave back, so that this one need not look at it again
+ * @returns {{key:Key, chords:ChordSpan[], usual:any}}
  */
-export function readChords(notes, beats, net, others = []) {
+export function readChords(notes, beats, net, others = [], { quick = false, usual } = {}) {
   const end = Math.max(...notes.map((x) => x.end));
   const times = stepTimes(beats, end);
   const K = net.types.length;
-  const closer = stepTimes(halved(beats), end);
-  const heard = agreed([notes, ...others].filter((x) => x.length).flatMap((x) => [
-    net.read(chordPicture(x, times)),
-    pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K),
-  ]), 12 * K);
+  const all = [notes, ...others].filter((x) => x.length);
+  usual ??= agreed(all.map((x) => net.read(chordPicture(x, times))), 12 * K);
+  const closer = quick ? [] : stepTimes(halved(beats), end);
+  const heard = quick ? usual : agreed([usual, agreed(all.map((x) => pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K)), 12 * K)], 12 * K);
   const first = Math.min(...notes.map((x) => x.start));
   const spans = bestLine(heard, K)
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
@@ -181,5 +182,5 @@ export function readChords(notes, beats, net, others = []) {
     key = told;
     chords = write(key);
   }
-  return { key: { tonic: key.tonic, mode: key.mode }, chords };
+  return { key: { tonic: key.tonic, mode: key.mode }, chords, usual };
 }
