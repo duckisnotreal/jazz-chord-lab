@@ -38,6 +38,7 @@ export const ENTRIES = [
   ['More songs cannot be bought yet. Jazzier, Band and Ear training stay free.', 'Hiện chưa mua thêm bài được. Các mục Jazz hơn, Phối khí và Luyện tai vẫn miễn phí.'],
   // Buying songs
   ['Buy songs', 'Mua thêm bài'],
+  ['Buy songs at the new address', 'Mua thêm bài ở địa chỉ mới'],
   ['How many songs?', 'Bạn muốn mua bao nhiêu bài?'],
   ['1 song', '1 bài'],
   ['{n} songs', '{n} bài'],

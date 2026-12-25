@@ -22,8 +22,8 @@ from SePay.
 3. Choose `jazz-chord-lab` and press **Save and Deploy**. Change nothing: the name must stay `noctave`.
 4. After a minute or two it shows the new address, like `https://noctave.your-name.workers.dev`. Open it.
 
-From now on Cloudflare publishes every change by itself. The old address, `github.io`, goes on working, but **Buy songs**
-is hidden there.
+From now on Cloudflare publishes every change by itself. The old address, `github.io`, goes on working. Nothing is
+sold there: once the shop is open (step 3), **Buy songs** leads from there to the new address.
 
 ### 2. The login learns the new address
 

@@ -21,6 +21,7 @@ export function initShop($, account, { turnTo, redraw, withService, say }) {
     auto: $('shop-auto'), connect: $('shop-connect'), key: $('shop-key'), url: $('shop-url'), secret: $('shop-secret'), autoBox: $('shop-auto-box'),
   };
   const server = new URL('sepay', location.origin + location.pathname.replace(/[^/]*$/, '')); // where SePay sends its messages
+  const site = () => (SELLS ? new URL('.', server).href : shop?.site ?? ''); // where songs are sold: the old address leads there
   let shop = null;
   let orders = [];
   let lost = [];
@@ -197,7 +198,7 @@ export function initShop($, account, { turnTo, redraw, withService, say }) {
   });
   const connect = async (service) => {
     const key = await service.connect();
-    shop = { ...shop, auto: true };
+    shop = { ...shop, auto: true, site: site() };
     await service.setShop(shop);
     await look(false);
     drawAuto(true);
@@ -210,7 +211,7 @@ export function initShop($, account, { turnTo, redraw, withService, say }) {
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
     const next = {
-      on: ui.on.checked, bank: ui.bank.value, account: ui.account.value.replace(/[\s.-]/g, ''), songs: Math.round(Number(ui.songs.value)), price: Number(ui.price.value.replace(/\D/g, '')), contact: ui.contact.value.trim(), auto: since > 0,
+      on: ui.on.checked, bank: ui.bank.value, account: ui.account.value.replace(/[\s.-]/g, ''), songs: Math.round(Number(ui.songs.value)), price: Number(ui.price.value.replace(/\D/g, '')), contact: ui.contact.value.trim(), auto: since > 0, site: site(),
     };
     if (!isAccount(next.account)) return say("That doesn't look like an account number.", true);
     if (!(next.songs >= 1 && next.songs <= 100) || next.price < 1000) return say('Set how many songs, and a price of at least 1,000 ₫.', true);

@@ -121,7 +121,7 @@ function carrier() {
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 /** A new device: its own storage. `network` = what the tellers of the address say; slow = ms until the login library comes. */
-async function device({ phone = false, network = '203.0.113.7', google = true, slow = 0 } = {}) {
+async function device({ phone = false, network = '203.0.113.7', google = true, slow = 0, home = BASE } = {}) {
   const context = await browser.newContext({ ...(phone ? devices['iPhone 14'] : { viewport: { width: 1280, height: 900 } }), locale: 'en' });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => {
     const { host } = new URL(route.request().url());
@@ -131,9 +131,11 @@ async function device({ phone = false, network = '203.0.113.7', google = true, s
   });
   await context.route(/\/vendor\/(piano-model|pocket-model)\//, (route) => route.fulfill({ status: 404, body: '' }));
   if (slow) await context.route(/\/vendor\/firebase\//, async (route) => { await new Promise((r) => setTimeout(r, slow)); await route.continue(); });
+  // The same site at another address. A browser does not let it ask the simulators on this computer: the test does that.
+  if (home !== BASE) await context.route((url) => url.href.startsWith(home) || /^127\.0\.0\.1:(8080|9099)$/.test(url.host), async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(home, BASE) }) }));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(BASE);
+  await page.goto(home);
   return page;
 }
 const text = (page, id) => page.locator(id).textContent();
@@ -538,9 +540,9 @@ const PARTS = {
     check(true, 'and nothing was given twice');
 
     // The price changes while someone is in the bank app.
-    const again = async () => {
-      await buyer.tap('#ac-open');
-      await buyer.waitForSelector('#ac-buy:not([hidden])', { timeout: 20_000 });
+    const again = async (page = buyer) => {
+      await page.tap('#ac-open');
+      await page.waitForSelector('#ac-buy:not([hidden])', { timeout: 20_000 });
     };
     const shopPrice = async (price, on = true) => {
       if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');
@@ -589,6 +591,22 @@ const PARTS = {
     await claims(0);
     await buyer.tap('#ac-close');
     await shopPrice(10000);
+
+    // GitHub does not allow selling: the old address leads to the new one.
+    const old = await device({ phone: true, network: '198.51.100.202', home: 'https://someone.github.io/noctave/' });
+    await left(old, 'Log in first. 4 songs are free.');
+    await old.tap('#ac-open');
+    if ((await text(old, '#ac-submit')) !== 'Log in') await old.tap('#ac-switch');
+    await old.fill('#ac-email', 'hoa@example.com');
+    await old.fill('#ac-password', 'a-long-password');
+    await old.tap('#ac-submit');
+    await left(old, '5 paid songs left');
+    await again(old);
+    check((await text(old, '#ac-buy')) === 'Buy songs at the new address', 'at the old address nothing is sold');
+    await old.tap('#ac-buy');
+    await old.waitForURL(BASE, { timeout: 20_000 });
+    check(true, 'the button leads to the new one');
+    await old.context().close();
 
     // The shop closes; what was bought stays.
     if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');

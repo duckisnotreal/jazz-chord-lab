@@ -30,6 +30,8 @@ export function initBuy($, account, { turnTo, withService, say }) {
   let asked = false; // the server has said what is for sale
   let again = false; // the QR code is shown once more, while the admin looks for the payment
   const on = () => SELLS && Boolean(shop?.on);
+  /** Where songs are sold, when that is not here. */
+  const elsewhere = () => (!SELLS && shop?.on && shop.site) || '';
   /** This person has said that the money is on its way. */
   const isSent = () => order?.state === 'sent';
   /** Ordered today, and not paid. */
@@ -45,8 +47,8 @@ export function initBuy($, account, { turnTo, withService, say }) {
 
   const draw = () => {
     const [sent, open] = [isSent(), isOpen()];
-    ui.open.hidden = !on();
-    ui.open.textContent = sent ? 'Show the QR code again' : open ? 'Show the QR code' : 'Buy songs';
+    ui.open.hidden = !on() && !elsewhere();
+    ui.open.textContent = elsewhere() ? 'Buy songs at the new address' : sent ? 'Show the QR code again' : open ? 'Show the QR code' : 'Buy songs';
     ui.claim.hidden = !open || on(); // the shop has closed since
     ui.wait.hidden = !sent && !open;
     if (sent) ui.wait.textContent = `We are looking for your payment of ${money(order.price)}.`;
@@ -145,7 +147,11 @@ export function initBuy($, account, { turnTo, withService, say }) {
     looking = mine;
   };
 
-  ui.open.addEventListener('click', () => (isSent() || isOpen() ? withService(pay) : choose()));
+  ui.open.addEventListener('click', () => {
+    if (elsewhere()) return location.assign(elsewhere());
+    if (isSent() || isOpen()) withService(pay);
+    else choose();
+  });
   ui.choose.addEventListener('submit', (e) => {
     e.preventDefault();
     const songs = Number(ui.packs.querySelector(':checked').value);
@@ -200,7 +206,7 @@ export function initBuy($, account, { turnTo, withService, say }) {
     },
     /** Whether it is known that nothing is for sale. */
     get closed() {
-      return asked && !on();
+      return asked && !on() && !elsewhere();
     },
     /** Someone else is here now. */
     forget() {
