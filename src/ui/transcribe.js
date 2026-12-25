@@ -350,7 +350,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   const prepare = () => {
     small ??= (async () => {
       const began = performance.now();
-      const networks = Promise.all(['chords', 'beat'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
+      const networks = Promise.all(['chords', 'beat', 'hands'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
       await loadEngine();
       state.ready = true;
       await networks;
@@ -391,9 +391,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     setStatus('Arranging', { progress: 85 });
+    state.arranging = run;
     await nextFrame();
     let arr;
-    state.arranging = run;
     try {
       ({ cleaned: cache.cleaned, ...arr } = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });

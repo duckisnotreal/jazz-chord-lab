@@ -33,14 +33,36 @@ function grip(ms) {
 
 const middle = (ms) => (ms[0] + ms.at(-1)) / 2;
 
+const least = (x) => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x))); // -log of the chance against x
+
+/** With the network: what it says of each note, as far as two hands can play it. */
+function heardHands(strikes, said) {
+  const hands = new Map();
+  let at = 0;
+  for (const { notes } of strikes) {
+    const ms = notes.map((x) => x.midi);
+    let best = { cost: Infinity, low: 0 };
+    for (let low = 0; low <= ms.length; low++) {
+      let cost = grip(ms.slice(0, low)) + grip(ms.slice(low));
+      for (let k = 0; k < ms.length; k++) cost += least(k < low ? -said[at + k] : said[at + k]);
+      if (cost < best.cost) best = { cost, low };
+    }
+    notes.forEach((x, k) => hands.set(x, k < best.low ? 'L' : 'R'));
+    at += notes.length;
+  }
+  return hands;
+}
+
 /**
  * The hand of every note.
  * @param {Note[]} notes
  * @param {number} split where the hands usually meet
+ * @param {ReturnType<import('./hands-net.js').createHandsNet>|null} [net] without it, rules decide
  * @returns {Map<Note, 'L'|'R'>}
  */
-export function handsOf(notes, split) {
+export function handsOf(notes, split, net = null) {
   const strikes = strikesOf(notes);
+  if (net && notes.length) return heardHands(strikes, net(strikes, split));
   let beam = [{ cost: 0, L: null, R: null, from: null, low: 0 }];
   for (const { t, notes: group } of strikes) {
     const ms = group.map((x) => x.midi);

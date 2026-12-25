@@ -3,6 +3,7 @@
 import { loadBeatNet } from '../analysis/beat-model.js';
 import { cleanNotes } from '../analysis/clean.js';
 import { arrange } from '../arrange/arrange.js';
+import { loadHandsNet } from '../arrange/hands-model.js';
 import { verifyArrangement } from '../arrange/verify.js';
 import { within } from '../hear/download.js';
 import { createLive } from '../hear/live.js';
@@ -12,10 +13,11 @@ import { loadChordNet } from '../music/chord-model.js';
 /** @typedef {{pcm:Float32Array, sr:number, tune?:number}} Source */
 /** @typedef {{notes?:any[], others:any[][]}} Cleaned without stray notes; notes: only where they had to be cleaned */
 
-// How long the two networks (for the beat and the chords) may still be loading before rules do their work, in ms.
+// How long the networks (for the beat, the chords and the hands) may still be loading before rules do their work, in ms.
 const LIVE_PATIENCE = 1500;
 const SHEET_PATIENCE = 5000;
 const LONG = 7 * 60; // s: from here on one opinion about the chords is enough, a second one doubles the wait
+const LOADERS = { chords: loadChordNet, beat: loadBeatNet, hands: loadHandsNet };
 const soon = (load, ms) => within(load().catch(() => null), ms);
 /** A network that may still be on its way. Only one sheet waits for it, the ones after that do without. */
 function patiently(load) {
@@ -32,8 +34,7 @@ function patiently(load) {
  * depend on the split or the tempo.
  */
 export function createSteps() {
-  const chordNet = patiently(loadChordNet);
-  const beatNet = patiently(loadBeatNet);
+  const nets = Object.entries(LOADERS).map(([name, load]) => [name, patiently(load)]);
   let clean = null; // {id, notes, others}
   let live = null; // {session, chart}
   return {
@@ -53,16 +54,16 @@ export function createSteps() {
         clean.notes ??= heard;
       }
       const { notes, others } = clean;
-      const [net, beats] = await Promise.all([chordNet(), beatNet()]);
-      const arr = arrange(notes, { split, bpm, heard, net, beatNet: beats, others });
+      const { chords: net, beat: beatNet, hands: handsNet } = Object.fromEntries(await Promise.all(nets.map(async ([name, get]) => [name, await get()])));
+      const arr = arrange(notes, { split, bpm, heard, net, beatNet, handsNet, others });
       onCheck();
-      const missing = [...(net ? [] : ['chords']), ...(beats ? [] : ['beat'])];
+      const missing = [...(net ? [] : ['chords']), ...(beatNet ? [] : ['beat']), ...(handsNet ? [] : ['hands'])];
       // A sheet from "My sheets" has no recording any more to check it against.
       const checked = src.pcm.length ? verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }) : arr;
       return asKept({ ...checked, missing, touched: Boolean(close), cleaned: { notes: close ? undefined : notes, others } });
     },
-    /** Load a network. @param {'chords'|'beat'} name */
-    ready: (name) => (name === 'beat' ? loadBeatNet() : loadChordNet()).then(() => true),
+    /** Load a network. @param {'chords'|'beat'|'hands'} name */
+    ready: (name) => LOADERS[name]().then(() => true),
     /** The chords so far while listening with the quick ear; null while the chord network is loading.
      * @returns {Promise<import('../hear/live.js').Heard|null>} */
     async live({ session, notes, from, now }) {

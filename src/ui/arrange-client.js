@@ -98,5 +98,5 @@ export function arrangeAndCheck(src, { notes, close = false, second, cleaned }, 
  */
 export const readLive = (heard) => ask(null, 'live', heard, () => {});
 
-/** Load a network where it is used. @param {'chords'|'beat'} name @returns {Promise<boolean>} rejects when it does not load */
+/** Load a network where it is used. @param {'chords'|'beat'|'hands'} name @returns {Promise<boolean>} rejects when it does not load */
 export const networkReady = (name) => ask(null, 'ready', { name }, () => {});

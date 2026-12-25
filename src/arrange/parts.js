@@ -47,10 +47,11 @@ function bassOf(strikes) {
 /**
  * @param {Note[]} notes
  * @param {number} split where the hands usually meet
+ * @param {any} [handsNet] the network that knows which hand plays what (createHandsNet)
  * @returns {{melody:Note[], voicing:(Note & {hand:'L'|'R'})[], bass:Note[]}}
  */
-export function parts(notes, split) {
-  const hands = handsOf(notes, split);
+export function parts(notes, split, handsNet = null) {
+  const hands = handsOf(notes, split, handsNet);
   const hand = (h) => strikesOf(notes.filter((x) => hands.get(x) === h));
   const melody = withoutChordTops(tuneOf(hand('R')), notes);
   const bass = bassOf(hand('L'));

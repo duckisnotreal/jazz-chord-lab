@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Cloudflare builds every draft as well. It wants this block, and without addresses nobody can open such a build.
+  "previews": {},
   // Everything that .assetsignore does not name is handed out without the program.
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/sepay"] },
   "observability": { "enabled": true }
