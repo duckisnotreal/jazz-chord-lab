@@ -7,7 +7,7 @@ import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
 import { prettySymbol } from '../music/theory.js';
 import { pdfOf } from './paper.js';
-import { style, teach } from './typeset.js';
+import { placed, style, teach } from './typeset.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -18,7 +18,7 @@ const SCROLL_ROOM = 90; // px
 const PLAYER_ROOM = 130; // px at the bottom, behind the player
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
-const PAPER_PIANO = 1.08;
+const PAPER_PIANO = 0.92; // a staff is 7 mm high, as in most piano books
 const PAPER_BAND = 0.85;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
@@ -216,7 +216,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     document.body.append(place);
     try {
       const sheet = open(lib, place);
-      await sheet.load(xml);
+      await sheet.load(placed(xml));
       drawPages(sheet, place);
       return [...place.querySelectorAll('svg')];
     } finally {
@@ -362,7 +362,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
         osmd = open(lib, el);
       }
       loaded = false; // no resize redraw while the new score loads
-      await osmd.load(xml);
+      await osmd.load(placed(xml));
       if (stale()) return false;
       loaded = true;
       drawnWidth = 0;

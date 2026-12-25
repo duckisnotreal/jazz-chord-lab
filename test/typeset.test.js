@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apart, evenLines, fillPages } from '../src/ui/typeset.js';
+import { apart, evenLines, fillPages, placed } from '../src/ui/typeset.js';
 
 const lines = (widths, wide, parts) => {
   const starts = [0, ...evenLines(widths, () => wide, parts), widths.length];
@@ -51,4 +51,11 @@ test('fillPages: every page is filled, the last one is like the others', () => {
   assert.deepEqual(fillPages([{ lines: 3, free: 90 }, { lines: 1, free: 90 }]), [9, 0], 'not torn apart');
   assert.deepEqual(fillPages([{ lines: 3, free: 40 }]), [0], 'a short song stays at the top');
   assert.deepEqual(fillPages([{ lines: 5, free: -1 }, { lines: 5, free: 3 }]), [0, 0]);
+});
+
+test('placed: a chord name in the middle of a long note gets a place of its own', () => {
+  const name = (offset) => `<harmony><root/>${offset ? `<offset>${offset}</offset>` : ''}<staff>1</staff></harmony>`;
+  const there = `<forward><duration>12</duration></forward>${name(12)}<backup><duration>12</duration></backup>`;
+  assert.equal(placed(`${name(0)}${name(12)}<note/>${name(12)}`), `${name(0)}${there}<note/>${there}`);
+  assert.equal(placed(`${name(0)}<note/>${name(0)}<direction><offset>6</offset></direction>`), `${name(0)}<note/>${name(0)}<direction><offset>6</offset></direction>`);
 });
