@@ -135,7 +135,7 @@ export const ENTRIES = [
   ['The Google window did not open. Press the button again, or use your email.', 'Cửa sổ Google chưa mở được. Hãy bấm lại nút này, hoặc dùng email.'],
   ['This account is closed.', 'Tài khoản này đã bị khóa.'],
   ["That didn't work. Try again, or log in the other way.", 'Không được rồi. Hãy thử lại, hoặc đăng nhập bằng cách khác.'],
-  ['We keep your email, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.', 'Chúng tôi lưu email, số bài bạn đã tạo và đã mua, và một dấu nhận biết của thiết bị và mạng này, để các bài miễn phí được chia công bằng. Âm thanh không bao giờ rời khỏi máy bạn.'],
+  ['We keep your email, your sheets, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.', 'Chúng tôi lưu email, các bản nhạc của bạn, số bài bạn đã tạo và đã mua, và một dấu nhận biết của thiết bị và mạng này, để các bài miễn phí được chia công bằng. Âm thanh không bao giờ rời khỏi máy bạn.'],
   ['Noctave. Runs entirely in your browser; your audio never leaves your device.', 'Noctave. Chạy hoàn toàn trong trình duyệt của bạn; âm thanh không bao giờ rời khỏi máy bạn.'],
 
   // Transcribe
@@ -256,7 +256,21 @@ export const ENTRIES = [
   ['Sheet', 'Bản nhạc'],
   ['Recording', 'Bản thu'],
   ['Place in the song', 'Vị trí trong bài'],
-  ['Switch while it plays to compare the sheet with the recording. Tap a bar to start there.', 'Đổi qua lại khi đang phát để so bản nhạc với bản thu. Chạm vào một ô nhịp để nghe từ đó.'],
+  ['Switch while it plays to compare the sheet with the recording.', 'Đổi qua lại khi đang phát để so bản nhạc với bản thu.'],
+  ['Tap a bar to start there.', 'Chạm vào một ô nhịp để nghe từ đó.'],
+  // My sheets
+  ['My sheets', 'Bản nhạc của tôi'],
+  ['Edit', 'Sửa'],
+  ['Find a sheet', 'Tìm bản nhạc'],
+  ['No sheet with this name.', 'Không có bản nhạc nào tên này.'],
+  ['Show all {n}', 'Xem tất cả {n}'],
+  ['Delete', 'Xóa'],
+  ['Delete this sheet everywhere?', 'Xóa bản nhạc này ở mọi nơi?'],
+  ['Delete it', 'Xóa'],
+  ['Keep it', 'Giữ lại'],
+  ['Kept in My sheets.', 'Đã lưu trong Bản nhạc của tôi.'],
+  ['Opening the sheet', 'Đang mở bản nhạc'],
+  ["This sheet is in your account, and it can't be reached. Check your connection.", 'Bản nhạc này nằm trong tài khoản của bạn nhưng chưa kết nối được. Hãy kiểm tra mạng.'],
 
   // Voicings
   ['Voicings', 'Thế bấm'],

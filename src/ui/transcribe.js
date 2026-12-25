@@ -26,6 +26,8 @@ import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
 import { within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
 import { newSongMark, songMark } from '../account/marks.js';
+import { NO_LIBRARY } from '../library/library.js';
+import { initLibrary } from './library.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -49,6 +51,7 @@ const TOO_LONG = 40 * 60; // s: not worth waiting for
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const LIVE_COUNTS = 20; // s of listening after which it counts as a song
+const SHEET = 1; // the form of the sheets that are kept: older ones are written again from their notes
 const COUNTS_FROM = 10; // notes; a finished song with fewer, a cough or a test, is free
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
@@ -113,8 +116,9 @@ export function chartEntries(spans) {
 /**
  * @param {HTMLElement} root the #transcribe section
  * @param {typeof OPEN} account who may make a sheet (ui/account.js)
+ * @param {any} library where the sheets are kept (library/library.js)
  */
-export function initTranscribe(root, account = OPEN) {
+export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
   const ui = {
     form: $('tx-listen-form'), link: $('tx-link'), paste: $('tx-paste'), listen: $('tx-listen'), stop: $('tx-stop'),
@@ -122,7 +126,7 @@ export function initTranscribe(root, account = OPEN) {
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
-    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
+    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
     tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
@@ -145,6 +149,7 @@ export function initTranscribe(root, account = OPEN) {
     onName: (name) => {
       state.cache.title = name;
       ui.songName.textContent = name;
+      library.rename(state.cache.song, name);
     },
   });
   const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
@@ -160,8 +165,8 @@ export function initTranscribe(root, account = OPEN) {
     /** the mark of the song that is listened to live */ song: '', counted: false,
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0, /** the run whose arrangement is on its way */ arranging: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
-    /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string}|null} */ cache: null,
-    /** @type {Arrangement|null} */ arr: null, /** @type {ChordSpan[]} */ entries: [],
+    /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string, song:string, seconds:number}|null} song: its mark */ cache: null,
+    /** @type {Arrangement|null} */ arr: null, /** the arrangement that is in "My sheets" */ kept: null, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
     retry: null, /** a recording is being worked on */ working: false,
     split: DEFAULT_SPLIT, bpm: /** @type {number|undefined} */ (undefined), taps: [], tapTimer: 0,
@@ -180,6 +185,7 @@ export function initTranscribe(root, account = OPEN) {
     ui.songName.textContent = name;
     ui.songLength.textContent = seconds ? clock(Math.round(seconds)) : '';
     ui.songEar.textContent = '';
+    ui.songKept.hidden = true;
   };
 
   // --- Status line ---------------------------------------------------------
@@ -397,7 +403,17 @@ export function initTranscribe(root, account = OPEN) {
       if (state.arranging === run) state.arranging = 0;
     }
     if (run !== state.arrangeId) return;
-    arr = barFix.take(arr);
+    present(arr);
+    setStatus('Writing the score', { progress: 96 });
+    await nextFrame();
+    await write(run);
+    // A network was still on its way: once more when it is here.
+    for (const name of arr.missing) networkReady(name).then(() => cache === state.cache && state.arr?.missing.includes(name) && !state.arranging && rearrange(), () => {});
+  };
+
+  /** Everything around the score for a new arrangement. */
+  const present = (found) => {
+    const arr = barFix.take(found);
     state.arr = arr;
     state.entries = chartEntries(arr.chords);
     showResults(true);
@@ -412,11 +428,6 @@ export function initTranscribe(root, account = OPEN) {
       panel.show(state.selected, key(t));
       markSelected();
     }
-    setStatus('Writing the score', { progress: 96 });
-    await nextFrame();
-    await write(run);
-    // A network was still on its way: once more when it is here.
-    for (const name of arr.missing) networkReady(name).then(() => cache === state.cache && state.arr?.missing.includes(name) && !state.arranging && rearrange(), () => {});
   };
 
   /** Draw the arrangement there is; false when a newer one is on its way. */
@@ -431,11 +442,59 @@ export function initTranscribe(root, account = OPEN) {
     }
     if (run !== state.arrangeId) return false;
     compare.show(arr, cache.src);
-    $('tx-score-area').dataset.ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
+    const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
+    $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;
     ui.unsureNote.hidden = !arr.chords.some((c) => c.unsure);
     setStatus('');
+    if (arr !== state.kept) keep(arr, cache, ear);
     return true;
+  };
+
+  /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
+  const keep = (arr, { song, title, seconds, notes, close, second, pedal, src }, ear) => {
+    state.kept = arr;
+    const about = { name: title, seconds, bpm: Math.round(arr.bpm), ear };
+    library.keep(song, about, { v: SHEET, arr, notes, close, second, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
+      () => state.kept === arr && (ui.songKept.hidden = !library.get(song)),
+      () => {},
+    );
+  };
+
+  /** Show a sheet from "My sheets": as it was, without the recording. */
+  const openKept = async (card) => {
+    stopListening({ discard: true });
+    resetResults();
+    const run = state.runId;
+    setSong(card.name || 'Your recording', card.seconds);
+    setStage('busy');
+    setStatus('Opening the sheet', { progress: 50 });
+    let sheet;
+    try {
+      sheet = await library.open(card.id);
+    } catch {
+      if (run !== state.runId) return;
+      setStage('start');
+      setStatus("This sheet is in your account, and it can't be reached. Check your connection.", { error: true, retry: () => openKept(card) });
+      return;
+    }
+    if (run !== state.runId) return;
+    const { arr, notes, close, second, pedal, tune, split, bpm } = sheet;
+    state.cache = { notes, close, second, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds };
+    state.split = split;
+    ui.split.value = String(split);
+    state.bpm = bpm;
+    ui.tempo.value = bpm ? String(Math.round(bpm)) : '';
+    if (sheet.v === SHEET) {
+      present(arr);
+      state.kept = state.arr;
+      await write(++state.arrangeId);
+    } else await rearrange();
+    if (run !== state.runId) return;
+    setStage('done');
+    ui.songEar.textContent = { close: 'Exact version.', pocket: 'Good version.' }[card.ear] ?? '';
+    ui.songKept.hidden = false;
+    root.scrollIntoView();
   };
 
   /** The same music with other barlines. An arrangement that is on its way will have them too. */
@@ -475,7 +534,9 @@ export function initTranscribe(root, account = OPEN) {
     setStatus(state.ready ? 'Getting ready' : 'Loading what the site needs to listen. This can take a while on a weak connection.', { progress: 0 });
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
-      const song = account.on ? mark || (await songMark(pcm22)) : '';
+      const song = mark || (await songMark(pcm22));
+      const named = library.get(song)?.name; // the same recording again: under the name that it has by now
+      if (named && named !== title) setSong((title = named), pcm.length / sr);
       const goOn = () => runPipeline(pcm, sr, title, song); // after a login: a recording cannot be made again
       const may = await account.may(song, goOn);
       if (stale()) return run;
@@ -498,7 +559,7 @@ export function initTranscribe(root, account = OPEN) {
           setStatus('One moment', { progress: 0 });
         }
         shown = true;
-        state.cache = { notes, close, second, pedal, src, title };
+        state.cache = { notes, close, second, pedal, src, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR };
         await rearrange();
       };
       let light = null; // what the quick ear heard
@@ -925,7 +986,7 @@ export function initTranscribe(root, account = OPEN) {
     if (discard) return;
     state.arr = null;
     if (!pcm.length) {
-      state.cache = { notes: [], src: { pcm, sr: BP_SR }, title: '' };
+      state.cache = { notes: [], src: { pcm, sr: BP_SR }, title: '', song: '', seconds: 0 };
       rearrange();
       return;
     }
@@ -981,6 +1042,7 @@ export function initTranscribe(root, account = OPEN) {
     );
   };
 
+  if (library !== NO_LIBRARY) initLibrary($, library, openKept);
   state.mic = !canCaptureTabAudio();
   ui.steps.hidden = state.mic;
   ui.micSteps.hidden = !state.mic;

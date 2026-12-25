@@ -122,6 +122,26 @@ export async function createService(config) {
       await batch.commit();
     },
 
+    // ---- The sheets of this person: see src/library/library.js ----
+    /** The cards that changed after `since`, in ms. */
+    async cards(since) {
+      const { docs } = await S.getDocs(S.query(S.collection(db, 'people', auth.currentUser.uid, 'cards'), S.where('at', '>', S.Timestamp.fromMillis(since)), S.orderBy('at')));
+      const cards = docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+      return { cards: cards.map(({ at, ...card }) => card), until: cards.length ? cards.at(-1).at.toMillis() + 1 : since };
+    },
+    /** @param {string} id @param {import('../library/library.js').Card} card @param {Uint8Array} [paper] */
+    async saveSheet(id, card, paper) {
+      const own = ['people', auth.currentUser.uid];
+      const at = S.serverTimestamp();
+      const batch = S.writeBatch(db);
+      batch.set(S.doc(db, ...own, 'cards', id), { ...card, at });
+      if (card.gone) batch.delete(S.doc(db, ...own, 'sheets', id));
+      else if (paper) batch.set(S.doc(db, ...own, 'sheets', id), { data: S.Bytes.fromUint8Array(paper), at });
+      await batch.commit();
+    },
+    /** @param {string} id @returns {Promise<Uint8Array|null>} */
+    sheet: async (id) => (await read('people', auth.currentUser.uid, 'sheets', id)).data()?.data.toUint8Array() ?? null,
+
     // ---- Songs that are paid for ----
     /** Use one of them for this song. @param {string} song */
     async spend(song) {

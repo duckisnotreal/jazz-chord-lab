@@ -8,14 +8,14 @@ import { deviceMark, networkMark } from './marks.js';
  * is not confirmed. in: logged in. lost: the service cannot be reached.
  * @typedef {'loading'|'out'|'unconfirmed'|'in'|'lost'} Phase
  */
-/** left = free songs, bought = songs that were paid for. @typedef {{phase:Phase, email:string, admin:boolean, left:number, limit:''|'person'|'device'|'network', bought:number}} State */
+/** uid = the person, also when the line is gone; left = free songs, bought = songs that were paid for. @typedef {{phase:Phase, uid:string, email:string, admin:boolean, left:number, limit:''|'person'|'device'|'network', bought:number}} State */
 
 const TRIES = 3;
 const PAUSE = 1500; // ms between them
 const ANSWER = 12_000; // ms; no answer after this is a lost line
 const CLASHES = 6; // times that a refused song is counted again
 const OTHER_CLOCK = 3; // every third of them as if this device's clock were wrong
-const NOBODY = { email: '', admin: false, left: 0, limit: '', bought: 0 };
+const NOBODY = { uid: '', email: '', admin: false, left: 0, limit: '', bought: 0 };
 
 /**
  * What the tab that makes the sheets asks, on a site without a login: everything is open. The same with a login:
@@ -89,12 +89,13 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   const meet = async (person) => {
     const own = ++turn;
     if (!person) return set({ ...NOBODY, phase: 'out' });
-    if (!person.verified) return set({ ...NOBODY, phase: 'unconfirmed', email: person.email });
-    if (state.phase !== 'in' || state.email !== person.email) set({ ...NOBODY, phase: 'loading', email: person.email });
+    const { uid, email } = person;
+    if (!person.verified) return set({ ...NOBODY, phase: 'unconfirmed', uid, email });
+    if (state.phase !== 'in' || state.uid !== uid) set({ ...NOBODY, phase: 'loading', uid, email });
     here = null;
     try {
       const [admin, songs] = await Promise.all([patiently(() => service.isAdmin()), count()]);
-      if (own === turn) set({ phase: 'in', email: person.email, admin, ...(admin ? { left: Infinity, limit: '', bought: 0 } : songs) });
+      if (own === turn) set({ phase: 'in', uid, email, admin, ...(admin ? { left: Infinity, limit: '', bought: 0 } : songs) });
     } catch {
       if (own === turn) set({ phase: 'lost' });
     }

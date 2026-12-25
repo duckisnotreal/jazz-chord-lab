@@ -147,7 +147,7 @@ test('four songs, not five; a song that was made before stays free', async () =>
   service.person = ANNA;
   const account = open(service);
   await account.start();
-  assert.deepEqual({ ...account.state }, { phase: 'in', email: ANNA.email, admin: false, left: 4, limit: '', bought: 0 });
+  assert.deepEqual({ ...account.state }, { phase: 'in', uid: ANNA.uid, email: ANNA.email, admin: false, left: 4, limit: '', bought: 0 });
   for (const c of '1234') {
     assert.equal(await account.may(hex(c)), true);
     assert.equal(await account.take(hex(c)), 'yes');
@@ -232,7 +232,7 @@ test('nobody, or an address that is not confirmed, gets no sheet', async () => {
   assert.equal(account.state.phase, 'in');
   assert.equal(await account.take(hex('1')), 'yes');
   await service.log(null);
-  assert.deepEqual({ ...account.state }, { phase: 'out', email: '', admin: false, left: 0, limit: '', bought: 0 });
+  assert.deepEqual({ ...account.state }, { phase: 'out', uid: '', email: '', admin: false, left: 0, limit: '', bought: 0 });
 });
 
 test('a line that drops for a moment goes unnoticed; a longer one says so, and it goes on afterwards', async () => {

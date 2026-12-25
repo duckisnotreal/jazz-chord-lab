@@ -49,7 +49,9 @@ export function createSteps() {
       const arr = arrange(notes, { split, bpm, heard, net, beatNet: beats, others });
       onCheck();
       const missing = [...(net ? [] : ['chords']), ...(beats ? [] : ['beat'])];
-      return { ...verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }), missing, touched: Boolean(close) };
+      // A sheet from "My sheets" has no recording any more to check it against.
+      const checked = src.pcm.length ? verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }) : arr;
+      return { ...checked, missing, touched: Boolean(close) };
     },
     /** Load a network. @param {'chords'|'beat'} name */
     ready: (name) => (name === 'beat' ? loadBeatNet() : loadChordNet()).then(() => true),

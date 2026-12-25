@@ -312,6 +312,20 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .dropping .tx-choose { outline: 3px dashed var(--accent); outline-offset: 4px; }
 
 /* The chosen song takes that place while it is worked on, and after */
+/* My sheets */
+.tx-library { margin-top: 1.5rem; }
+#transcribe:not([data-stage="start"]) .tx-library, .listening .tx-library { display: none; }
+.lib-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.lib-head h3 { margin: 0; }
+#tx-library-find { width: 100%; min-height: 48px; margin: 0.25rem 0 0.5rem; }
+.lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.6rem; margin: 0.25rem 0 0.75rem; padding: 0; list-style: none; }
+.lib-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.25rem 0.6rem 0.25rem 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.lib-open { flex: 1 1 10rem; display: grid; gap: 0.15rem; min-width: 0; min-height: 60px; align-content: center; padding: 0.5rem 0.9rem; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.lib-about { display: flex; flex-wrap: wrap; gap: 0 0.9rem; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.lib-sure { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0 0 0.4rem 0.9rem; }
+.lib-sure span { flex: 1 1 100%; }
+@media (hover: hover) { .lib-list li:has(.lib-open:hover) { border-color: var(--brass); } }
 .tx-song { display: none; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-song-text { flex: 1 1 8rem; min-width: 0; }
 .tx-song p { margin: 0; }

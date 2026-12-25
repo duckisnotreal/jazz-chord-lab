@@ -78,7 +78,7 @@
         <div id="tx-song" class="tx-song">
           <div class="tx-song-text">
             <p id="tx-song-name" class="tx-song-name"></p>
-            <p class="muted small"><span id="tx-song-length"></span> <span id="tx-song-ear"></span></p>
+            <p class="muted small"><span id="tx-song-length"></span> <span id="tx-song-ear"></span> <span id="tx-song-kept" hidden>Kept in My sheets.</span></p>
           </div>
           <button id="tx-cancel" class="btn small" type="button">Cancel</button>
           <button id="tx-new" class="btn small" type="button">New song</button>
@@ -90,6 +90,17 @@
         </div>
         <p id="tx-stay" class="tx-stay muted small">Keep this page open until it is done.</p>
       </div>
+
+      <section id="tx-library" class="tx-library" aria-labelledby="tx-library-title" hidden>
+        <div class="lib-head">
+          <h3 id="tx-library-title">My sheets</h3>
+          <button id="tx-library-edit" class="ac-link" type="button">Edit</button>
+        </div>
+        <input id="tx-library-find" type="search" placeholder="Find a sheet" aria-label="Find a sheet" autocomplete="off" spellcheck="false" hidden>
+        <ul id="tx-library-list" class="lib-list"></ul>
+        <p id="tx-library-none" class="muted small" hidden>No sheet with this name.</p>
+        <button id="tx-library-all" class="btn small" type="button" hidden></button>
+      </section>
 
       <div class="tx-piano">
       <canvas id="tx-strings" class="tx-strings" aria-hidden="true"></canvas>
@@ -142,7 +153,7 @@
           </details>
         </div>
         <div class="tx-score-note">
-          <p id="tx-cmp-help" class="tx-cmp-help muted small" hidden>Switch while it plays to compare the sheet with the recording. Tap a bar to start there.</p>
+          <p id="tx-cmp-help" class="tx-cmp-help muted small" hidden><span id="tx-cmp-hint">Switch while it plays to compare the sheet with the recording.</span> <span>Tap a bar to start there.</span></p>
           <button id="tx-bars-open" class="btn small" type="button" aria-expanded="false" aria-controls="tx-bars" hidden>Fix the barlines</button>
         </div>
         <div id="tx-score" class="tx-score-paper"><p class="muted">The score appears here when listening stops or a file is analysed.</p></div>
@@ -158,7 +169,7 @@
         </div>
         <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">
         <button id="tx-cmp-play" class="btn primary" type="button" data-on="false">Play</button>
-        <div class="jz-seg">
+        <div id="tx-cmp-hear" class="jz-seg">
           <label><input class="visually-hidden" type="radio" name="tx-cmp" value="sheet" checked> Sheet</label>
           <label><input class="visually-hidden" type="radio" name="tx-cmp" value="recording"> Recording</label>
         </div>
@@ -437,7 +448,7 @@
       </details>
     </div>
     <p id="ac-note" class="ac-note" role="status" hidden></p>
-    <p id="ac-privacy" class="muted small">We keep your email, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
+    <p id="ac-privacy" class="muted small">We keep your email, your sheets, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
   </dialog>
 
   <footer class="site-footer">

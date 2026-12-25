@@ -546,6 +546,100 @@ const PARTS = {
     await picture(admin, 'shop-vi');
   },
 
+  /** "My sheets" on two devices of one person, and what another person sees. */
+  async sheets() {
+    const names = (page) => page.locator('#tx-library .lib-name').allTextContents();
+    const list = (page, wanted) => page.waitForFunction((w) => [...document.querySelectorAll('#tx-library:not([hidden]) .lib-name')].map((x) => x.textContent).join() === w, wanted, { timeout: 30_000 });
+    const done = (page) => page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: 90_000 });
+    const sheet = (page) => page.evaluate(async () => (await fetch(document.querySelector('#tx-dl-xml').href)).text());
+    /** Until this device has told the account everything. */
+    const sent = async (page) => {
+      for (let i = 0; i < 40; i++) {
+        const all = await page.evaluate(() => new Promise((resolve) => {
+          const open = indexedDB.open('noctave-sheets');
+          open.onsuccess = () => {
+            const cards = open.result.transaction('cards').objectStore('cards').getAll();
+            cards.onsuccess = () => { open.result.close(); resolve(cards.result); };
+          };
+        }));
+        if (all.length && all.every((c) => !c.newCard && !c.newPaper)) return;
+        await page.waitForTimeout(500);
+      }
+      throw new Error('the sheets do not get to the account');
+    };
+    const phone = await device({ phone: true, network: '198.51.100.211' });
+    await left(phone, 'Log in first. 4 songs are free.');
+    await join1(phone, 'lan@example.com');
+    await confirmMail('lan@example.com');
+    await left(phone, '4 free songs left');
+    check((await make(phone, 60)) === 'sheet', 'a sheet on the phone');
+    await done(phone);
+    await sent(phone);
+    const written = await sheet(phone);
+
+    const computer = await device({ network: '198.51.100.212' });
+    await left(computer, 'Log in first. 4 songs are free.');
+    check(await computer.isHidden('#tx-library'), 'nobody is logged in: no list');
+    await computer.click('#ac-open');
+    await computer.fill('#ac-email', 'lan@example.com');
+    await computer.fill('#ac-password', 'a-long-password');
+    await computer.click('#ac-submit');
+    await computer.waitForSelector('#tx-library:not([hidden]) .lib-open', { timeout: 30_000 });
+    check((await names(computer)).length === 1, 'the computer has it, too');
+    await computer.click('.lib-open');
+    await done(computer);
+    check((await sheet(computer)) === written, 'and it is the same sheet');
+    await left(computer, '3 free songs left');
+    check(true, 'opening it costs no song');
+    await computer.evaluate(() => { document.querySelector('#tx-tools').open = true; });
+    await computer.fill('#tx-name', 'Một bản nhạc');
+    await computer.waitForFunction(() => document.querySelector('#tx-song-name').textContent === 'Một bản nhạc');
+    await sent(computer);
+    await phone.tap('#tx-new');
+    await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // back from another app
+    await list(phone, 'Một bản nhạc');
+    check(true, 'the new name comes to the phone that was open all the time');
+    await picture(phone, 'my-sheets');
+
+    // Without a line: what is on the device can still be opened.
+    const cut = (route) => route.abort();
+    await phone.context().route('http://127.0.0.1:8080/**', cut);
+    await phone.reload();
+    await list(phone, 'Một bản nhạc');
+    await phone.tap('.lib-open');
+    await done(phone);
+    check((await phone.inputValue('#tx-name')) === 'Một bản nhạc', 'without a line the phone shows its sheets');
+    await phone.context().unroute('http://127.0.0.1:8080/**', cut);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)));
+
+    // Someone else on the same computer.
+    await computer.click('#ac-open');
+    await computer.click('#ac-leave');
+    await left(computer, 'Log in first. 4 songs are free.');
+    check(await computer.evaluate(() => document.querySelector('#tx-library').hidden), 'logged out: the list is gone');
+    await join1(computer, 'someone@example.com');
+    await confirmMail('someone@example.com');
+    await computer.waitForFunction(() => /free song/.test(document.querySelector('#ac-left').textContent) && !/Log in/.test(document.querySelector('#ac-left').textContent), null, { timeout: 30_000 });
+    check(await computer.evaluate(() => document.querySelector('#tx-library').hidden), 'another person does not see it');
+
+    await phone.reload();
+    await list(phone, 'Một bản nhạc');
+    await phone.tap('#tx-library-edit');
+    await phone.tap('#tx-library li .btn');
+    await phone.locator('.lib-sure .btn').first().tap();
+    await phone.waitForSelector('#tx-library', { state: 'hidden' });
+    await phone.waitForTimeout(6000);
+    const third = await device({ network: '198.51.100.213' });
+    await left(third, 'Log in first. 4 songs are free.');
+    await third.click('#ac-open');
+    await third.fill('#ac-email', 'lan@example.com');
+    await third.fill('#ac-password', 'a-long-password');
+    await third.click('#ac-submit');
+    await left(third, '3 free songs left');
+    await third.waitForTimeout(1500);
+    check(await third.isHidden('#tx-library'), 'deleted on the phone: gone everywhere');
+  },
+
   /** No line to the login service: the song waits, and goes on when the line is back. */
   async line() {
     const page = await device({ network: '198.51.100.99' });

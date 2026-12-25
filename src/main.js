@@ -8,6 +8,8 @@ import { initLanguage } from './i18n.js';
 import { initAccount } from './ui/account.js';
 import { createAccount, OPEN } from './account/account.js';
 import { FIREBASE } from './account/config.js';
+import { createLibrary } from './library/library.js';
+import { deviceStore } from './library/store.js';
 
 const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
 
@@ -38,13 +40,22 @@ if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', route);
   route();
   let account = OPEN;
+  let login = null;
+  const library = createLibrary({ store: deviceStore(), cloud: () => (login?.state.phase === 'in' ? login.service : null) });
   if (FIREBASE) {
-    const login = createAccount({ connect: async () => (await import('./account/service.js')).createService(FIREBASE) });
+    login = createAccount({ connect: async () => (await import('./account/service.js')).createService(FIREBASE) });
     account = initAccount((id) => document.getElementById(id), login);
+    let phase = '';
+    login.watch((state) => {
+      if (state.phase === phase) return;
+      phase = state.phase;
+      if (phase !== 'loading') library.of(phase === 'unconfirmed' ? '' : state.uid); // the sheets on this device also when the line is gone
+    });
     login.start();
-  }
+  } else library.of('me');
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? library.flush() : library.refresh()));
   const transcribe = document.getElementById('transcribe');
-  if (transcribe) initTranscribe(transcribe, account);
+  if (transcribe) initTranscribe(transcribe, account, library);
   const jazzier = document.getElementById('jazzier');
   if (jazzier) initJazzier(jazzier);
   const band = document.getElementById('band');
