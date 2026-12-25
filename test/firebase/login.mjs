@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hear } from '../../server/sepay.js';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -16,6 +17,14 @@ const PICTURES = process.env.PICTURES; // a folder
 
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (path === '/sepay') {
+    // The small server, as Cloudflare would run it.
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    const answer = await hear(new Request(`http://x${req.url}`, { method: req.method, headers: req.headers, body: req.method === 'GET' ? undefined : Buffer.concat(parts) }),
+      { FIRESTORE: 'http://127.0.0.1:8080', IDENTITY: 'http://127.0.0.1:9099/identitytoolkit.googleapis.com', PROJECT });
+    return res.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text());
+  }
   if (path === '/src/account/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(`export const FIREBASE = ${JSON.stringify(CONFIG)};`);
   try {
     const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
@@ -389,6 +398,152 @@ const PARTS = {
     await page.waitForSelector('#ac-dialog[open]');
     await page.mouse.click(5, 300);
     check(!(await page.evaluate(() => document.querySelector('#ac-dialog').open)), 'a press beside the window closes it');
+  },
+
+  /** The admin sells songs; a buyer pays, SePay tells the server, and the songs come by themselves. Both on a phone. */
+  async pay() {
+    const note = (page, words) => page.waitForFunction((w) => document.querySelector('#ac-note').textContent.includes(w), words, { timeout: 20_000 });
+    const admin = await device({ phone: true, network: '198.51.100.201' });
+    await left(admin, 'Log in first. 4 songs are free.');
+    await join1(admin, 'admin@example.com');
+    await confirmMail('admin@example.com');
+    await admin.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 30_000 });
+    await admin.tap('#ac-open');
+    await admin.tap('#ac-shop');
+    await admin.waitForSelector('#shop:not([hidden])');
+    check((await text(admin, '#ac-title')) === 'Payments' && (await admin.isVisible('#shop-form')), 'the admin sets up the shop first');
+    check((await admin.inputValue('#shop-songs')) === '2' && (await admin.inputValue('#shop-price')) === '10,000', 'two songs for 10,000 dong');
+    check(!(await admin.isVisible('#shop-connect')), 'SePay comes after that');
+    await admin.tap('#shop-form button[type=submit]');
+    await note(admin, "doesn't look like an account number");
+    check(true, 'an empty account number is refused');
+    await admin.selectOption('#shop-bank', '970422');
+    await admin.fill('#shop-account', '0123 456 789');
+    await admin.fill('#shop-contact', 'noctave on Facebook');
+    await admin.tap('#shop-form button[type=submit]');
+    await note(admin, 'People can buy songs now');
+    check(await admin.isVisible('#shop-qr'), 'the shop is open, with a QR code to test the account');
+    await picture(admin, 'shop');
+    await admin.tap('#shop-auto-box summary');
+    await admin.tap('#shop-connect');
+    await admin.waitForSelector('#shop-key:not([hidden])', { timeout: 20_000 });
+    const [url, key] = [await text(admin, '#shop-url'), await text(admin, '#shop-secret')];
+    check(url === `${BASE}sepay` && /^[2-9A-Z]{32}$/.test(key), 'SePay gets an address and a key');
+    check(/connected since/.test(await text(admin, '#shop-auto')), 'and is connected');
+    await picture(admin, 'sepay');
+    let id = 1000;
+    /** What SePay sends when money came. */
+    const sepay = async (content, transferAmount, more = {}) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Apikey ${more.key ?? key}` }, body: JSON.stringify({ id: ++id, gateway: 'MBBank', accountNumber: '0123456789', code: null, content, transferType: 'in', transferAmount, referenceCode: `FT${id}`, description: '', ...more }) });
+      return [res.status, (await res.json()).success].join();
+    };
+
+    // A buyer without free songs.
+    const buyer = await device({ phone: true, network: '198.51.100.202' });
+    await left(buyer, 'Log in first. 4 songs are free.');
+    await join1(buyer, 'hoa@example.com');
+    await confirmMail('hoa@example.com');
+    await left(buyer, '4 free songs left');
+    await buyer.evaluate(async () => {
+      const load = (file) => import(new URL(`src/account/${file}.js`, location.href).href);
+      const [{ createService }, { FIREBASE }, marks] = await Promise.all(['service', 'config', 'marks'].map(load));
+      const service = await createService(FIREBASE);
+      const here = { device: await marks.deviceMark(), network: await marks.networkMark() };
+      for (let n = 0; n < 4; n++) await service.count({ song: marks.newSongMark(), ...here });
+    });
+    await buyer.reload();
+    await left(buyer, 'No free songs left');
+    check((await make(buyer, 60)) === 'refused', 'a fifth song opens the window');
+    await buyer.waitForSelector('#ac-buy:not([hidden])', { timeout: 20_000 });
+    check(!(await buyer.isVisible('#ac-more')), 'where songs can be bought');
+    await picture(buyer, 'refused');
+    await buyer.tap('#ac-buy');
+    check((await buyer.locator('#pay-packs label').allTextContents()).join() === '2 songs10,000 ₫,4 songs20,000 ₫,10 songs50,000 ₫,20 songs100,000 ₫', 'four sizes');
+    await picture(buyer, 'choose');
+    await buyer.tap('#pay-choose button[type=submit]');
+    await buyer.waitForSelector('#pay-now:not([hidden])', { timeout: 20_000 });
+    check((await text(buyer, '#ac-title')) === 'Pay 10,000 ₫' && (await buyer.isVisible('#pay-qr')) && (await buyer.isVisible('#pay-auto')), 'the QR code, and the page waits');
+    await picture(buyer, 'pay');
+    await buyer.tap('#pay-now summary');
+    const code = await text(buyer, '#pay-code');
+    check(/^NOC[2-9A-Z]{5}$/.test(code) && (await text(buyer, '#pay-account')) === '0123456789' && (await text(buyer, '#pay-bank')) === 'MB Bank', `account and message to type in (${code})`);
+    await picture(buyer, 'by-hand');
+    check((await sepay(`MBVCB.1.${code}.CT tu 0987`, 10000, { key: 'WRONG' })) === '401,false', 'a wrong key gives nothing');
+    check((await sepay('tien nha', 10000)) === '200,true', 'other money of the admin is left alone');
+    check((await sepay(`MBVCB.1.${code}.CT tu 0987`, 10000)) === '200,true', 'SePay tells of the payment');
+    await note(buyer, '2 songs arrived');
+    await left(buyer, '2 paid songs left');
+    check(true, 'the songs come by themselves');
+    await picture(buyer, 'arrived');
+    id--;
+    check((await sepay(`MBVCB.1.${code}.CT tu 0987`, 10000)) === '200,true', 'SePay tells of the same payment again');
+    await buyer.tap('#ac-close');
+    check((await make(buyer, 60)) === 'sheet', 'a sheet for a paid song');
+    await left(buyer, '1 paid song left');
+    check(true, 'one is left: the payment counted once');
+    check((await make(buyer, 60)) === 'sheet' && (await text(buyer, '#ac-left')) === '1 paid song left', 'the same song again is free');
+
+    // The message was lost on the way: the buyer says so, and the admin looks.
+    await buyer.tap('#ac-open');
+    await buyer.waitForSelector('#ac-buy:not([hidden])', { timeout: 20_000 });
+    await buyer.tap('#ac-buy');
+    await buyer.locator('#pay-packs label').nth(1).tap();
+    await buyer.tap('#pay-choose button[type=submit]');
+    await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Pay 20,000 ₫', null, { timeout: 20_000 });
+    check((await buyer.locator('#pay-code').textContent()) === code, 'the code of a person stays the same');
+    await buyer.tap('#pay-sent');
+    await buyer.waitForFunction(() => document.querySelector('#ac-title').textContent === 'Thank you', null, { timeout: 20_000 });
+    check(!(await buyer.isVisible('#pay-qr')) && (await buyer.isVisible('#pay-contact')), 'paid, but nothing came: the window says what happens now');
+    await picture(buyer, 'sent');
+    check((await sepay('NOC22222', 10000)) === '200,true', 'money with a code that nobody has');
+    await admin.tap('#shop-again');
+    await admin.waitForFunction(() => document.querySelectorAll('#shop-orders li').length === 1 && document.querySelectorAll('#shop-lost li').length === 1, null, { timeout: 20_000 });
+    check(/20,000 ₫4 songshoa@example\.com/.test(await text(admin, '#shop-orders')) && /Nobody has this code/.test(await text(admin, '#shop-lost')), 'the admin sees both');
+    await picture(admin, 'waiting');
+    await admin.tap('#shop-lost button');
+    await admin.waitForFunction(() => !document.querySelector('#shop-lost li'), null, { timeout: 20_000 });
+    await admin.tap('#shop-orders button');
+    check((await admin.inputValue('.shop-ask input')) === '20,000' && /Give 4 songs/.test(await text(admin, '.shop-ask')), 'how much came is asked');
+    await admin.fill('.shop-ask input', '10000');
+    check(/Give 2 songs/.test(await text(admin, '.shop-ask')), 'less money, fewer songs');
+    await admin.fill('.shop-ask input', '20000');
+    await picture(admin, 'give');
+    // The buyer's phone has forgotten the page while the bank app was open.
+    await buyer.reload();
+    await left(buyer, '1 paid song left');
+    await buyer.tap('#ac-open');
+    await buyer.waitForSelector('#ac-waiting:not([hidden])', { timeout: 20_000 });
+    check((await text(buyer, '#ac-waiting')) === 'We are looking for your payment of 20,000 ₫.', 'after a reload the window still knows that someone waits');
+    await admin.tap('.shop-ask button[type=submit]');
+    await note(admin, '4 songs given to hoa@example.com');
+    await left(buyer, '5 paid songs left');
+    check(true, 'the buyer has them at once');
+    check((await text(admin, '#ac-shop')) === 'Payments', 'nobody is waiting any more');
+
+    // The shop closes; what was bought stays.
+    if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');
+    await admin.uncheck('#shop-on');
+    await admin.tap('#shop-form button[type=submit]');
+    await note(admin, 'Nobody can buy songs now');
+    await buyer.reload();
+    await left(buyer, '5 paid songs left');
+    await buyer.tap('#ac-open');
+    await buyer.waitForTimeout(1500);
+    check(!(await buyer.isVisible('#ac-buy')), 'a closed shop sells nothing, and nobody loses songs');
+    // In Vietnamese, on the smallest phone.
+    await admin.tap('#shop-form button[type=submit]');
+    await note(admin, 'Nobody can buy songs now');
+    for (const page of [admin, buyer]) {
+      await page.evaluate(() => document.querySelector('#ac-dialog').close());
+      await page.tap('#language');
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.tap('#ac-open');
+    }
+    await admin.tap('#ac-shop');
+    await admin.waitForSelector('#shop:not([hidden])');
+    check((await text(admin, '#ac-title')) === 'Thanh toán' && (await text(buyer, '#ac-lead')) === 'Còn 5 bài đã mua', 'the same in Vietnamese');
+    check(await admin.evaluate(() => { const box = document.querySelector('#ac-dialog'); return box.scrollWidth <= box.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), 'the payments fit the smallest phone');
+    await picture(admin, 'shop-vi');
   },
 
   /** No line to the login service: the song waits, and goes on when the line is back. */

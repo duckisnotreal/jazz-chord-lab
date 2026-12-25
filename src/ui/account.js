@@ -58,7 +58,7 @@ export function initAccount($, account) {
     enter: $('ac-enter'), google: $('ac-google'), inside: $('ac-inside'), form: $('ac-form'), email: $('ac-email'), password: $('ac-password'),
     submit: $('ac-submit'), change: $('ac-switch'), forgot: $('ac-forgot'),
     confirm: $('ac-confirm'), confirmed: $('ac-confirmed'), resend: $('ac-resend'), other: $('ac-other'),
-    in: $('ac-in'), leave: $('ac-leave'), waiting: $('ac-waiting'), shop: $('ac-shop'), choose: $('pay-choose'), pay: $('pay-now'), payments: $('shop'),
+    in: $('ac-in'), leave: $('ac-leave'), waiting: $('ac-waiting'), privacy: $('ac-privacy'), shop: $('ac-shop'), choose: $('pay-choose'), pay: $('pay-now'), payments: $('shop'),
   };
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
@@ -89,7 +89,7 @@ export function initAccount($, account) {
     ui.open.translate = !isIn;
 
     ui.left.hidden = phase === 'loading' || (isIn && admin);
-    ui.left.textContent = isIn ? songs(left, bought)
+    ui.left.textContent = isIn ? (admin ? '' : songs(left, bought))
       : phase === 'out' ? `Log in first. ${FREE_SONGS} songs are free.`
         : phase === 'unconfirmed' ? 'Confirm your email to start.'
           : phase === 'lost' ? "Can't reach the login service." : '';
@@ -102,6 +102,7 @@ export function initAccount($, account) {
     ui.in.hidden = !isIn || Boolean(view);
     for (const part of [ui.choose, ui.pay, ui.payments]) part.hidden = part !== view?.el;
     ui.shop.hidden = !admin;
+    ui.privacy.hidden = Boolean(view);
     if (view) {
       ui.title.textContent = view.title();
       ui.lead.textContent = view.lead();
@@ -159,10 +160,11 @@ export function initAccount($, account) {
   });
 
   /** What is on the button of the admin and the buyer, asked when the window opens. */
-  const lookForMore = () => (account.state.admin ? shop.look() : buy.look().then(() => draw(account.state)));
+  const lookForMore = () => (account.state.admin ? shop.look() : Promise.all([buy.look(), account.recount()]).then(() => draw(account.state)));
 
   /** Show one of the other pages of the window, or the account again. */
   const turnTo = (to) => {
+    if (!ui.box.open) return; // closed meanwhile
     say('');
     view = to;
     draw(account.state);
@@ -198,7 +200,7 @@ export function initAccount($, account) {
     draw(account.state);
   };
 
-  const parts = { turnTo, withService, say };
+  const parts = { turnTo, redraw: () => draw(account.state), withService, say };
   const buy = initBuy($, account, parts);
   const shop = initShop($, account, parts);
   for (const button of ui.box.querySelectorAll('[data-copy]')) {
@@ -217,7 +219,8 @@ export function initAccount($, account) {
       who = state.email;
       buy.forget();
     }
-    if (state.phase === 'in' && state.admin && !wasIn) shop.look();
+    if (state.phase === 'in' && !wasIn && state.admin) shop.look();
+    else if (state.phase === 'in' && !wasIn && !state.left) buy.look();
     wasIn = state.phase === 'in';
     draw(state);
     if (!ui.box.open) return;

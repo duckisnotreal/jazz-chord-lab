@@ -12,7 +12,7 @@ const when = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit'
 const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 
 /** Same arguments as initBuy. */
-export function initShop($, account, { turnTo, withService, say }) {
+export function initShop($, account, { turnTo, redraw, withService, say }) {
   const ui = {
     open: $('ac-shop'), box: $('shop'), none: $('shop-none'), orders: $('shop-orders'), again: $('shop-again'), paidBox: $('shop-paid-box'), paid: $('shop-paid'),
     set: $('shop-set'), form: $('shop-form'), bank: $('shop-bank'), account: $('shop-account'), songs: $('shop-songs'), price: $('shop-price'), contact: $('shop-contact'), on: $('shop-on'),
@@ -56,6 +56,7 @@ export function initShop($, account, { turnTo, withService, say }) {
     const input = Object.assign(document.createElement('input'), { type: 'text', inputMode: 'numeric', value: order.price.toLocaleString('en-US') });
     const give = el('button', '', 'btn small primary');
     const cancel = el('button', 'Cancel', 'ac-link');
+    give.type = 'submit';
     cancel.type = 'button';
     const price = () => Number(input.value.replace(/\D/g, ''));
     const songs = () => Math.floor(price() / shop.price) * shop.songs;
@@ -136,7 +137,7 @@ export function initShop($, account, { turnTo, withService, say }) {
   const drawAuto = (here) => {
     ui.auto.textContent = since ? `SePay is connected since ${when.format(since)}.`
       : here ? 'SePay watches your bank account and tells Noctave when money comes. Then nobody has to wait for you.'
-        : 'This needs the small server of Noctave, which this address does not have. See docs/selling.md.';
+        : 'This only works at the new address of Noctave, on Cloudflare. See docs/selling.md.';
     ui.connect.hidden = !here || !shop;
     ui.connect.textContent = since ? 'Make a new key' : 'Connect SePay';
   };
@@ -160,13 +161,15 @@ export function initShop($, account, { turnTo, withService, say }) {
   ui.open.addEventListener('click', show);
   ui.again.addEventListener('click', () => withService(() => look(false)));
   ui.connect.addEventListener('click', () => withService(async (service) => {
-    ui.secret.textContent = await service.connect();
-    ui.url.textContent = server.href;
-    ui.key.hidden = false;
+    const key = await service.connect();
     shop = { ...shop, auto: true };
     await service.setShop(shop);
     await look(false);
     drawAuto(true);
+    redraw();
+    ui.secret.textContent = key;
+    ui.url.textContent = server.href;
+    ui.key.hidden = false;
   }));
   ui.price.addEventListener('blur', () => { ui.price.value = Number(ui.price.value.replace(/\D/g, '')).toLocaleString('en-US'); });
   ui.form.addEventListener('submit', (e) => {

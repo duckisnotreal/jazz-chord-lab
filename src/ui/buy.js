@@ -5,13 +5,13 @@ import { qrPicture } from './qr.js';
 
 const PACKS = [1, 2, 5, 10]; // of the smallest number of songs that is for sale
 const LOOK_AGAIN = { byItself: 4000, byHand: 15_000 }; // ms between two looks whether the songs are there
-const LOOKS = 500;
+const LOOKS = 450; // half an hour
 export const songsOf = (n) => (n === 1 ? '1 song' : `${n} songs`);
 
 /**
  * @param {(id:string)=>any} $
  * @param {ReturnType<import('../account/account.js').createAccount>} account
- * @param {{turnTo:(view:any)=>void, withService:(work:(service:any)=>Promise<any>, done?:string)=>Promise<boolean>, say:(text:string, isProblem?:boolean)=>void}} box the window
+ * @param {{turnTo:(view:any)=>void, redraw:()=>void, withService:(work:(service:any)=>Promise<any>, done?:string)=>Promise<boolean>, say:(text:string, isProblem?:boolean)=>void}} box the window
  */
 export function initBuy($, account, { turnTo, withService, say }) {
   const ui = {
@@ -40,7 +40,12 @@ export function initBuy($, account, { turnTo, withService, say }) {
   const look = async () => {
     const { service, state } = account;
     if (!service || state.phase !== 'in' || state.admin) return;
-    [shop, order] = await Promise.all([service.shop(), service.order()]).catch(() => [shop, order]);
+    try {
+      let paid;
+      [shop, order, paid] = await Promise.all([service.shop(), service.order(), service.paid()]);
+      // A phone forgets this page while someone is in the bank app: go on waiting.
+      if (order && order.state !== 'paid' && !looking) wait(paid);
+    } catch { /* no line: asked again when the window opens again */ }
     draw();
   };
 
@@ -60,7 +65,7 @@ export function initBuy($, account, { turnTo, withService, say }) {
 
   const pay = async () => {
     const { bank, account: number, contact = '' } = shop;
-    const picture = await qrPicture(vietQr({ bank, account: number, price: order.price, message: order.code }));
+    const [picture, paid] = await Promise.all([qrPicture(vietQr({ bank, account: number, price: order.price, message: order.code })), account.service.paid()]);
     file = new File([picture], `Noctave ${order.code}.png`, { type: 'image/png' });
     URL.revokeObjectURL(ui.qr.src);
     ui.qr.src = URL.createObjectURL(file);
@@ -72,7 +77,7 @@ export function initBuy($, account, { turnTo, withService, say }) {
     ui.contact.textContent = `Questions? ${contact}`;
     arranged();
     turnTo(paying);
-    wait();
+    wait(paid);
   };
   const arranged = () => {
     ui.scan.hidden = ui.sent.hidden = isWaiting();
@@ -83,28 +88,31 @@ export function initBuy($, account, { turnTo, withService, say }) {
     draw();
   };
 
-  /** Look now and then whether the songs are there. */
-  const wait = () => {
+  const stop = () => {
     clearInterval(looking);
-    let n = 0;
-    looking = setInterval(async () => {
-      if (ui.now.hidden || !$('ac-dialog').open || ++n > LOOKS) return clearInterval(looking);
-      if (document.visibilityState !== 'visible') return;
-      const now = await account.service.paid().catch(() => 0);
-      if (now > had) await account.recount();
-    }, shop.auto ? LOOK_AGAIN.byItself : LOOK_AGAIN.byHand);
+    looking = 0;
   };
-  let had = 0;
-  account.watch((state) => {
-    const more = state.bought - had;
-    had = state.bought;
-    if (state.phase !== 'in' || more <= 0 || ui.now.hidden) return;
-    clearInterval(looking);
-    order = { ...order, state: 'paid' };
-    draw();
-    turnTo(null);
-    say(`${songsOf(more)} arrived. Have fun!`);
-  });
+  /**
+   * Look now and then whether the songs are there, also when the window was closed.
+   * @param {number} before how many songs this person had paid for until now
+   */
+  const wait = (before) => {
+    stop();
+    let n = 0;
+    const mine = setInterval(async () => {
+      if (++n > LOOKS) return stop();
+      if (document.visibilityState !== 'visible') return;
+      const now = await account.service.paid().catch(() => before);
+      if (now <= before || mine !== looking) return;
+      stop();
+      await account.recount();
+      order = { ...order, state: 'paid' };
+      if (ui.now.hidden) return draw();
+      turnTo(null);
+      say(`${songsOf(now - before)} arrived. Have fun!`);
+    }, shop.auto ? LOOK_AGAIN.byItself : LOOK_AGAIN.byHand);
+    looking = mine;
+  };
 
   ui.open.addEventListener('click', () => (isWaiting() ? withService(pay) : choose()));
   ui.choose.addEventListener('submit', (e) => {
@@ -152,8 +160,7 @@ export function initBuy($, account, { turnTo, withService, say }) {
     /** Someone else is here now. */
     forget() {
       shop = order = null;
-      had = 0;
-      clearInterval(looking);
+      stop();
       draw();
     },
   };

@@ -1,6 +1,7 @@
 // Paying for songs by bank transfer: the code that says who has paid, and the
 // QR code (VietQR) that every bank app in Vietnam reads. It fills in the account,
 // the price and the code, so that nobody has to type them.
+import { textMark } from './marks.js';
 
 /** Banks that take part: their number, and the name people know. */
 export const BANKS = [
@@ -19,6 +20,13 @@ export const newCode = () => `NOC${[...crypto.getRandomValues(new Uint32Array(5)
 
 /** A key that nobody can guess, for the server that hears from SePay. */
 export const newKey = () => [...crypto.getRandomValues(new Uint32Array(32))].map((n) => SIGNS[n % SIGNS.length]).join('');
+
+/**
+ * The address of the account whose password is this key. Made from the key, so that nobody else knows it: whoever
+ * does could lock the account with wrong passwords.
+ * @param {string} key @param {string} project
+ */
+export const cashierMail = async (key, project) => `cashier-${(await textMark(`cashier ${key}`)).slice(0, 20)}@${project}.firebaseapp.com`;
 
 /** 10,000 ₫ */
 export const money = (dong) => `${Math.round(dong).toLocaleString('en-US')} ₫`;

@@ -5,19 +5,24 @@
 // password of an account in Firebase, made on the admin's page, which may do one
 // thing only: write down a payment and give the songs for it (firebase/firestore.rules).
 import { FIREBASE } from '../src/account/config.js';
+import { textMark } from '../src/account/marks.js';
+import { cashierMail } from '../src/account/pay.js';
 
 const CODE = /NOC[2-9A-HJKMNP-Z]{5}/;
 const HOUR = 3600 * 1000; // ms, how long a login is good
 const EARLY = 5 * 60 * 1000; // ms before that a new one is made
+const KNOWN = 60 * 1000; // ms that the mark of the key is known without asking
+const AGAIN = 5 * 1000; // ms; asked sooner when a key is not right: there may be a new one
 
 /** The answers SePay understands: anything but success makes it send the message again later. */
 const answer = (status, success, message) => Response.json({ success, message }, { status, headers: { 'cache-control': 'no-store' } });
-const mark = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 /** A field as Firestore writes it, and back. */
 const pack = (v) => (typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v });
 const unpack = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([name, v]) => [name, 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : undefined]));
 
-let login = { key: '', token: '', until: 0 }; // kept while this copy of the server runs
+// Kept while this copy of the server runs
+let login = { key: '', token: '', until: 0 };
+let hook = { mark: '', asked: 0 };
 
 /**
  * @param {Request} request
@@ -45,10 +50,12 @@ export async function hear(request, { FIRESTORE = 'https://firestore.googleapis.
   };
 
   try {
-    // Who is asking? The mark of the right key is public, the key is not.
+    // Who is asking? The mark of the right key is public, the key is not. Strangers with wrong keys must not use up
+    // the questions that the database answers for free.
     const key = /^apikey\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
-    const cashier = await read('shop/hook', '');
-    if (!cashier || !key || (await mark(key)) !== cashier.mark) return answer(401, false, 'The key is not right.');
+    const its = key && (await textMark(key));
+    if (Date.now() - hook.asked > (its === hook.mark ? KNOWN : AGAIN)) hook = { mark: (await read('shop/hook', ''))?.mark ?? '', asked: Date.now() };
+    if (!its || its !== hook.mark) return answer(401, false, 'The key is not right.');
 
     let message;
     try {
@@ -68,7 +75,7 @@ export async function hear(request, { FIRESTORE = 'https://firestore.googleapis.
 
     if (login.key !== key || Date.now() > login.until) {
       const res = await fetch(`${IDENTITY}/v1/accounts:signInWithPassword?key=${FIREBASE.apiKey}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: cashier.email, password: key, returnSecureToken: true }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: await cashierMail(key, PROJECT), password: key, returnSecureToken: true }),
       });
       if (!res.ok) throw new Error(`login: ${res.status}`);
       login = { key, token: (await res.json()).idToken, until: Date.now() + HOUR - EARLY };

@@ -231,7 +231,7 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .ac-dialog h2 { margin: 0 2.5rem 0.4rem 0; font-size: 1.35rem; font-weight: 400; }
 .ac-dialog h2:focus { outline: 0; }
 .ac-dialog p { margin: 0; }
-.ac-dialog > p, .ac-dialog > div { margin-bottom: 0.85rem; }
+.ac-dialog > p, .ac-dialog > div, .ac-dialog > form { margin-bottom: 0.85rem; }
 .ac-dialog > :last-child { margin-bottom: 0; }
 .ac-dialog.busy > div { opacity: 0.55; pointer-events: none; }
 .ac-close { position: absolute; inset: 0.75rem 0.75rem auto auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
@@ -270,7 +270,10 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 @keyframes pay-wait { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .pay-auto::before { animation: none; } }
 .ac-dialog details { justify-self: stretch; }
-.ac-dialog summary { min-height: 44px; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+.ac-dialog summary { min-height: 44px; display: flex; align-items: center; gap: 0.6rem; font-weight: 600; cursor: pointer; }
+.ac-dialog summary::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform 0.15s; }
+.ac-dialog details[open] > summary::before { transform: rotate(45deg); }
+#shop-test { margin-top: 1rem; }
 .shop-orders { display: grid; gap: 0.6rem; justify-self: stretch; margin: 0; padding: 0; list-style: none; }
 .shop-orders:empty { display: none; }
 .shop-orders li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }

@@ -209,7 +209,7 @@ const spend = (p, used, id = hash(randomUUID()), more = {}) => [
   const own = code();
   const cashier = { uid: randomUUID() };
   cashier.who = token(cashier.uid, 'cashier-1@demo-noctave.firebaseapp.com', false);
-  const connect = (who, uid = cashier.uid) => commit(who, [put('shop/hook', { uid, email: 'c@x.app', mark: hash('key') })]);
+  const connect = (who, uid = cashier.uid) => commit(who, [put('shop/hook', { uid, mark: hash('key') })]);
   check(await commit(admin.who, [{ update: { name: `${ROOT}/shop/open`, fields: { on: { booleanValue: true } } }, updateMask: { fieldPaths: ['on'] } }]), 'the shop is open again');
   check(await commit(a.who, order(a, own)), 'an order');
   /** What the server writes for one payment. */

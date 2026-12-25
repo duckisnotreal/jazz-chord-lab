@@ -99,7 +99,7 @@ export const ENTRIES = [
   ['Automatic payments with SePay', 'Thanh toán tự động với SePay'],
   ['SePay watches your bank account and tells Noctave when money comes. Then nobody has to wait for you.', 'SePay theo dõi tài khoản ngân hàng của bạn và báo cho Noctave khi có tiền về. Khi đó không ai phải chờ bạn.'],
   ['SePay is connected since {date}.', 'Đã kết nối SePay từ {date}.'],
-  ['This needs the small server of Noctave, which this address does not have. See docs/selling.md.', 'Phần này cần máy chủ nhỏ của Noctave, mà địa chỉ này không có. Xem docs/selling.md.'],
+  ['This only works at the new address of Noctave, on Cloudflare. See docs/selling.md.', 'Phần này chỉ dùng được ở địa chỉ mới của Noctave, trên Cloudflare. Xem docs/selling.md.'],
   ['Connect SePay', 'Kết nối SePay'],
   ['URL', 'URL'],
   ['API Key', 'API Key'],

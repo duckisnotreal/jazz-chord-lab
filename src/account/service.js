@@ -1,9 +1,9 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
 import { download, within } from '../hear/download.js';
-import { newMonth, paidLeft } from './limits.js';
+import { newMonth } from './limits.js';
 import { UNKNOWN, textMark } from './marks.js';
-import { newCode, newKey } from './pay.js';
+import { cashierMail, newCode, newKey } from './pay.js';
 
 /** @typedef {{uid:string, email:string, verified:boolean}} Person */
 /** @typedef {{song:string, device:string, network:string}} Use one song on one device */
@@ -136,8 +136,8 @@ export async function createService(config) {
     /** What is for sale; null when nothing is. The admin sees it before it is. @returns {Promise<Shop|null>} */
     shop: async () => (await look('shop', 'open')) ?? null,
     order,
-    /** How many paid songs are left: one small question, to ask again and again. */
-    paid: async () => paidLeft(await look('bought', auth.currentUser.uid)),
+    /** How many songs were ever paid for: one small question, to ask again and again. */
+    paid: async () => (await look('bought', auth.currentUser.uid))?.songs ?? 0,
     /** Ask for songs, or say that they are paid. The code of a person stays the same. @returns {Promise<Order>} */
     async ask({ songs, price }, state = 'open') {
       const { uid, email } = auth.currentUser;
@@ -187,7 +187,7 @@ export async function createService(config) {
     connected: async () => (await look('shop', 'hook'))?.at.toMillis() ?? 0,
     /**
      * Connect SePay, or give it another key. The key is the password of a new account, the cashier, for the small
-     * server (server/sepay.js). It is told once; only its mark is kept.
+     * server (server/sepay.js). It is told once; only its mark is kept, for everyone to see.
      * @returns {Promise<string>}
      */
     async connect() {
@@ -196,8 +196,8 @@ export async function createService(config) {
       try {
         const its = A.initializeAuth(beside, { persistence: A.inMemoryPersistence });
         if (config.emulators) A.connectAuthEmulator(its, config.emulators.auth, { disableWarnings: true });
-        const { user } = await A.createUserWithEmailAndPassword(its, `cashier-${newKey().slice(0, 12).toLowerCase()}@${config.projectId}.firebaseapp.com`, key);
-        await S.setDoc(S.doc(db, 'shop', 'hook'), { uid: user.uid, email: user.email, mark: await textMark(key), at: S.serverTimestamp() });
+        const { user } = await A.createUserWithEmailAndPassword(its, await cashierMail(key, config.projectId), key);
+        await S.setDoc(S.doc(db, 'shop', 'hook'), { uid: user.uid, mark: await textMark(key), at: S.serverTimestamp() });
       } finally {
         await app.deleteApp(beside);
       }

@@ -1,15 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hear } from '../server/sepay.js';
+import { FIREBASE } from '../src/account/config.js';
 import { textMark } from '../src/account/marks.js';
+import { cashierMail } from '../src/account/pay.js';
 
 const KEY = 'THEKEYTHATNOBODYKNOWS23456789ABC';
 const PAYMENT = { id: 92704, gateway: 'MBBank', transactionDate: '2026-12-25 14:02:37', accountNumber: '0123456789', code: null, content: 'MBVCB.123.NOC7K2P4.CT tu 0987 NGUYEN VAN A', transferType: 'in', transferAmount: 10000, accumulated: 19077000, subAccount: null, referenceCode: 'FT26360.123', description: '' };
 
+let hear; // the server, as if it had just started
+let servers = 0;
 /** Firebase, as far as the server needs it. */
 async function firebase({ docs = {}, logins = [] } = {}) {
+  ({ hear } = await import(`../server/sepay.js?${++servers}`));
   const store = {
-    'shop/hook': { uid: 'cashier', email: 'cashier@x.app', mark: await textMark(KEY) },
+    'shop/hook': { uid: 'cashier', mark: await textMark(KEY) },
     'shop/open': { on: true, songs: 2, price: 10000 },
     'codes/NOC7K2P4': { uid: 'anna' },
     'orders/anna': { code: 'NOC7K2P4', songs: 2, price: 10000, state: 'open' },
@@ -21,9 +25,9 @@ async function firebase({ docs = {}, logins = [] } = {}) {
     const { host, pathname } = new URL(url);
     asked.push(`${method} ${pathname}`);
     if (host.startsWith('identity')) {
-      const { password } = JSON.parse(body);
+      const { email, password } = JSON.parse(body);
       logins.push(password);
-      return password === KEY ? Response.json({ idToken: 'token' }) : Response.json({}, { status: 400 });
+      return password === KEY && email === (await cashierMail(KEY, FIREBASE.projectId)) ? Response.json({ idToken: 'token' }) : Response.json({}, { status: 400 });
     }
     if (host !== 'firestore.googleapis.com') throw new Error(`asks ${host}`);
     const path = pathname.split('/documents')[1].replace(/^\//, '');
@@ -102,7 +106,29 @@ test('without the right key nothing happens, and nobody is asked to log in', asy
   assert.deepEqual([slips(store).length, logins.length], [0, 0]);
   const none = await firebase({ docs: { 'shop/hook': undefined } });
   assert.deepEqual(await send(PAYMENT), [401, false], 'not connected');
+  assert.deepEqual(await send(PAYMENT, { key: '' }), [401, false]);
   assert.equal(slips(none.store).length, 0);
+});
+
+test('strangers with wrong keys do not use up the free questions to the database', async (t) => {
+  const { asked, store } = await firebase();
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  for (let i = 0; i < 50; i++) assert.deepEqual(await send(PAYMENT, { key: `guess${i}` }), [401, false]);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(await send(PAYMENT), [200, true], 'the right key works meanwhile');
+  // The admin has made a new key: the old one is known for a minute, the new one counts after some seconds.
+  store['shop/hook'].mark = await textMark('ANOTHER');
+  assert.deepEqual(await send({ ...PAYMENT, content: '' }, { key: 'ANOTHER' }), [401, false]);
+  t.mock.timers.tick(6000);
+  assert.deepEqual(await send({ ...PAYMENT, content: '' }, { key: 'ANOTHER' }), [200, true]);
+  assert.deepEqual(await send(PAYMENT), [401, false], 'and the old one is worth nothing');
+});
+
+test('nobody can see the address of the account that writes the payments', async () => {
+  const mail = await cashierMail(KEY, 'noctave');
+  assert.match(mail, /^cashier-[0-9a-f]{20}@noctave\.firebaseapp\.com$/);
+  assert.notEqual(mail, await cashierMail('ANOTHER', 'noctave'));
+  assert.ok(!(await textMark(KEY)).includes(mail.slice(8, 28)));
 });
 
 test('what is not a message of SePay', async () => {

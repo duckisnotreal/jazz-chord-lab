@@ -1,6 +1,5 @@
 {
   // Cloudflare: the site's files, and the small server that hears from SePay. See docs/selling.md
-  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
   "name": "noctave",
   "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
