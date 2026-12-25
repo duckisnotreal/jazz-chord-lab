@@ -112,12 +112,52 @@ function partNames({ MusicSheetCalculator: { prototype } }) {
   };
 }
 
+const WIDER = 9; // staff spaces at most between two lines of a page, on top of what they need
+const UNDER = 2.5; // staff spaces under the last staff of a page, for notes that hang down
+
+/**
+ * How much further apart the lines of each page are so that it is filled down to the end. The last page is not
+ * stretched, but its lines are as far apart as on the others.
+ * @param {{lines:number, free:number}[]} pages free: the empty room at the end
+ * @returns {number[]}
+ */
+export function fillPages(pages) {
+  const more = pages.map(({ lines, free }) => (lines > 1 ? Math.min(WIDER, Math.max(0, free) / (lines - 1)) : 0));
+  const others = more.slice(0, -1).filter((x, i) => pages[i].lines > 1);
+  if (others.length) more[more.length - 1] = Math.min(more.at(-1), others.reduce((a, b) => a + b) / others.length);
+  else more[more.length - 1] = 0;
+  return more;
+}
+
+/** The library puts the lines at the top of a page and leaves the rest of it empty. */
+function spreadLines({ MusicSystemBuilder: { prototype } }) {
+  const place = prototype.calculateMusicSystemsRelativePositions;
+  prototype.calculateMusicSystemsRelativePositions = function placeEvenly() {
+    place.call(this);
+    const { PageFormat: paper, PageHeight: height, PageBottomMargin: margin } = this.rules;
+    if (!paper || paper.IsUndefined) return; // on the screen there are no pages
+    const pages = this.graphicalMusicSheet.MusicPages.map((page) => page.MusicSystems);
+    const more = fillPages(pages.map((lines) => {
+      const staff = lines.at(-1).StaffLines.at(-1);
+      const under = Math.max(staff.StaffHeight + UNDER, ...staff.BottomLine);
+      const above = -lines[0].PositionAndShape.BorderTop; // the page moves down by that later
+      const end = above + lines.at(-1).PositionAndShape.RelativePosition.y + staff.PositionAndShape.RelativePosition.y + under;
+      return { lines: lines.length, free: height - margin - end };
+    }));
+    pages.forEach((lines, p) => lines.forEach((line, i) => {
+      const at = line.PositionAndShape.RelativePosition;
+      if (i) at.y = this.snapSystemYToCrispStaffLines(line, at.y + i * more[p]);
+    }));
+  };
+}
+
 const STRETCH = 1.15; // how much wider a bar may get for its chord names
 
 /** Once, when the library is loaded. @param {any} lib OpenSheetMusicDisplay */
 export function teach(lib) {
   breakLines(lib);
   partNames(lib);
+  spreadLines(lib);
 }
 
 /** For each sheet. @param {any} rules its EngravingRules */
