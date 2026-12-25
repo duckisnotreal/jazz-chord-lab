@@ -3,6 +3,7 @@
 import { engrave } from '../export/engrave.js';
 import { graceStrikes } from '../export/hand-voices.js';
 import { asPlayed, feetOf, pedalFrom, ringing, touches } from './grand.js';
+import { createOriginal } from './original.js';
 import { createPianist } from './pianist.js';
 import { createLimiter } from './room.js';
 import { likelyRate, wakeSound } from './sound.js';
@@ -14,6 +15,8 @@ const LEVEL = 0.6; // of the piano
 const EVERY = 50; // ms
 const START = 0.08; // s
 const SWITCH = 0.02; // s, how fast one fades into the other
+const BLEND = 0.05; // s, the same for the uploaded file and what is kept of it
+const QUIET = 0.15; // s: by then it has faded out
 const CHANGE = 0.25; // s ahead that the other notes begin
 const THERE = 0.05; // s of sound that must be ready before something is heard
 const BEHIND = 3; // s: a piano that is so late starts anew where the music is
@@ -115,10 +118,28 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   let told = false;
   let notesHeard = null; // what the performance was made from
   let tone = null; // what makes the piano sound like the one in the recording: for the heard performance
+  let original = null; // the uploaded file, when there is one
   const pianist = createPianist();
 
   const now = () => (run ? Math.max(run.from, run.from + run.ctx.currentTime - run.time) : place);
   const tellWait = (on) => on !== told && onWait((told = on));
+
+  let quiet = 0;
+  /** The uploaded file gets going beside the music, unheard. The first time inside a tap. */
+  const bringFile = () => {
+    if (!original) return;
+    clearTimeout(quiet);
+    original.start(run.ctx, way.heard.recording, now());
+    run.direct = false;
+  };
+  const leaveFile = () => {
+    if (run.direct === undefined) return;
+    const at = run.ctx.currentTime;
+    original.gain.setTargetAtTime(0, at, SWITCH);
+    way.kept.gain.setTargetAtTime(1, at + QUIET, SWITCH);
+    run.direct = undefined;
+    quiet = setTimeout(original.stop, 1000 * QUIET);
+  };
 
   const halt = () => {
     turn++;
@@ -130,6 +151,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     const { ctx, sources, recording } = run;
     for (const lane of [run.lane, run.next, run.last]) lane?.end();
     recording.gain.setTargetAtTime(0, ctx.currentTime, SWITCH);
+    leaveFile();
     for (const s of sources) s.stop(Math.max(ctx.currentTime, s.begins) + 0.15);
     run = null;
   };
@@ -147,7 +169,9 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     }
     const played = createTone(ctx, heard.piano);
     played.set(tone, 0);
-    way = { ctx, heard, into: { sheet: heard.piano, played: played.input }, played, now: '' };
+    const kept = ctx.createGain(); // the recording that the page keeps: quiet while the file itself is heard
+    kept.connect(heard.recording);
+    way = { ctx, heard, kept, into: { sheet: heard.piano, played: played.input }, played, now: '' };
     return way;
   };
   /** The piano or the recording comes out of the speakers. */
@@ -204,10 +228,24 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     tellWait(hear !== 'recording' && (run.lane?.notes !== notes || way.now !== 'piano'));
   };
 
+  /** The file itself is heard instead of what the page keeps of it, as long as it is in time. */
+  const prefer = () => {
+    const direct = original.follow(now());
+    if (direct === run.direct) return;
+    run.direct = direct;
+    const at = run.ctx.currentTime;
+    original.gain.setTargetAtTime(direct ? song.level : 0, at, BLEND);
+    way.kept.gain.setTargetAtTime(direct ? 0 : 1, at, BLEND);
+  };
+
   const tick = () => {
     run.lane?.pump();
     run.next?.pump();
     settle();
+    if (run.direct !== undefined) {
+      if (hear === 'recording' || way.now === 'recording') prefer();
+      else leaveFile();
+    }
     const t = now();
     if (t > song.length + AFTER) {
       halt();
@@ -253,10 +291,11 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     }
     waiting = null;
     const recording = ctx.createGain();
-    recording.connect(heard.recording);
-    run = { ctx, lane, next: null, last: null, recording, from, time: ctx.currentTime + START, sources: new Set(), timer: 0 };
+    recording.connect(way.kept);
+    run = { ctx, lane, next: null, last: null, recording, from, time: ctx.currentTime + START, sources: new Set(), timer: 0, direct: undefined };
     lane?.begin(run.time);
     record(run);
+    if (hear === 'recording') bringFile();
     letHear(lane ? 'piano' : 'recording');
     run.timer = setInterval(tick, EVERY);
     tick();
@@ -292,6 +331,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     listenTo(which) {
       hear = which;
       if (which !== 'recording') notes = which;
+      else if (run) bringFile();
       if (run) settle();
       else if (waiting && (which === 'recording' || waiting.notes !== notes)) play();
     },
@@ -313,8 +353,9 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
      * @param {{notes:Played[], feet:{start:number, end:number}[], length:number}} sheet
      * @param {{notes:any[], pedal?:{start:number, end:number}[]}} heard
      * @param {{pcm:Float32Array, sr:number, tune?:number}} src
+     * @param {Blob|null} [file] the recording as it was uploaded
      */
-    load(sheet, heard, { pcm, sr, tune }) {
+    load(sheet, heard, { pcm, sr, tune }, file = null) {
       const same = song.pcm === pcm;
       const ctx = same && (run ?? waiting)?.ctx;
       halt();
@@ -322,6 +363,8 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
         sound = tone = null;
         way?.played.set(null, 0);
         pianist.forget();
+        original?.end();
+        original = file && pcm.length ? createOriginal(file) : null;
         place = 0;
       }
       const length = Math.max(sheet.length, pcm.length / sr);
@@ -347,6 +390,8 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     clear() {
       pause();
       pianist.forget();
+      original?.end();
+      original = null;
       song = nothing;
       sound = tone = notesHeard = null;
       way?.played.set(null, 0);
