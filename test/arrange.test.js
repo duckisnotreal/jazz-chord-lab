@@ -41,7 +41,18 @@ test('estimateTempo: eighth notes at 100 bpm give 100 +/- 3 with beats on the on
 
 test('estimateTempo on empty or tiny input returns 120 and no beats', () => {
   assert.deepEqual(estimateTempo([]), { bpm: 120, beats: [] });
-  assert.deepEqual(estimateTempo([n(60, 0), n(62, 1)]), { bpm: 120, beats: [] });
+  assert.deepEqual(estimateTempo([n(60, 0), n(64, 0.01)]), { bpm: 120, beats: [] }, 'one strike');
+});
+
+test('estimateTempo: two or three chords are enough, a whole number of beats apart', () => {
+  const chords = (gap, count) => Array.from({ length: count }, (_, i) => [48, 64, 67, 71].map((m) => n(m + i, i * gap, gap * 0.9))).flat();
+  for (const [gap, bpm] of [[2, 120], [2.4, 100], [0.5, 120]]) {
+    for (const count of [2, 3]) {
+      const got = estimateTempo(chords(gap, count));
+      assert.ok(Math.abs(got.bpm - bpm) < 1e-6, `${count} chords ${gap} s apart: ${got.bpm}`);
+      for (let i = 0; i < count; i++) assert.ok(got.beats.some((t) => Math.abs(t - i * gap) < 1e-6), 'each on a beat');
+    }
+  }
 });
 
 test('makeSpans merges beats while the pitch-class set is unchanged', () => {
