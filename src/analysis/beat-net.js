@@ -288,6 +288,8 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
 }
 
 const FEWEST = 24; // strikes; less is too little to hear a beat in
+const EVEN = 1.07; // how much longer or shorter than usual a beat may be for someone who plays in time
+const EVEN_COST = 0.15; // how much worse, for each beat, an even row may fit
 const WITHIN = 1.2; // a given tempo is met this closely
 // Players slow down much more than they hurry. Where the given tempo is one the network hears itself in a part of
 // the song, or half or twice it, a beat may get this much longer. For any other tempo that would open the door to
@@ -301,6 +303,16 @@ const said = new WeakMap(); // what the network said about a performance: arrang
 function usualGap(beats) {
   const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
   return gaps[gaps.length >> 1];
+}
+
+/**
+ * Someone who plays in time: a nearly even row of beats is right when it fits the strikes about as well. The freest row
+ * sometimes slides over to the notes between the beats, above all in swing.
+ */
+function evenly(read, beats, score) {
+  const usual = usualGap(beats);
+  const even = beatPath(read, { short: usual / EVEN, long: usual * EVEN });
+  return even.beats.length > 3 && score - even.score < EVEN_COST * beats.length ? even.beats : beats;
 }
 
 /**
@@ -327,7 +339,7 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
     ({ beats, score } = beatPath(read, { short: 60 / bpm / WITHIN, long: (60 / bpm) * (related ? SLOWING : WITHIN) }));
   }
   if (beats.length < 4) return null;
-  beats = [...beats];
+  beats = [...evenly(read, beats, score)];
   const usual = usualGap(beats);
   const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
   while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);
