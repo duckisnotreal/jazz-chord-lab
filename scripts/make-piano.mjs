@@ -1,7 +1,8 @@
 // Makes the piano of the site (vendor/piano, src/audio/grand-levels.js) from the lossless Salamander Grand Piano V3:
 //   node scripts/make-piano.mjs [folder that keeps the originals]
-// Needs ffmpeg. Every third half tone from A0 to C8, four of the sixteen loudness layers. Each note starts at its first
-// sound, dies away early where it would be cut, and is as loud as an even keyboard has it.
+// Needs ffmpeg. Every third half tone from A0 to C8, eight of the sixteen loudness layers. Each note starts at its first
+// sound, dies away early where it would be cut, and is as loud as an even keyboard has it. Then the sounds beside the
+// notes: strings that ring on for a moment after the damper fell (after/), the damper itself (key/) and the pedal (foot/).
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,13 +18,14 @@ const NAMES = ['C', 'D#', 'F#', 'A'];
 const FLAT = { C: 'C', 'D#': 'Eb', 'F#': 'Gb', A: 'A' };
 const STEP = { C: 0, 'D#': 3, 'F#': 6, A: 9 };
 /** Layers of the original, and the middle of the touch (1 to 127) each was recorded for. */
-const LAYERS = { 4: 40, 8: 60, 11: 85, 14: 108 };
+const LAYERS = { 2: 30, 4: 40, 6: 49, 8: 61, 10: 77, 12: 93, 14: 109, 16: 124 };
 const RATE = 32000; // a piano has next to nothing above 16 kHz
+const QUALITY = '3'; // of the MP3 files: the error stays 40 dB below the sound
 const PEAK = 0.89;
 /** The two microphones hang far apart: on the speaker of a phone they would weaken each other. A little nearer. */
 const NEARER = 'pan=stereo|c0=0.84*c0+0.16*c1|c1=0.16*c0+0.84*c1';
 const BEFORE = 0.002; // s kept before the first sound
-const USUAL = 60; // the touch that the loudness of all files is told against
+const USUAL = 61; // the touch that the loudness of all files is told against
 const EVEN = 0.75; // how far an uneven note is brought to its neighbours
 
 const notes = [];
@@ -34,7 +36,7 @@ for (let octave = 0; octave <= 8; octave++) {
   }
 }
 /** Seconds of each note that are kept: low strings ring longer. */
-const secondsFor = (midi) => (midi < 45 ? 8 : midi < 69 ? 6.5 : midi < 81 ? 5 : midi < 93 ? 3.2 : 1.8);
+const secondsFor = (midi) => (midi < 45 ? 16 : midi < 57 ? 13 : midi < 69 ? 10 : midi < 81 ? 7 : midi < 93 ? 4 : 2.2);
 
 const keep = process.argv[2] ?? (await mkdtemp(join(tmpdir(), 'piano-')));
 await mkdir(keep, { recursive: true });
@@ -66,7 +68,7 @@ function loudness(pcm, from) {
 
 async function measure(note, layer) {
   const path = await original(note, layer);
-  const { stdout } = await ffmpeg(['-i', path, '-t', '12', '-af', NEARER, '-ar', String(RATE), '-ac', '2', '-f', 'f32le', '-']);
+  const { stdout } = await ffmpeg(['-i', path, '-t', '4', '-af', NEARER, '-ar', String(RATE), '-ac', '2', '-f', 'f32le', '-']);
   const pcm = new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.byteLength));
   let peak = 0;
   for (const x of pcm) peak = Math.max(peak, Math.abs(x));
@@ -119,8 +121,8 @@ for (const layer of Object.keys(LAYERS).map(Number)) {
     for (let x; (x = queue.shift()); ) {
       const length = secondsFor(x.note.midi);
       const file = join(OUT, String(LAYERS[layer]), `${x.note.file}.mp3`);
-      const fade = length * 0.45;
-      await ffmpeg(['-ss', x.start.toFixed(4), '-t', String(length), '-i', x.path, '-af', `${NEARER},volume=${(PEAK / x.peak).toFixed(5)},afade=t=out:st=${(length - fade).toFixed(2)}:d=${fade.toFixed(2)}:curve=qsin,aresample=${RATE}`, '-ac', '2', '-codec:a', 'libmp3lame', '-joint_stereo', '1', '-q:a', '6', '-map_metadata', '-1', '-id3v2_version', '0', file]);
+      const fade = length * 0.3;
+      await ffmpeg(['-ss', x.start.toFixed(4), '-t', String(length), '-i', x.path, '-af', `${NEARER},volume=${(PEAK / x.peak).toFixed(5)},afade=t=out:st=${(length - fade).toFixed(2)}:d=${fade.toFixed(2)}:curve=qsin,aresample=${RATE}`, '-ac', '2', '-codec:a', 'libmp3lame', '-joint_stereo', '1', '-q:a', QUALITY, '-map_metadata', '-1', '-id3v2_version', '0', file]);
       bytes += (await stat(file)).size;
     }
   }));
