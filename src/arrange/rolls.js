@@ -36,8 +36,9 @@ export function rollsIn(notes) {
   const out = new Map();
   const isChord = (strikes) => {
     const all = strikes.flatMap((s) => s.notes);
+    const last = strikes.at(-1);
     const quick = strikes.length > 2 || strikes[1].t - strikes[0].to < NEXT;
-    return quick && highest(all) - lowest(all) >= STEP * (all.length - 1) && all.every((x) => x.end > strikes.at(-1).t + (strikes.length > 3 ? HELD_OF_MANY : HELD));
+    return quick && highest(all) - lowest(all) >= STEP * (all.length - 1) && all.every((x) => x.end > last.t + (strikes.length > 3 && !last.notes.includes(x) ? HELD_OF_MANY : HELD));
   };
   /** Broken chords in the pedal: the notes go on at the same pace before and after. */
   const inRun = (i, j) => {
