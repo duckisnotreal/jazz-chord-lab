@@ -19,7 +19,9 @@ const nearest = (list, x) => list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a
 export const recordedFor = (midi) => nearest(RECORDED, midi);
 /** @param {number} touch */
 export const layerFor = (touch) => nearest(LAYERS, touch);
-export const fileOf = (from, layer) => `${layer}/${NAMES[from % 12]}${Math.floor(from / 12) - 1}.mp3`;
+/** The name of a recorded note in its files. @param {number} from */
+export const nameOf = (from) => `${NAMES[from % 12]}${Math.floor(from / 12) - 1}`;
+export const fileOf = (from, layer) => `${layer}/${nameOf(from)}.mp3`;
 
 /** How loud a touch is, in dB against the usual one: a string sounds with the square of the touch. */
 export const loudnessOf = (touch) => 40 * Math.log10(Math.max(1, touch) / USUAL);

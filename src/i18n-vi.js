@@ -289,7 +289,7 @@ export const ENTRIES = [
   ['Voicings', 'Thế bấm'],
   ['Voicings for {chord}', 'Thế bấm cho {chord}'],
   ['No chord here', 'Không có hợp âm ở đây'],
-  ['As played', 'Như bản thu'],
+  ['As played', 'Như đã đàn'],
   ['No notes', 'Không có nốt'],
   ['Play {what}', 'Phát {what}'],
   ['Shell', 'Shell (gốc, 3, 7)'],

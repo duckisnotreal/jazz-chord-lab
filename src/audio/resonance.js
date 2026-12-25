@@ -1,5 +1,6 @@
 // What a grand piano and its hall add to the notes that are struck, as answers for echo.js: all the strings that
 // ring along while the pedal is down, and the room. Worked out from how strings and walls behave.
+import { atOnce } from './echo.js';
 
 /** Random numbers that are the same every time: the same hall for everybody. @param {number} seed */
 export function dice(seed) {
@@ -22,12 +23,13 @@ const stiffness = (midi) => Math.exp(-0.0702 * midi - 6.93) + Math.exp(0.0926 * 
 /**
  * All the strings of a piano without dampers, struck by nothing but the sound of the others. How long and how bright they
  * ring was fitted to a real grand: 18 notes of a Steinway B, each with and without the pedal (VCSL, public domain).
+ * One step for each key: it is much work.
  * @param {number} rate
  * @param {{seconds?:number, ring?:number, tilt?:number, high?:number, tone?:number, seed?:number}} [how] ring: s until a low string has
  *   lost 60 dB; tilt: how much sooner high tones are gone; high: how weak the high partials of a string are; tone: how bright all of it is
- * @returns {[Float32Array, Float32Array]} each side has the energy 1
+ * @returns {Generator<void, [Float32Array, Float32Array]>} each side has the energy 1
  */
-export function strings(rate, { seconds = 6.5, ring = 17, tilt = 0.6, high = 1.1, tone = -0.4, seed = 88 } = {}) {
+export function* stringsInSteps(rate, { seconds = 6.5, ring = 17, tilt = 0.6, high = 1.1, tone = -0.4, seed = 88 } = {}) {
   const random = dice(seed);
   const n = Math.round(seconds * LOW_RATE);
   const low = [new Float32Array(n), new Float32Array(n)];
@@ -63,6 +65,7 @@ export function strings(rate, { seconds = 6.5, ring = 17, tilt = 0.6, high = 1.1
         r1 = r;
       }
     }
+    yield;
   }
   const out = low.map((side) => faster(side, rate));
   const end = 0.35 * out[0].length;
@@ -74,6 +77,9 @@ export function strings(rate, { seconds = 6.5, ring = 17, tilt = 0.6, high = 1.1
     return side;
   }));
 }
+
+/** The same at once. @param {number} rate @param {any} [how] */
+export const strings = (rate, how) => atOnce(stringsInSteps(rate, how));
 
 /** From LOW_RATE to another rate: four points, a smooth curve through them. */
 function faster(x, rate) {
@@ -108,6 +114,7 @@ const LATE = [[110, 1.9, 0.35, 0.95], [220, 2, 0.75, 0.8], [440, 1.95, 1, 0.45],
 const LATE_FROM = 0.03; // s
 const LATE_FULL = 0.09;
 const LATE_PART = 0.55; // of the energy
+const CARRIED = 0.45; // times the rate: no higher tone fits into so few samples
 
 /**
  * A hall for chamber music: first the walls one by one, then an echo from everywhere that loses its high tones first.
@@ -148,6 +155,7 @@ export function hall(rate, { seconds = 2.3, seed = 17 } = {}) {
   });
   const late = [new Float32Array(n), new Float32Array(n)];
   for (const [hz, fade, strong, same] of LATE) {
+    if (hz > CARRIED * rate) continue;
     const w = (2 * Math.PI * hz) / rate; // a band one octave wide
     const a = Math.sin(w) * 0.35;
     const [b0, a1, a2] = [a / (1 + a), (-2 * Math.cos(w)) / (1 + a), (1 - a) / (1 + a)];

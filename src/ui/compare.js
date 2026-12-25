@@ -4,6 +4,8 @@ import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
 import { clock } from './clock.js';
 
+const SLOW = 300; // ms: a shorter wait is nothing to talk about
+
 /**
  * @param {(id:string)=>any} $ finds an element of the page
  * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onSeek:(t:number)=>void}} on
@@ -16,6 +18,7 @@ export function createCompare($, { score, onTime, onSeek }) {
   let notes = [];
   let dragging = false;
   let hear = 'sheet';
+  let slow = 0;
 
   const barAt = (t) => Math.max(0, bars.findLastIndex((b) => b <= t + 0.03));
   const player = createSheetPlayer({
@@ -31,7 +34,13 @@ export function createCompare($, { score, onTime, onSeek }) {
       ui.play.textContent = on ? 'Pause' : 'Play';
       ui.play.dataset.on = String(on);
     },
+    onWait(on) {
+      clearTimeout(slow);
+      if (on) slow = setTimeout(() => ui.box.setAttribute('aria-busy', 'true'), SLOW);
+      else ui.box.removeAttribute('aria-busy');
+    },
   });
+  player.prepare();
   const isOn = () => ui.play.dataset.on === 'true';
 
   ui.play.addEventListener('click', () => {

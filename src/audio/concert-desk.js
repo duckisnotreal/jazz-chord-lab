@@ -1,6 +1,6 @@
 // The desk of the concert grand: it keeps the recordings that arrived and works out the sound of a performance, one
 // block after the other. It works beside the page (concert-worker.js); where that is not possible, in the page.
-import { BLOCK, bodyFor, createConcert } from './concert.js';
+import { BLOCK, bodyFor, createConcert, stringUp } from './concert.js';
 import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, loudnessOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
 import { octavesOf, widthOf } from './tone.js';
@@ -51,6 +51,7 @@ export function createWidener(by) {
 }
 
 const TUNE_UP = 400; // ms after a performance began: by then its first blocks are made
+const SLICE = 12; // ms of other work, then whoever asks for sound has his turn
 const TONE = { midi: 60, rate: 16000, seconds: 5, partials: [1, 0.45, 0.3, 0.14, 0.1, 0.05] };
 let tone = null;
 /** A simple string, for when no recording arrives: better than silence. @returns {import('./concert.js').Recording} */
@@ -70,19 +71,24 @@ function simple() {
 
 /**
  * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, begins} a recording; {do:'forget', files};
- * {do:'open', id, rate, strikes, feet, from, level, tune} a performance; {do:'more', id} its next block; {do:'close'};
+ * {do:'open', id, rate, strikes, feet, from, level, tune} a performance (there may be some at a time); {do:'more', id} its
+ * next block; {do:'close', id};
  * {do:'compare', id, strikes, at, level, tune, pcm, rate} how strong the octaves are in a piece of a recording and when the piano plays it.
  * @param {(message:{id:number, left?:Float32Array, right?:Float32Array, ours?:number[], wide?:number, theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
  * @returns {(message:any)=>void}
  */
 export function createDesk(answer) {
   const sounds = new Map(); // file -> recording
-  let open = null;
+  const playing = new Map(); // id -> performance
   let later;
   /** The strings of the piano, when there is time for them. */
   const tuneUp = (rate, wait) => {
     clearTimeout(later);
-    later = setTimeout(() => bodyFor(rate), wait);
+    later = setTimeout(() => {
+      const until = performance.now() + SLICE;
+      while (performance.now() < until) if (!stringUp(rate)) return;
+      tuneUp(rate, 0);
+    }, wait);
   };
   /** Who plays a strike. */
   const voices = (level, tune) => (x) => {
@@ -97,25 +103,24 @@ export function createDesk(answer) {
   };
   const work = {
     warm({ rate }) {
-      bodyFor(rate / fewer(rate), false);
+      bodyFor(rate / fewer(rate));
       tuneUp(rate / fewer(rate), 0);
     },
     sound: ({ file, left, right, rate, begins }) => sounds.set(file, { left, right, rate, begins }),
     forget: ({ files }) => files.forEach((file) => sounds.delete(file)),
     open({ id, rate, strikes, feet, from, level = 1, tune = 1 }) {
       const by = fewer(rate);
-      open = { id, concert: createConcert({ rate: rate / by, strikes, feet, from, voiceFor: voices(level, tune), dampingOf }), widen: by > 1 ? createWidener(by) : (x) => x };
+      const concert = createConcert({ rate: rate / by, strikes, feet, from, voiceFor: voices(level, tune), dampingOf });
+      playing.set(id, { concert, widen: by > 1 ? createWidener(by) : (x) => x });
       tuneUp(rate / by, TUNE_UP);
     },
     more({ id }) {
-      if (open?.id !== id) return;
-      const [left, right] = open.widen(open.concert.next());
+      const mine = playing.get(id);
+      if (!mine) return;
+      const [left, right] = mine.widen(mine.concert.next());
       answer({ id, left, right }, [left.buffer, right.buffer]);
     },
-    close() {
-      open = null;
-      clearTimeout(later);
-    },
+    close: ({ id }) => playing.delete(id),
     compare({ id, strikes, at, level = 1, tune = 1, pcm, rate }) {
       // Twice the rate: or the highest tones would fold back.
       const concert = createConcert({ rate: 2 * rate, strikes, feet: [], from: at, voiceFor: voices(level, tune), dampingOf, plain: true });
