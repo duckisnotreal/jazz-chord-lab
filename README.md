@@ -96,6 +96,14 @@ Nine levels, all open from the start:
 
 Your score, streak and stats are saved in your browser.
 
+## My sheets
+
+Every sheet you make is kept by itself. The list is under the upload button: tap a sheet to open it, on any phone or computer where you are logged in. It opens as you left it, with its name and the barlines you moved. You can play it, change its tempo and download it. Only the recording is not kept, so there is nothing to compare it with.
+
+- The same recording again does not make a second entry, and opening a sheet costs no song.
+- **Edit** shows the buttons that delete a sheet, everywhere.
+- Sheets that were opened on a device are there without internet, too.
+
 ## Free songs, and more
 
 Four songs are free. To make a sheet you log in with Google or any mail address. The same recording again costs nothing, and Jazzier, Band and Ear training are free without an account.
@@ -104,7 +112,7 @@ After that you can buy songs, when they are for sale: press the round button wit
 
 ## Privacy
 
-Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser. Your account keeps your mail address, how many songs you made and bought, and a mark of the device and its network.
+Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser. Your account keeps your mail address, your sheets, how many songs you made and bought, and a mark of the device and its network.
 
 ## For developers
 
@@ -127,6 +135,7 @@ Folder map:
 - `src/export`: notation layout, MusicXML, MIDI, PDF
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
+- `src/library`: "My sheets", on the device and in the account
 - `src/ui`: on-screen keyboard, score, tab wiring
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
 - `src/account/`: who may make a sheet: the login and the free songs, off until [it is set up](docs/login-setup.md); the server's side is `firebase/firestore.rules`

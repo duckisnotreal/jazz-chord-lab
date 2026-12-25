@@ -63,6 +63,8 @@ the server; a test compares them.
 
 Everything is in **Firestore Database > Data**: `people` (one document for each account), `devices` and `networks`.
 Networks are kept as a scrambled code, not as an address. Close an account under **Authentication > Users**.
+The sheets of a person are below their document in `people`, in `cards` (the list) and `sheets` (the music). A song of
+four minutes takes about 0.1 MB, so the free plan (1 GB) holds about 10,000 of them.
 
 To give someone more songs, look up the person's User UID under **Authentication > Users**, and make a document with
 that name in `bought`, with a number field `songs`. How to sell songs: [selling.md](selling.md).
