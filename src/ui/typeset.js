@@ -70,22 +70,34 @@ function breakLines({ MusicSystemBuilder: { prototype } }) {
 const NAME_GAP = 0.8; // staff spaces between two chord names
 
 /**
- * Chord names that would touch: the second one moves a little to the right. The library stretches the whole bar until
- * they fit where they are; that is limited in `style`.
+ * How far each chord name of a line moves so that none touches the next and the last one ends inside the line.
+ * @param {{at:number, width:number}[]} names from left to right
+ * @param {number} end of the line
+ * @returns {number[]}
  */
+export function apart(names, end) {
+  const to = [];
+  names.forEach(({ at }, i) => to.push(i ? Math.max(at, to[i - 1] + names[i - 1].width + NAME_GAP) : at));
+  let room = end;
+  for (let i = names.length - 1; i >= 0 && to[i] + names[i].width > room; i--) {
+    to[i] = room - names[i].width;
+    room = to[i] - NAME_GAP;
+  }
+  return to.map((x, i) => x - names[i].at);
+}
+
+/** The library stretches a bar until its chord names fit where they are. That is limited in `style`; here they move. */
 function partNames({ MusicSheetCalculator: { prototype } }) {
   const place = prototype.calculateChordSymbolsXPositions;
-  let end = -Infinity; // where the last name on this line ends
+  let line = []; // the names since the line began
   prototype.calculateChordSymbolsXPositions = function placeApart(bar, i, system) {
     place.call(this, bar, i, system);
-    if (i === 0) end = -Infinity;
-    for (const { graphicalChordContainers: names } of bar.staffEntries) {
-      for (const { PositionAndShape: box } of names ?? []) {
-        const at = () => box.Parent.AbsolutePosition.x + box.RelativePosition.x + box.BorderLeft;
-        box.RelativePosition.x += Math.max(0, end + NAME_GAP - at());
-        end = at() + box.Size.width;
-      }
-    }
+    if (i === 0) line = [];
+    line.push(...bar.staffEntries.flatMap((x) => x.graphicalChordContainers ?? []).map((x) => x.PositionAndShape));
+    if (i < bar.ParentStaffLine.Measures.length - 1) return;
+    const names = line.map((box) => ({ at: box.Parent.AbsolutePosition.x + box.RelativePosition.x + box.BorderLeft, width: box.Size.width }));
+    const { AbsolutePosition: { x }, Size: { width } } = bar.PositionAndShape;
+    apart(names, x + width).forEach((by, k) => (line[k].RelativePosition.x += by));
   };
 }
 

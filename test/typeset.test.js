@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evenLines } from '../src/ui/typeset.js';
+import { apart, evenLines } from '../src/ui/typeset.js';
 
 const lines = (widths, wide, parts) => {
   const starts = [0, ...evenLines(widths, () => wide, parts), widths.length];
@@ -30,4 +30,14 @@ test('evenLines: a bar wider than the page gets its own line, a new key begins o
   assert.deepEqual(lines([20, 20, 20, 20, 20], 100, [true, false, true, false, false]), [[20, 20], [20, 20, 20]]);
   assert.deepEqual(evenLines([50], () => 100), []);
   assert.deepEqual(evenLines([], () => 100), []);
+});
+
+test('apart: chord names do not touch, stay inside the line, and move no more than they must', () => {
+  const ends = (names, end) => apart(names, end).map((by, i) => [names[i].at + by, names[i].at + by + names[i].width]);
+  assert.deepEqual(apart([{ at: 0, width: 3 }, { at: 10, width: 3 }], 50), [0, 0]);
+  const close = ends([{ at: 0, width: 5 }, { at: 3, width: 5 }, { at: 20, width: 4 }], 50);
+  assert.ok(close[1][0] > close[0][1] && close[2][0] === 20);
+  const late = ends([{ at: 0, width: 4 }, { at: 40, width: 6 }, { at: 47, width: 6 }], 50);
+  assert.ok(late[2][1] <= 50 && late[1][1] < late[2][0] && late[0][0] === 0);
+  assert.deepEqual(apart([], 50), []);
 });
