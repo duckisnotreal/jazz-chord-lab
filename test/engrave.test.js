@@ -401,3 +401,34 @@ test('pieces: beats stay visible in 3/4', () => {
   assert.deepEqual(pieces(6, 30, 36), [12, 6, 12]);
   assert.deepEqual(pieces(24, 12, 36), [12]);
 });
+
+// ---- second voices ----
+
+const under = (tune, inner) => arrOf({ melody: tune, voicing: inner.map((x) => ({ ...x, hand: 'R' })), bass: [n(40, 0, 1.9), n(43, 2, 1.9)] });
+const barOf = (arr) => /<measure number="1">.*?<\/measure>/s.exec(toMusicXML(arr))[0].split('<backup>')[0];
+
+test('engrave: an inner note struck where the tied part of a tune note begins joins it in one chord', () => {
+  const arr = under([n(76, 0.375, 0.6), n(77, 1, 0.9)], [n(67, 0.5, 0.2)]); // E5 from beat 1.75, G4 on beat 2
+  const { voices } = engrave(arr);
+  assert.deepEqual(voices[2].map((e) => [e.startDiv, e.joins]), [[12, true]]);
+  const xml = barOf(arr);
+  const chord = xml.match(/<note>.*?<\/note>/gs).find((x) => x.includes('<step>G</step>'));
+  assert.ok(!chord.includes('<tie '), 'the new note is struck');
+  assert.match(xml, /<note><chord\/><pitch><step>E<\/step><octave>5<\/octave><\/pitch><duration>12<\/duration><tie type="stop"\/>/, 'the held one is not');
+  assert.ok(!toMusicXML(arr).includes('<voice>2</voice>'));
+});
+
+test('engrave: one late note under a held one, or one under a short one, needs no second voice', () => {
+  const late = engrave(under([n(76, 0, 0.98), n(77, 1, 0.9)], [n(67, 0.75, 0.2)])).voices;
+  assert.deepEqual(late[1].slice(0, 3).map((e) => [e.startDiv, e.durDiv, e.notes[0].midi]), [[0, 18, 76], [18, 6, 67], [24, 24, 77]]);
+  assert.deepEqual(late[2], []);
+  const short = engrave(under([n(76, 0, 0.48), n(77, 0.5, 0.9)], [n(67, 0.25, 0.2)])).voices;
+  assert.deepEqual(short[1].slice(0, 3).map((e) => [e.startDiv, e.durDiv]), [[0, 6], [6, 6], [12, 24]]);
+  assert.deepEqual(short[2], []);
+});
+
+test('engrave: a line under a held note keeps its own voice', () => {
+  const { voices } = engrave(under([n(76, 0, 0.98), n(77, 1, 0.9)], [n(60, 0.25, 0.2), n(64, 0.5, 0.2), n(67, 0.75, 0.2)]));
+  assert.deepEqual(voices[2].map((e) => [e.startDiv, Boolean(e.joins)]), [[6, false], [12, false], [18, false]]);
+  assert.deepEqual([voices[1][0].startDiv, voices[1][0].durDiv], [0, 24]);
+});

@@ -3,15 +3,17 @@
 // while the hand plays on under or over it does it get a second voice.
 import { DIVISIONS } from '../analysis/rhythm.js';
 import { crushedIn } from '../arrange/rolls.js';
+import { cuts } from './pieces.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
-/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number,same?:boolean}[], roll?:number}} Event grace: same = struck together with the one before; roll = a rolled chord, after so many notes in the other hand */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number,same?:boolean}[], roll?:number, joins?:boolean}} Event grace: same = struck together with the one before; roll = a rolled chord, after so many notes in the other hand; joins = a note of the second voice that is written in the first one */
 /** @typedef {{t:number, div:number, lead?:Note, notes:Note[], roll?:number}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
 
 const HALF = 2 * DIVISIONS;
 const TOGETHER = 0.035; // s
 const NEIGHBOUR = 2; // semitones: this close, one after the other, can be an ornament
 const LET_GO = 0.12; // s
+const LATE = 2 / 3; // of a held note: what is played so late under it does not need a voice of its own
 const ROLL = 0.07; // s, the fingers of a rolled chord follow each other faster than this
 
 const bare = (x) => ({ midi: x.midi, amp: x.amp ?? 1 });
@@ -104,6 +106,20 @@ function plainOffbeats(events, measure) {
 }
 
 /**
+ * A second voice with a single note in it is hard to read. Where the held note is cut and tied anyway, what is struck
+ * at that moment joins it in one chord. One note under a short tune note, or late under a long one, follows it instead.
+ * @param {Event} held
+ * @param {Event[]} inner what is played while it is held
+ */
+function simpler(held, inner, measure, line) {
+  const starts = new Set(cuts(held.startDiv, held.startDiv + held.durDiv, measure).map((x) => x.at));
+  const plain = inner.every((x) => !x.grace && x.roll === undefined && !x.notes.some((n) => held.notes.some((h) => h.midi === n.midi)));
+  if (plain && inner.every((x) => starts.has(x.startDiv))) return 'joins';
+  const late = inner[0].startDiv - held.startDiv >= LATE * held.durDiv;
+  return line === 'tune' && inner.length === 1 && (late || held.durDiv <= DIVISIONS) ? 'follows' : '';
+}
+
+/**
  * One hand in one voice, or two where needed.
  * @param {Strike[]} strikes in time order
  * @param {(seconds:number)=>number} place
@@ -132,12 +148,20 @@ export function handVoices(strikes, place, measure, line) {
     i = j;
   }
   const one = toEvents(main, place);
-  const two = under.flatMap((u) => toEvents(u.strikes, place, u.until));
+  let two = under.flatMap((u) => toEvents(u.strikes, place, u.until));
   // While the other voice plays on, the held note lasts as long as it does.
   for (const u of under) {
     const e = one.findLast((x) => x.startDiv < u.strikes[0].div);
-    const end = Math.max(...two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until).map((x) => x.startDiv + x.durDiv));
+    const inner = two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until);
+    const end = Math.max(...inner.map((x) => x.startDiv + x.durDiv));
     e.durDiv = Math.min(one.find((x) => x.startDiv > e.startDiv)?.startDiv ?? Infinity, Math.max(e.startDiv + e.durDiv, end)) - e.startDiv;
+    const how = simpler(e, inner, measure, line);
+    if (how === 'joins') for (const x of inner) x.joins = true;
+    if (how === 'follows') {
+      e.durDiv = inner[0].startDiv - e.startDiv;
+      one.splice(one.indexOf(e) + 1, 0, inner[0]);
+      two = two.filter((x) => x !== inner[0]);
+    }
   }
   if (line === 'bass') {
     cutAtBars(one, measure);

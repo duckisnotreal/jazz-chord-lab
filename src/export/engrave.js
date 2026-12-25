@@ -7,13 +7,13 @@ import { DIVISIONS, beatClock, beatTime, offbeat, snapper } from '../analysis/rh
 import { rolledChords } from '../arrange/rolls.js';
 import { keyAt } from '../music/key-changes.js';
 import { handVoices, toEvents } from './hand-voices.js';
+import { MEASURE, pieces } from './pieces.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('./hand-voices.js').Event} Event */
 
-export { DIVISIONS };
-export const MEASURE = 4 * DIVISIONS; // a bar of 4/4
+export { DIVISIONS, MEASURE, pieces };
 const HALF = 2 * DIVISIONS;
 
 const SAME_STRIKE = 0.035; // s, notes this close are one chord
@@ -126,34 +126,4 @@ export function engrave(arr) {
     }
   }
   return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
-}
-
-// Longest first: written values that start on a beat, by beat of the bar.
-const ON_BEAT = { 0: [48, 36, 24, 18, 12], 12: [24, 18, 12], 24: [24, 18, 12], 36: [12] };
-const ON_BEAT_3 = { 0: [36, 24, 18, 12], 12: [24, 18, 12], 24: [12] };
-
-/**
- * Written pieces of a note or rest, so the beats of the bar stay visible.
- * @param {number} start divisions from the start of the bar
- * @param {number} dur stays inside the bar
- * @param {number} [measure] divisions in a bar
- * @returns {number[]} durations in order
- */
-export function pieces(start, dur, measure = MEASURE) {
-  const onBeat = measure === MEASURE ? ON_BEAT : ON_BEAT_3;
-  const out = [];
-  let pos = start;
-  let left = dur;
-  while (left > 0) {
-    const inBeat = pos % DIVISIONS;
-    let take;
-    if (inBeat === 0) take = onBeat[pos % measure].find((v) => (v === 18 ? left === v : v <= left)) ?? left;
-    else if (pos % HALF === DIVISIONS / 2 && left >= DIVISIONS && left % 3 === 0) take = left === 18 ? 18 : DIVISIONS;
-    else take = Math.min(left, DIVISIONS - inBeat);
-    // Within a beat only single values exist: 5, 7, 10 and 11 never come up on the grids above.
-    out.push(take);
-    pos += take;
-    left -= take;
-  }
-  return out;
 }
