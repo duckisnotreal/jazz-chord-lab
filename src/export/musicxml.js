@@ -91,6 +91,20 @@ const VALUES = {
   1: { type: '32nd', triplet: true },
 };
 
+// In compound time, where 12 divisions are a dotted quarter.
+const COMPOUND = {
+  48: { type: 'whole', dot: true },
+  24: { type: 'half', dot: true },
+  12: { type: 'quarter', dot: true },
+  8: { type: 'quarter' },
+  6: { type: 'eighth', dot: true },
+  4: { type: 'eighth' },
+  3: { type: '16th', dot: true },
+  2: { type: '16th' },
+  1.5: { type: '32nd', dot: true },
+  1: { type: '32nd' },
+};
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** <step> and <alter> of a note name, e.g. 'Bb' -> ['B', -1]. */
@@ -178,10 +192,10 @@ function unsureXml(offset) {
 /**
  * One voice of one bar as written pieces: notes and the rests between them.
  * @param {(import('./hand-voices.js').Event & {more?:import('./hand-voices.js').Event[]})[]} events more: what joins it while it is held
- * @returns {{pos:number, dur:number, notes:{midi:number, from:number}[], from:number, tied:boolean, group:number}[]} tied to the
+ * @returns {{pos:number, dur:number, notes:{midi:number, from:number}[], from:number, tied:boolean, group:number, value:{type:string, dot?:boolean, triplet?:boolean}}[]} tied to the
  *   next piece; group = how its beat is written, see groupOf
  */
-function written(events, lo, measure) {
+function written(events, lo, measure, compound) {
   const hi = lo + measure;
   const places = new Map();
   for (const d of events.flatMap((e) => [e.startDiv, e.startDiv + e.durDiv])) {
@@ -192,13 +206,14 @@ function written(events, lo, measure) {
   const out = [];
   let pos = lo;
   const put = (start, end, event) => {
-    for (const { at, dur } of cuts(start, end, measure, group)) {
+    for (const { at, dur } of cuts(start, end, measure, group, compound)) {
       // Each note since when: one may join a chord that is held.
       const notes = [event, ...(event?.more ?? [])].filter((e) => e && e.startDiv <= at).flatMap((e) => e.notes.map((x) => ({ ...x, from: e.startDiv })));
       out.push({
         pos: at,
         dur,
         group: group(at),
+        value: (compound ? COMPOUND : VALUES)[dur],
         notes: event?.more ? notes.sort((a, b) => a.midi - b.midi) : notes,
         grace: at === event?.startDiv ? (event.grace ?? []) : [],
         rolled: at === event?.startDiv && event.roll !== undefined && event.notes.length > 1,
@@ -221,23 +236,23 @@ function written(events, lo, measure) {
 }
 
 const FLAGS = { eighth: 1, '16th': 2, '32nd': 3 };
-const flags = (dur) => FLAGS[VALUES[dur].type] ?? 0;
+const flags = (piece) => FLAGS[piece.value.type] ?? 0;
 
 /** <beam> elements per piece: short notes of one beat are joined, the fastest in smaller groups. */
-function beams(list) {
+function beams(list, how) {
   const out = list.map(() => '');
   for (let i = 0; i < list.length; ) {
     const beat = Math.floor(list[i].pos / DIVISIONS);
     let j = i;
-    while (j < list.length && list[j].notes.length && flags(list[j].dur) && Math.floor(list[j].pos / DIVISIONS) === beat) j++;
+    while (j < list.length && list[j].notes.length && flags(list[j]) && Math.floor(list[j].pos / DIVISIONS) === beat) j++;
     if (j - i >= 2) {
       const row = list.slice(i, j);
-      const fast = row.some((p) => flags(p.dur) > 2);
-      const room = (p, level) => (p.group === 3 && level > 2 ? 3 : p.group === 6 || fast ? DIVISIONS / 2 : DIVISIONS);
-      const joined = (a, b, level) => Boolean(b) && flags(b.dur) >= level && Math.floor(a.pos / room(a, level)) === Math.floor(b.pos / room(a, level));
+      const fast = row.some((p) => flags(p) > 2);
+      const room = (p, level) => (p.group === 3 && level > 2 ? 3 : p.group === 6 || fast ? DIVISIONS / (p.value.triplet || !how.compound ? 2 : 3) : DIVISIONS);
+      const joined = (a, b, level) => Boolean(b) && flags(b) >= level && Math.floor(a.pos / room(a, level)) === Math.floor(b.pos / room(a, level));
       row.forEach((p, k) => {
         out[i + k] += `<beam number="1">${k === 0 ? 'begin' : k === row.length - 1 ? 'end' : 'continue'}</beam>`;
-        for (let level = 2; level <= flags(p.dur); level++) {
+        for (let level = 2; level <= flags(p); level++) {
           const before = joined(p, row[k - 1], level);
           const after = joined(p, row[k + 1], level);
           out[i + k] += `<beam number="${level}">${before && after ? 'continue' : before ? 'end' : after ? 'begin' : k > 0 ? 'backward hook' : 'forward hook'}</beam>`;
@@ -251,7 +266,7 @@ function beams(list) {
 
 /** Tuplet bracket ends: a triplet fills one beat, half of it or a quarter. */
 function tuplet(piece) {
-  if (!VALUES[piece.dur].triplet) return '';
+  if (!piece.value.triplet) return '';
   const at = piece.pos % piece.group;
   return (at === 0 ? '<tuplet type="start" bracket="yes"/>' : '') + (at + piece.dur === piece.group ? '<tuplet type="stop"/>' : '');
 }
@@ -263,12 +278,12 @@ export const pitched = (spell, octaves = 0) => ({ pitch: (midi, div) => pitchXml
  * The XML of one voice in one measure, plus the measure-level marks
  * (harmony, ? where unsure) placed before the first note at each position.
  * stem is '' where the hand has one voice. A hand's second voice has no visible rests.
- * @param {{pitch:(midi:number, div:number)=>string, instrument?:(midi:number)=>string, head?:(midi:number)=>string}} how
+ * @param {{pitch:(midi:number, div:number)=>string, instrument?:(midi:number)=>string, head?:(midi:number)=>string, compound?:boolean}} how
  */
 export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
   const staff = voice < 5 ? 1 : 2;
   const second = voice === 2 || voice === 6;
-  const list = written(events, lo, measure);
+  const list = written(events, lo, measure, how.compound);
   const before = marks.filter((m) => !m.after);
   const after = marks.filter((m) => m.after);
   if (!list.length) {
@@ -278,10 +293,10 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
       after.map((m) => m.xml(0)).join('')
     );
   }
-  const beam = beams(list);
+  const beam = beams(list, how);
   let out = '';
   list.forEach((p, i) => {
-    const v = VALUES[p.dur];
+    const v = p.value;
     for (const m of after.filter((m) => m.div > p.pos - (list[i - 1]?.dur ?? 0) && m.div <= p.pos)) out += m.xml(0);
     for (const m of before.filter((m) => m.div >= p.pos && m.div < p.pos + p.dur)) out += m.xml(m.div - p.pos);
     const bracket = tuplet(p);
@@ -325,9 +340,9 @@ export function keyXml(key) {
 export const keyIn = (keys, div) => (keys.findLast((k) => k.div <= div) ?? keys[0]).key;
 
 /** The tempo mark of the first bar. */
-export const tempoXml = (bpm, swing) =>
-  '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
-  `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
+export const tempoXml = (bpm, swing, compound = false) =>
+  '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' + (compound ? '<beat-unit-dot/>' : '') +
+  `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${compound ? 1.5 * bpm : bpm}"/></direction>`;
 
 /** MusicXML counts in whole numbers: where a thirty-second is one and a half divisions, everything is counted twice as fine. */
 const inWhole = (xml) => (/<(?:duration|offset)>-?\d+\.5</.test(xml) ? xml.replace(/<(divisions|duration|offset)>(-?[\d.]+)</g, (_, tag, v) => `<${tag}>${2 * v}<`) : xml);
@@ -348,7 +363,7 @@ export const fileXml = (title, partList, parts) =>
  * @returns {string}
  */
 export function toMusicXML(arr, meta = {}) {
-  const { voices, chords, measures, measure, swing, keys, seconds } = engrave(arr);
+  const { voices, chords, measures, measure, swing, compound, keys, seconds } = engrave(arr);
   const total = measures * measure;
 
   const keyOf = (div) => keyIn(keys, div);
@@ -397,7 +412,7 @@ export function toMusicXML(arr, meta = {}) {
 
   // A note is spelled in the chord it starts in, and keeps that name while it is held.
   const inOrder = [...chords].sort((a, b) => a.div - b.div);
-  const how = pitched((midi, div) => spellNote(midi, keyOf(div), inOrder.findLast((c) => c.div <= div)?.span.chord));
+  const how = { ...pitched((midi, div) => spellNote(midi, keyOf(div), inOrder.findLast((c) => c.div <= div)?.span.chord)), compound };
 
   // Two voices as they are written, see `joins` in hand-voices.js.
   const line = { ...voices };
@@ -419,10 +434,10 @@ export function toMusicXML(arr, meta = {}) {
     let xml = `<measure number="${m + 1}">`;
     if (m === 0) {
       xml +=
-        `<attributes><divisions>${DIVISIONS}</divisions>${keyXml(keyOf(0))}` +
-        `<time><beats>${measure / DIVISIONS}</beats><beat-type>4</beat-type></time><staves>2</staves>` +
+        `<attributes><divisions>${compound ? (DIVISIONS * 2) / 3 : DIVISIONS}</divisions>${keyXml(keyOf(0))}` +
+        `<time><beats>${(measure / DIVISIONS) * (compound ? 3 : 1)}</beats><beat-type>${compound ? 8 : 4}</beat-type></time><staves>2</staves>` +
         `${staves.map((s) => clefXml(s.staff, s.signs[0])).join('')}</attributes>` +
-        tempoXml(bpm, swing);
+        tempoXml(bpm, swing, compound);
     } else {
       const signs = (keys.some((k) => k.div === lo) ? keyXml(keyOf(lo)) : '') + staves.filter((s) => s.signs[m] !== s.signs[m - 1]).map((s) => clefXml(s.staff, s.signs[m])).join('');
       if (signs) xml += `<attributes>${signs}</attributes>`;

@@ -258,7 +258,8 @@ test('keyFromChords: a cadence to F decides for F over C', () => {
 const WRITTEN = { whole: 4, half: 2, quarter: 1, eighth: 1 / 2, '16th': 1 / 4, '32nd': 1 / 8 }; // quarters
 function checkScore(xml) {
   const quarter = Number(/<divisions>(\d+)<\/divisions>/.exec(xml)[1]);
-  const bar = quarter * Number(/<beats>(\d)<\/beats>/.exec(xml)[1]);
+  const [, beats, type] = /<beats>(\d+)<\/beats><beat-type>(\d)</.exec(xml);
+  const bar = (quarter * beats * 4) / type;
   for (const [, m] of xml.matchAll(/<measure [^>]*>([\s\S]*?)<\/measure>/g)) {
     const sums = {};
     const group = {};
@@ -420,9 +421,29 @@ test('any places in a beat give whole bars and complete triplets', () => {
     const starts = Array.from({ length: 4 }, (_, b) => grids[Math.floor(rnd() * 6)].filter(() => rnd() < 0.55).map((p) => 12 * b + p)).flat();
     if (!starts.length) continue;
     const events = starts.map((s, i) => ({ startDiv: s, durDiv: (starts[i + 1] ?? 48) - s, notes: [{ midi: 60, amp: 1 }] })).filter((e) => e.durDiv > 0 && rnd() < 0.85);
-    const xml = fileXml('', '', `<part id="P1"><measure number="1"><attributes><divisions>12</divisions><time><beats>4</beats></time></attributes>${voiceXml(events, 0, 48, 1, how, '')}</measure></part>`);
+    const xml = fileXml('', '', `<part id="P1"><measure number="1"><attributes><divisions>12</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${voiceXml(events, 0, 48, 1, how, '')}</measure></part>`);
     checkScore(xml);
+    const dotted = fileXml('', '', `<part id="P1"><measure number="1"><attributes><divisions>8</divisions><time><beats>12</beats><beat-type>8</beat-type></time></attributes>${voiceXml(events, 0, 48, 1, { ...how, compound: true }, '')}</measure></part>`);
+    checkScore(dotted);
+    assert.ok(!dotted.includes('<tuplet'));
   }
+});
+
+test('a song in triplets is written in 12/8, or 9/8, without a 3 over every beat', () => {
+  for (const perBar of [4, 3]) {
+    const beats = 8 * perBar;
+    const slowRock = { ...inTime(Array.from({ length: beats }, (_, b) => (b % 4 === 3 ? [0, 2 / 3] : [0])), Array(beats).fill(even(3))), bar: { perBar, first: 0 } };
+    const xml = toMusicXML(slowRock);
+    checkScore(xml);
+    assert.ok(xml.includes(`<beats>${3 * perBar}</beats><beat-type>8</beat-type>`) && xml.includes('<beat-unit-dot/><per-minute>60<') && xml.includes('<sound tempo="90"/>'));
+    assert.ok(!xml.includes('<tuplet') && xml.includes('<type>eighth</type>'));
+    const midi = toMidi(slowRock);
+    const at = Buffer.from(midi).indexOf(Buffer.from([0xff, 0x58, 0x04]));
+    assert.deepEqual([...midi.slice(at + 3, at + 5)], [3 * perBar, 3]);
+    assert.ok(keysFree(midi));
+  }
+  const some = inTime(Array.from({ length: 16 }, (_, b) => (b % 4 === 3 ? even(3) : even(2)))); // here and there a triplet
+  assert.ok(toMusicXML(some).includes('<beats>4</beats><beat-type>4</beat-type>'));
 });
 
 test('random pieces: valid scores, and a key is never struck while it is down', () => {

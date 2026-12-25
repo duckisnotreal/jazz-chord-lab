@@ -45,6 +45,22 @@ function strongest(from, to) {
   return (from + to) / 2;
 }
 
+const THIRDS = 0.8; // of the beats that are divided at all
+const OFTEN = 0.25; // of all beats
+const ENOUGH = 8; // beats
+/** Whether a piece goes in thirds of the beat, so that 12/8 is easier to read than a 3 over every beat. @param {number[]} divs */
+function inThirds(divs) {
+  const beats = new Map();
+  for (const div of divs) {
+    const beat = Math.floor(div / DIVISIONS);
+    beats.set(beat, [...(beats.get(beat) ?? []), div - beat * DIVISIONS]);
+  }
+  const all = [...beats.values()];
+  const thirds = all.filter((places) => places.some((p) => p === 4 || p === 8)).length;
+  const halves = all.filter((places) => places.some((p) => p % 2 || p === 6) && !places.some((p) => p === 4 || p === 8)).length;
+  return thirds >= Math.max(ENOUGH, OFTEN * all.length) && thirds > THIRDS * (thirds + halves);
+}
+
 /** Whether a rolled chord gets its sign. Nobody can strike more than a tenth at once, and three notes one by one are meant so. */
 const isSlow = ({ from, to, notes }) => notes.length > 2 && to - from >= SLOW_ROLL;
 
@@ -53,8 +69,8 @@ const isSlow = ({ from, to, notes }) => notes.length > 2 && to - from >= SLOW_RO
  * right hand, 5 = bass and 6 = chords in the left hand. Voices 2 and 6 are
  * only used where the hand really plays two rhythms at once.
  * @param {Arrangement} arr
- * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean, seconds:(div:number)=>number}} measure = divisions in a bar;
- *   tune = the melody alone; seconds = when a written position was played in the recording
+ * @returns {{voices:Record<1|2|5|6, Event[]>, chords:{div:number, span:import('../music/theory.js').ChordSpan}[], tune:Event[], measures:number, measure:number, swing:boolean, compound:boolean, seconds:(div:number)=>number}} measure = divisions in a bar;
+ *   tune = the melody alone; compound = its beats are thirds nearly all the time: 12/8, or 9/8; seconds = when a written position was played in the recording
  */
 export function engrave(arr) {
   if (!done.has(arr)) done.set(arr, write(arr));
@@ -66,7 +82,7 @@ function write(arr) {
   const all = [...arr.melody, ...arr.voicing, ...arr.bass];
   const named = arr.chords.filter((s) => s.chord.symbol !== '');
   const starts = [...all, ...named].map((x) => x.start);
-  if (!starts.length) return { keys: [{ div: 0, key: arr.key ?? { tonic: 0, mode: 'major' } }], voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, seconds: () => 0 };
+  if (!starts.length) return { keys: [{ div: 0, key: arr.key ?? { tonic: 0, mode: 'major' } }], voices: { 1: [], 2: [], 5: [], 6: [] }, tune: [], chords: [], measures: 1, measure: MEASURE, swing: false, compound: false, seconds: () => 0 };
   const clock = beatClock(arr.beats, arr.bpm || 120, Math.min(...starts));
 
   const isLead = new Set([...arr.melody, ...arr.bass]);
@@ -88,6 +104,8 @@ function write(arr) {
   for (const [hand, list] of [[1, groups.left], [2, groups.right]]) for (const g of list) hands.set(g.pos, (hands.get(g.pos) ?? 0) | hand);
   const { snap } = together(positions, off, arr.bpm || 120, hands);
 
+  const compound = off === 0.5 && inThirds([...snap.values()]);
+
   // Bar 1 starts on beat 1; notes before it are a pickup in a bar of their own.
   const { perBar, first } = arr.bar ?? barlines(arr, clock);
   const measure = perBar * DIVISIONS;
@@ -99,8 +117,8 @@ function write(arr) {
   const placed = (list) =>
     list.map((g) => ({ t: g.t, div: snap.get(g.pos) + shift, lead: g.notes.find((x) => isLead.has(x)), notes: g.notes, ...(g.roll && isSlow(g.roll) ? { roll: under(g) } : {}) }));
   const upper = placed(groups.right);
-  const [v1, v2] = handVoices(upper, place, measure, 'tune');
-  const [v5, v6] = handVoices(placed(groups.left), place, measure, 'bass');
+  const [v1, v2] = handVoices(upper, place, measure, 'tune', compound);
+  const [v5, v6] = handVoices(placed(groups.left), place, measure, 'bass', compound);
 
   // No extra bar for the last chord dying away.
   const written = [...v1, ...v2, ...v5, ...v6];
@@ -133,5 +151,5 @@ function write(arr) {
       keys.push({ div, key: k.key });
     }
   }
-  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
+  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, compound, seconds };
 }
