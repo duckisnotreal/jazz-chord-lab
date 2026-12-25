@@ -52,7 +52,21 @@ let clock; // the audio context of the test
  */
 function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: (began += 1e6) });
-  t.after(() => mock.timers.reset());
+  // In Node 20 a mocked interval goes on when it is cleared in its own call; in a browser it does not.
+  const { setInterval: every, clearInterval: stop } = globalThis;
+  const cleared = new Set();
+  globalThis.setInterval = (what, ms) => {
+    const id = every(() => cleared.has(id) || what(), ms);
+    return id;
+  };
+  globalThis.clearInterval = (id) => {
+    cleared.add(id);
+    stop(id);
+  };
+  t.after(() => {
+    Object.assign(globalThis, { setInterval: every, clearInterval: stop });
+    mock.timers.reset();
+  });
   const log = { workers: [], asked: [], fetched: [], sources: [] };
   const node = (more = {}) => ({ connect(to) { this.to = to; return to; }, disconnect() { this.to = null; }, ...more });
   const later = (ms, what) => new Promise((resolve) => setTimeout(() => resolve(what), ms));
