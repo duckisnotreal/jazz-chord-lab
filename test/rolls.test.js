@@ -18,7 +18,7 @@ test('rollsIn: held notes from the bottom up are one chord', () => {
   assert.deepEqual(groups(rollsIn(rolled([60, 63, 68], 1, 0.085, 2))), [[60, 63, 68]], 'slowly');
   assert.deepEqual(groups(rollsIn(rolled([60, 68], 1, 0.05, 2))), [[60, 68]]);
   assert.deepEqual(groups(rollsIn(rolled([60, 68], 1, 0.085, 2))), [], 'two notes are only a chord when they are close');
-  assert.deepEqual(groups(rollsIn(rolled([68, 63, 60], 1, 0.06, 2))), [], 'downwards');
+  assert.deepEqual(groups(rollsIn([...rolled([68, 63, 60], 1, 0.06, 2), n(72, 2.5, 1)])), [], 'downwards');
   assert.deepEqual(groups(rollsIn(rolled([60, 62, 64, 65], 1, 0.06, 2))), [], 'a scale');
   assert.deepEqual(groups(rollsIn([60, 64, 67, 72].map((m, i) => n(m, 1 + i * 0.08, 0.1)))), [], 'a run: each note is let go');
   assert.deepEqual(groups(rollsIn([...rolled([48, 55, 64], 1, 0.05, 2), n(72, 1.18, 0.1)])), [[48, 55, 64]], 'what comes after it is not held');
@@ -30,6 +30,20 @@ test('rolledChords: from the left hand on to the right', () => {
   assert.deepEqual(groups(rolledChords([a, b], [c, d])), [[32, 44, 58, 60]]);
   const tune = n(79, 1, 1); // struck with the first note of the left hand
   assert.deepEqual(groups(rolledChords([a, b], [tune])), [[32, 44]]);
+});
+
+test('rollsIn: the last chord may be rolled down, a chord before that may not', () => {
+  const down = (at) => [65, 60, 57, 53].map((m, i) => n(m, at + i * 0.09, 1.5));
+  assert.equal(new Set(rollsIn([n(60, 0, 0.4), n(62, 0.5, 0.4), ...down(1)]).values()).size, 1);
+  assert.equal(rollsIn([...down(1), n(60, 2, 0.4)]).size, 0);
+});
+
+test('rolledChords: a big chord over both hands, the lowest notes let go before the last one is struck for long', () => {
+  const left = [38, 45, 50, 54].map((m, i) => n(m, i * 0.05, 0.36 - i * 0.02));
+  const right = [n(69, 0.19, 2), n(74, 0.215, 0.3), n(78, 0.275, 2)]; // two of them nearly together
+  const [roll, ...more] = new Set(rolledChords(left, right).values());
+  assert.equal(more.length, 0);
+  assert.equal(roll.notes.length, 7);
 });
 
 test('parts: only the top of a rolled chord is the tune', () => {

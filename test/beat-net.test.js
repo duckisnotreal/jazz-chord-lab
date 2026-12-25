@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PERIODS, INPUTS, beatPath, hearBeats, strikes } from '../src/analysis/beat-net.js';
 import { arrange } from '../src/arrange/arrange.js';
 import { beatNet } from './beat-net-helper.js';
@@ -87,6 +88,16 @@ test('hearBeats: swing in strict tempo does not slide over to the notes between 
   const right = Array.from({ length: 41 }, (_, i) => 0.40 + (i * 60) / 114);
   const met = right.filter((b) => beats.some((t) => Math.abs(t - b) < 0.07)).length;
   assert.ok(met > 0.95 * right.length, `${met} of ${right.length} beats`);
+});
+
+test('hearBeats: the example slows down at the end, and its last chord stands on a beat', () => {
+  const { notes } = JSON.parse(readFileSync(new URL('../vendor/example/canon.json', import.meta.url), 'utf8'));
+  const run = notes.filter((x) => x.start > 55.8 && x.start < 56.8).map((x) => x.start); // four sixteenths, slower and slower
+  const chord = Math.min(...notes.filter((x) => x.start > 56.8).map((x) => x.start));
+  assert.equal(run.length, 4);
+  const { beats } = hearBeats(notes, beatNet());
+  for (const at of [run[0], chord]) assert.ok(beats.some((t) => Math.abs(t - at) < 0.04), `a beat at ${at}`);
+  assert.ok(!beats.some((t) => t > run[0] + 0.1 && t < chord - 0.1), 'and none between them');
 });
 
 test('hearBeats: keeps to the tempo the user gives, and listens once', () => {
