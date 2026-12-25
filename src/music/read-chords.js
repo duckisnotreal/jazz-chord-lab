@@ -22,6 +22,7 @@ const CHORD_HOLDS = 0.5; // share of the time until the next chord
 const WITH_THE_HAND = 0.9; // share of what the notes around it hold
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
+const LONG = 4; // steps, two beats: the usual look knows best which colour such a chord has
 
 /** The tones that make the name of a chord what it is, as intervals from its root: Dm11 is nothing without its G. */
 export function namedTones(quality) {
@@ -164,18 +165,28 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
   const spans = bestLine(heard, K)
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
-  const line = underHeldNotes(spans, notes, net.types).map((s) => withNinth(s, notes, net.types));
+  const named = net.types.map(namedTones);
+  /** Which kind of chord it is on its root. No tone may be in the name that nobody plays. */
+  const kindOf = ({ from, to, chord, start, end: stop }) => {
+    const root = Math.floor(chord / K);
+    const sounds = new Set(notes.filter((x) => x.start < stop - EARLY && x.end > start + EARLY).map((x) => pc(x.midi)));
+    const { chords } = to - from < LONG ? heard : usual;
+    let best = -Infinity;
+    named.forEach((tones, q) => {
+      if (!tones.every((i) => sounds.has(pc(root + i)))) return;
+      let sum = 0;
+      for (let t = from; t < to; t++) sum += chords[(t * 12 + root) * K + q];
+      if (sum > best) [best, chord] = [sum, root * K + q];
+    });
+    return chord;
+  };
+  const line = underHeldNotes(spans.map((s) => ({ ...s, chord: kindOf(s) })), notes, net.types).map((s) => withNinth(s, notes, net.types));
   if (line.length) [line[0].start, line.at(-1).end] = [first, end];
 
-  const named = net.types.map(namedTones);
-  const write = (key) => onlyStruck(line.map(({ from, to, chord: said, start, end: stop }) => {
+  const write = (key) => onlyStruck(line.map(({ from, to, chord, start, end: stop }) => {
     const mean = new Float64Array(12 * K);
     for (let t = from; t < to; t++) for (let c = 0; c < 12 * K; c++) mean[c] += heard.chords[t * 12 * K + c] / (to - from);
-    const root = Math.floor(said / K);
-    // No tone in the name that nobody plays.
-    const sounds = new Set(notes.filter((x) => x.start < stop - EARLY && x.end > start + EARLY).map((x) => pc(x.midi)));
-    const possible = [...named.keys()].filter((q) => named[q].every((i) => sounds.has(pc(root + i)))).map((q) => root * K + q);
-    const chord = !possible.length || possible.includes(said) ? said : possible.reduce((a, b) => (mean[b] > mean[a] ? b : a));
+    const root = Math.floor(chord / K);
     const bass = slashBass(notes, root, start, stop);
     const others = [...mean.keys()].filter((c) => c !== chord).sort((a, b) => mean[b] - mean[a]).slice(0, OTHERS - 1);
     const candidates = [chord, ...others].map((c) => {
