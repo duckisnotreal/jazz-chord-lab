@@ -49,9 +49,10 @@ let clock; // the audio context of the test
 /**
  * A browser without any sound, but with a clock. Its worker answers each request for a block after a moment; the block says
  * which key was struck: the notes of a song in these tests are all the same key. firstMs: for the first block of each performance;
- * playMs: how long an audio element takes to start or to go somewhere; cannot: it does not know this kind of file.
+ * playMs: how long an audio element takes to start or to go somewhere; cannot: it does not know this kind of file; mute: it
+ * plays it without a sound.
  */
-function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false, playMs = 150, cannot = false } = {}) {
+function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockMs, dead = () => false, playMs = 150, cannot = false, mute = false } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: (began += 1e6) });
   // In Node 20 a mocked interval goes on when it is cleared in its own call; in a browser it does not.
   const { setInterval: every, clearInterval: stop } = globalThis;
@@ -152,6 +153,9 @@ function browser(t, { fetchMs = 20, readyMs = 10, blockMs = 20, firstMs = blockM
       }
       createDynamicsCompressor() {
         return node(Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map((x) => [x, new Param(0)])));
+      }
+      createAnalyser() {
+        return node({ fftSize: 2048, getFloatTimeDomainData: (wave) => wave.fill(mute ? 0 : 0.1) });
       }
       createBiquadFilter() {
         return node(Object.fromEntries(['frequency', 'gain', 'Q'].map((x) => [x, new Param(0)])));
@@ -403,8 +407,8 @@ test('player: Recording is the uploaded file itself as soon as that is in time, 
   assert.equal(log.elements.length, 1);
 });
 
-test('player: a file that the browser cannot play is heard as the page kept it', async (t) => {
-  const { heard, wait } = browser(t, { cannot: true });
+for (const [what, how] of [['cannot play', { cannot: true }], ['plays without a sound', { mute: true }]]) test(`player: a file that the browser ${what} is heard as the page kept it`, async (t) => {
+  const { heard, wait } = browser(t, how);
   const { player, line } = song();
   player.load({ notes: line(60, 0.5), feet: [], length: 18 }, { notes: line(72, 0.9) }, { pcm: new Float32Array(20 * SR).fill(0.1), sr: SR }, new Blob(['music']));
   player.listenTo('recording');

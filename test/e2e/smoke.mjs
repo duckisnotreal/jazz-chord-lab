@@ -129,8 +129,16 @@ const PARTS = {
     check(await playing(), 'compare: the sheet plays');
     check(await page.isVisible('#tx-score .score-mark'), 'compare: the bar that plays is marked');
     const before = await place();
+    await page.evaluate(() => {
+      const make = AudioContext.prototype.createMediaElementSource;
+      AudioContext.prototype.createMediaElementSource = function (element) {
+        window.uploaded = element;
+        return make.call(this, element);
+      };
+    });
     await page.check('input[name="tx-cmp"][value="recording"]', { force: true });
     await page.waitForTimeout(400);
+    check(await page.evaluate(() => window.uploaded?.src.startsWith('blob:') && !window.uploaded.paused), 'compare: the uploaded file itself plays as the recording');
     const after = await place();
     check((await playing()) && after > before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
     // "As played": the notes that were heard, at their own times, from the same place on.
@@ -138,6 +146,7 @@ const PARTS = {
     await page.waitForTimeout(700);
     const later = await place();
     check((await playing()) && later > after && later < after + 3, `compare: as played goes on at the same place (${after.toFixed(1)} s, ${later.toFixed(1)} s)`);
+    check(await page.evaluate(() => window.uploaded.paused), 'compare: then the file is not played any more');
     await page.click('#tx-cmp-play');
     const stopped = await place();
     await page.waitForTimeout(400);
