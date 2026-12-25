@@ -77,7 +77,6 @@ body {
   padding: 0.4rem 0.8rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: transparent;
   color: var(--text);
   font: inherit;
   font-weight: 600;
@@ -173,7 +172,6 @@ h3 { font-size: 1.15rem; }
   padding: 0.5rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface-2);
   color: var(--text);
   font: inherit;
   font-weight: 600;
@@ -181,57 +179,41 @@ h3 { font-size: 1.15rem; }
   cursor: pointer;
   white-space: nowrap;
 }
-.btn.primary { background: var(--metal); border-color: #f1dcb2; color: var(--on-accent); }
-.btn.danger { background: #a52a3f; border-color: #cf5266; color: #fff; }
+.btn, .language { background: radial-gradient(7.5rem circle at var(--px, 50%) var(--py, 50%), rgb(var(--lamp) / calc(var(--bright) * var(--lit))), transparent), var(--face); }
 
 /* Buttons are keys: they stand a little above the page, sink under the finger and spring back.
-   Light lies where the pointer is; src/ui/press.js says where, and lets a ring go out from a press. */
+   Light lies where the pointer is: src/ui/press.js says where, and lets a ring go out from a press. */
+@property --lit { syntax: "<number>"; inherits: false; initial-value: 0; }
+.btn, .language { --face: linear-gradient(var(--surface-2) 0 0); --lamp: 227 197 143; --bright: 0.24; --lit: 0; }
+.language { --face: none; }
 :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level) {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: translate var(--up), scale var(--up), box-shadow var(--up), border-color var(--fade), background-color var(--fade), opacity var(--fade);
+  transition: translate var(--up), box-shadow var(--up), border-color var(--fade), background-color var(--fade), opacity var(--fade), --lit 320ms ease-out;
 }
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level)::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  left: var(--px, 50%);
-  top: var(--py, 50%);
-  width: var(--ring, 0);
-  height: var(--ring, 0);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 35%, var(--wave, rgb(69 195 245 / 0.5)) 82%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-:is(.btn, .language)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: radial-gradient(7.5rem circle at var(--px, 50%) var(--py, 50%), var(--light, rgb(227 197 143 / 0.26)), transparent);
-  opacity: 0;
-  transition: opacity 320ms ease-out;
-  pointer-events: none;
-}
-.btn { --edge: #0c0a11; box-shadow: var(--ringed, 0 0 #0000), inset 0 1px 0 rgb(255 255 255 / 0.09), 0 var(--deep, 3px) 0 var(--edge), 0 0 0 0 transparent; }
-.btn.primary { --edge: #8a6a36; --light: rgb(255 255 255 / 0.75); --wave: rgb(255 255 255 / 0.85); }
-.btn.danger { --edge: #5d1422; --light: rgb(255 190 190 / 0.35); --wave: rgb(255 220 220 / 0.6); }
-.btn:is(:disabled, [aria-disabled="true"]) { --edge: transparent; }
+/* What can be pressed stays where it is while the key moves, or a press at its edge would be lost. */
+:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):not(.ac-me) { position: relative; }
+:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):not(.ac-me)::after { content: ""; position: absolute; inset: -3px 0 0; }
+.btn:not(.ac-me)::after { inset: -4px 0; }
+.btn:not(.ac-me):active::after { inset: -8px 0 -5px; }
+
+.btn { --edge: #0c0a11; --gleam: rgb(255 255 255 / 0.09); box-shadow: var(--ringed, 0 0 #0000), inset 0 1px 0 var(--gleam), 0 var(--deep, 3px) 0 var(--edge), 0 0.9rem 1.6rem -0.9rem var(--glow, transparent); }
 @media (hover: hover) {
-  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--accent); }
-  :is(.btn, .language):hover:not(:disabled, [aria-disabled="true"])::before { opacity: 1; }
-  .btn:hover:not(:disabled, [aria-disabled="true"]) { --deep: 4px; translate: 0 -1px; box-shadow: var(--ringed, 0 0 #0000), inset 0 1px 0 rgb(255 255 255 / 0.14), 0 var(--deep) 0 var(--edge), 0 0.9rem 1.6rem -0.9rem var(--glow, rgb(227 197 143 / 0.45)); }
-  .btn.primary:hover:not(:disabled) { --glow: rgb(243 214 160 / 0.8); }
+  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):hover:where(:not(:disabled, [aria-disabled="true"])) { --lit: 1; border-color: var(--accent); }
+  .btn:hover:where(:not(:disabled, [aria-disabled="true"])) { --deep: 4px; --gleam: rgb(255 255 255 / 0.14); --glow: rgb(227 197 143 / 0.45); translate: 0 -1px; }
+  .btn:not(.ac-me):hover:where(:not(:active))::after { inset: -3px 0 -5px; }
 }
-.btn:active:not(:disabled, [aria-disabled="true"]) { --deep: 0px; translate: 0 3px; }
-:is(.language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active:not(:disabled) { scale: 0.965; }
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active { transition: translate var(--down), scale var(--down), box-shadow var(--down), border-color var(--down); }
+.btn.primary { --face: var(--metal); --lamp: 255 255 255; --bright: 0.75; --edge: #8a6a36; border-color: #f1dcb2; color: var(--on-accent); }
+.btn.danger { --face: linear-gradient(#a52a3f 0 0); --lamp: 255 190 190; --bright: 0.2; --edge: #5d1422; border-color: #cf5266; color: #fff; }
+.btn:is(:disabled, [aria-disabled="true"]) { --edge: transparent; }
+.btn:active:where(:not(:disabled, [aria-disabled="true"])) { --deep: 0px; translate: 0 3px; }
+:is(.language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active:where(:not(:disabled)) { translate: 0 2px; }
+:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active { transition: translate var(--down), box-shadow var(--down), border-color var(--down); }
+.ring { position: fixed; z-index: 60; overflow: hidden; pointer-events: none; mix-blend-mode: screen; --wave: rgb(69 195 245 / 0.75); }
+.ring[data-on="brass"] { mix-blend-mode: overlay; --wave: #fff; }
+.ring span { position: absolute; border-radius: 50%; translate: -50% -50%; background: radial-gradient(closest-side, transparent 35%, var(--wave) 82%, transparent); }
 .btn.small { min-height: 36px; padding: 0.25rem 0.75rem; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .btn.primary:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text); }
@@ -713,7 +695,8 @@ body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11r
 .jz-seg label { display: grid; padding: 0.35rem 0.9rem; min-height: 44px; align-content: center; cursor: pointer; font-weight: 600; line-height: 1.25; }
 .jz-seg label + label { border-left: 1px solid var(--line); }
 .jz-seg small { font-weight: 400; color: var(--muted); }
-.jz-seg label { position: relative; isolation: isolate; transition: color var(--fade); }
+.jz-seg { isolation: isolate; } /* the mark slides under all the words */
+.jz-seg label { position: relative; transition: color var(--fade); }
 .jz-seg label:has(input:checked) { color: var(--on-accent); }
 .jz-seg label:has(input:checked)::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--metal); }
 .jz-seg label:has(input:checked) small { color: inherit; }
@@ -913,6 +896,7 @@ body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 11r
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::backdrop { transition: none !important; }
+  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level) { translate: none !important; }
   .ac-dialog[open], .ac-dialog[open]::backdrop { animation: none; }
 }
 

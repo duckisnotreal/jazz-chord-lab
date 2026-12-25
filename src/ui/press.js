@@ -2,7 +2,7 @@
 // to what was chosen. How a key sinks and springs back is in styles.css; without this file it still does.
 const KEYS = '.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level';
 const RING = 620; // ms
-const SLIDE = 420;
+const SLIDE = 300;
 const GLIDE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,16 +25,37 @@ function light(key, e) {
   const at = spot(key.getBoundingClientRect(), e.clientX, e.clientY);
   key.style.setProperty('--px', `${at.x.toFixed(1)}px`);
   key.style.setProperty('--py', `${at.y.toFixed(1)}px`);
-  return at;
 }
 
+/** Whether it keeps its place on the screen while the page scrolls. */
+function pinned(el) {
+  for (let e = el; e && e !== document.body; e = e.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(e).position)) return true;
+  return false;
+}
+
+/** The ring lies over the button, not inside: what is pressed is often drawn anew, or has marks of its own. */
 function ring(key, e) {
-  const { size } = light(key, e);
-  key.style.setProperty('--ring', `${size.toFixed(0)}px`);
-  key.animate(
-    [{ opacity: 0.75, transform: 'translate(-50%, -50%) scale(0.08)' }, { opacity: 0, transform: 'translate(-50%, -50%) scale(1)' }],
-    { duration: RING, easing: GLIDE, pseudoElement: '::after' },
-  );
+  const box = key.getBoundingClientRect();
+  const at = spot(box, e.clientX, e.clientY);
+  const over = document.createElement('span');
+  over.className = 'ring';
+  over.setAttribute('aria-hidden', 'true');
+  if (key.matches('.primary')) over.dataset.on = 'brass';
+  const dialog = key.closest('dialog[open]'); // it lies above the page
+  Object.assign(over.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, borderRadius: getComputedStyle(key).borderRadius });
+  const wave = over.appendChild(document.createElement('span'));
+  Object.assign(wave.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.size}px`, height: `${at.size}px` });
+  if (dialog) dialog.prepend(over);
+  else document.body.append(over);
+  // Fixed, so that it never makes the page wider; a page that scrolls takes it along.
+  const { scrollX, scrollY } = window;
+  const follow = pinned(key) ? null : () => (over.style.translate = `${scrollX - window.scrollX}px ${scrollY - window.scrollY}px`);
+  if (follow) window.addEventListener('scroll', follow, { passive: true });
+  const gone = () => {
+    over.remove();
+    if (follow) window.removeEventListener('scroll', follow);
+  };
+  wave.animate([{ opacity: 1, scale: 0.08 }, { opacity: 0, scale: 1 }], { duration: RING, easing: GLIDE }).finished.then(gone, gone);
 }
 
 /** The mark of what is chosen comes from where it was. */
@@ -65,6 +86,8 @@ export function initPress(doc) {
     const key = keyOf(e.target);
     if (key && !still()) ring(key, e);
   }, { capture: true });
+
+  doc.addEventListener('touchstart', () => {}, { passive: true }); // an iPhone shows :active only on pages that listen
 
   const chosen = new WeakMap();
   const seen = (input) => { if (input.checked) chosen.set(input.closest('.jz-seg'), input.closest('label')); };
