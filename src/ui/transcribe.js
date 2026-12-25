@@ -24,6 +24,7 @@ import { createCompare } from './compare.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
+import { easyVersion } from '../arrange/easy.js';
 import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
 import { download, within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
@@ -353,6 +354,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     barFix.clear();
     tapAlong.clear();
     score.clear();
+    $('tx-version').hidden = true;
     ui.print.disabled = true;
     // The tempo set for one song means nothing for the next.
     state.bpm = undefined;
@@ -402,8 +404,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       renderChart([]);
       compare.clear();
       barFix.clear();
-    tapAlong.clear();
+      tapAlong.clear();
       score.clear();
+      $('tx-version').hidden = true;
       ui.print.disabled = true;
       offerTempos(0);
       ui.unsureNote.hidden = true;
@@ -457,18 +460,29 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     }
   };
 
+  /** The version of an arrangement that is shown: all that was played, or the tune with simple chords. */
+  const easyOnes = new WeakMap();
+  const shown = (arr) => {
+    if ($('tx-version').querySelector(':checked').value !== 'easy') return arr;
+    if (!easyOnes.has(arr)) easyOnes.set(arr, easyVersion(arr));
+    return easyOnes.get(arr);
+  };
+  $('tx-version').addEventListener('change', () => state.arr && !state.arranging && write(state.arrangeId));
+
   /** Draw the arrangement there is; false when a newer one is on its way. */
   const write = async (run) => {
     const { arr, cache } = state;
     if (run !== state.arrangeId) return false;
+    const sheet = shown(arr);
     try {
-      if (!(await score.render(arr, cache.title, () => run === state.arrangeId))) return false;
+      if (!(await score.render(sheet, cache.title, () => run === state.arrangeId))) return false;
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't draw the score: ${err.message}`, { error: true, retry: rearrange });
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(arr, cache.src, cache, state.file);
+    compare.show(sheet, cache.src, cache, state.file);
+    $('tx-version').hidden = false;
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0 });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
