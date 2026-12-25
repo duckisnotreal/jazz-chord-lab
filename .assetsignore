@@ -1,12 +1,12 @@
-# What Cloudflare must not hand out as part of the site
+# What Cloudflare must not hand out as part of the site. The slash in front: only here, not in a folder below
+# (vendor/firebase belongs to the site).
 .*
-node_modules
-docs
-firebase
-scripts
-server
-test
-package.json
-package-lock.json
-README.md
-wrangler.jsonc
+/node_modules
+/docs
+/firebase
+/scripts
+/server
+/test
+/package.json
+/README.md
+/wrangler.jsonc
