@@ -326,6 +326,38 @@ const PARTS = {
     check((await jzChords()) === 'Cmaj9', 'C becomes Cmaj9');
     await jz.click('.jz-choices .btn[data-symbol="C69"]');
     check((await jzChords()) === 'C69', 'another choice replaces the suggestion');
+    // Buttons move like keys, and nothing gets lost by it.
+    const copy = jz.locator('#jz-copy');
+    await copy.scrollIntoViewIfNeeded();
+    await jz.evaluate(() => {
+      window.presses = 0;
+      document.querySelector('#jz-copy').addEventListener('click', () => window.presses++);
+    });
+    const { x, y, width, height } = await copy.boundingBox();
+    for (const at of [y + 0.5, y + height - 0.5]) {
+      await jz.mouse.move(x + width / 2, at);
+      await jz.waitForTimeout(60);
+      await jz.mouse.down();
+      await jz.waitForTimeout(90);
+      await jz.mouse.up();
+    }
+    check((await jz.evaluate(() => window.presses)) === 2, 'a press at the very edge of a button counts');
+    check((await jz.locator('.ring').count()) > 0, 'a ring goes out from the place that was pressed');
+    await jz.waitForTimeout(900);
+    check((await jz.locator('.ring').count()) === 0, 'and is taken away again');
+    const marks = await jz.evaluate(() => {
+      const before = getComputedStyle(document.querySelector('#tx-cmp-play'), '::before');
+      const me = document.querySelector('#ac-open');
+      me.classList.add('ac-me');
+      me.dataset.waiting = '1';
+      const dot = getComputedStyle(me, '::after');
+      const out = [before.opacity, before.position, dot.opacity, dot.width, getComputedStyle(me).overflow].join(' ');
+      me.classList.remove('ac-me');
+      delete me.dataset.waiting;
+      return out;
+    });
+    check(/^1 static 1 1\d[\d.]*px visible$/.test(marks), `buttons keep their own marks: the play icon, the red dot (${marks})`);
+
     await jz.click('#jz-band');
     await jz.waitForSelector('#band:not([hidden]) .bd-bar');
     check((await jz.inputValue('#bd-input')) === 'C69', 'the chords are sent to the Band tab');

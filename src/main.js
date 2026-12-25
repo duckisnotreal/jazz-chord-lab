@@ -10,6 +10,7 @@ import { createAccount, OPEN } from './account/account.js';
 import { FIREBASE } from './account/config.js';
 import { createLibrary } from './library/library.js';
 import { deviceStore } from './library/store.js';
+import { initPress, slide } from './ui/press.js';
 import { within } from './hear/download.js';
 
 const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
@@ -22,6 +23,7 @@ export function tabFromHash(hash) {
 }
 
 function showTab(name) {
+  const before = document.querySelector('[data-tab][aria-current]');
   for (const t of TABS) {
     const section = document.getElementById(t);
     if (section) section.hidden = t !== name;
@@ -32,6 +34,7 @@ function showTab(name) {
     if (a.dataset.tab === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  slide(before, document.querySelector('[data-tab][aria-current]'), '::after');
 }
 
 function route() {
@@ -39,6 +42,7 @@ function route() {
 }
 
 if (typeof window !== 'undefined') {
+  initPress(document);
   window.addEventListener('hashchange', route);
   route();
   let account = OPEN;
