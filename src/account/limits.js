@@ -4,6 +4,9 @@ export const NETWORK_SONGS = 12; // for each network, in this many days:
 export const NETWORK_DAYS = 30;
 const DAY = 24 * 3600 * 1000; // ms
 
+/** Songs that were paid for and not used yet. @param {{songs?:number, used?:number}|undefined} bought */
+export const paidLeft = (bought) => Math.max(0, (bought?.songs ?? 0) - (bought?.used ?? 0));
+
 /** Whether a network starts to count again. @param {{since:number}|null} network since = when it began, ms */
 export const newMonth = (network, now) => !network || now > network.since + NETWORK_DAYS * DAY;
 

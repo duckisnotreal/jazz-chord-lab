@@ -1,0 +1,12 @@
+# What Cloudflare must not hand out as part of the site
+.*
+node_modules
+docs
+firebase
+scripts
+server
+test
+package.json
+package-lock.json
+README.md
+wrangler.jsonc

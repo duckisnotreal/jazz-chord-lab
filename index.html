@@ -342,11 +342,102 @@
       <button id="ac-resend" class="btn" type="button">Send it again</button>
       <button id="ac-other" class="ac-link" type="button">Use another email</button>
     </div>
+    <p id="ac-waiting" hidden></p>
     <div id="ac-in" class="ac-links" hidden>
+      <button id="ac-buy" class="btn primary" type="button" hidden>Buy songs</button>
+      <button id="ac-shop" class="btn primary" type="button" hidden>Payments</button>
       <button id="ac-leave" class="btn" type="button">Log out</button>
     </div>
+    <form id="pay-choose" class="pay" hidden>
+      <fieldset class="pay-packs">
+        <legend>How many songs?</legend>
+        <div id="pay-packs"></div>
+      </fieldset>
+      <button class="btn primary" type="submit">Show the QR code</button>
+    </form>
+    <div id="pay-now" class="pay" hidden>
+      <div id="pay-scan" class="pay">
+        <img id="pay-qr" class="pay-qr" alt="QR code of the payment" width="240" height="240">
+        <button id="pay-save" class="btn" type="button">Save the picture</button>
+        <p class="muted small">Is your bank app on this phone? Save the picture, then choose it in the QR scanner of the bank app.</p>
+        <details>
+          <summary>Or type it in yourself</summary>
+          <dl class="pay-by-hand">
+            <dt>Bank</dt><dd id="pay-bank" translate="no"></dd><dd></dd>
+            <dt>Account number</dt><dd id="pay-account" translate="no"></dd><dd><button class="ac-link" type="button" data-copy="pay-account">Copy</button></dd>
+            <dt>Amount</dt><dd id="pay-price" translate="no"></dd><dd><button class="ac-link" type="button" data-copy="pay-price">Copy</button></dd>
+            <dt>Message</dt><dd id="pay-code" translate="no"></dd><dd><button class="ac-link" type="button" data-copy="pay-code">Copy</button></dd>
+          </dl>
+        </details>
+        <p>Do not change the message of the transfer. It tells us that the money is from you.</p>
+      </div>
+      <p id="pay-auto" class="pay-auto" role="status" hidden>Waiting for your payment. The songs come by themselves, usually within a minute.</p>
+      <p id="pay-contact" class="small" hidden></p>
+      <div class="ac-links">
+        <button id="pay-sent" class="btn primary" type="button">I have paid</button>
+        <button id="pay-back" class="ac-link" type="button">Change the number of songs</button>
+      </div>
+    </div>
+    <div id="shop" class="pay" hidden>
+      <p id="shop-none" class="muted">Nobody is waiting for you.</p>
+      <ul id="shop-lost" class="shop-orders"></ul>
+      <ul id="shop-orders" class="shop-orders"></ul>
+      <button id="shop-again" class="btn small" type="button">Look again</button>
+      <details id="shop-rest-box" hidden>
+        <summary>Not paid yet</summary>
+        <ul id="shop-rest" class="shop-orders"></ul>
+      </details>
+      <details id="shop-paid-box" hidden>
+        <summary>Paid before</summary>
+        <ul id="shop-paid" class="shop-orders"></ul>
+      </details>
+      <details id="shop-set">
+        <summary>What you sell</summary>
+        <form id="shop-form" class="ac-form" novalidate>
+          <label>Bank
+            <select id="shop-bank" translate="no"></select>
+          </label>
+          <label>Account number
+            <input id="shop-account" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="shop-pair">
+            <label>Songs
+              <input id="shop-songs" type="number" min="1" max="100" inputmode="numeric">
+            </label>
+            <label>Price in ₫
+              <input id="shop-price" type="text" inputmode="numeric" autocomplete="off">
+            </label>
+          </div>
+          <label>How buyers can reach you (if you like)
+            <input id="shop-contact" type="text" maxlength="120" autocomplete="off">
+          </label>
+          <label class="jz-check"><input id="shop-on" type="checkbox"> <span>People can buy songs</span></label>
+          <p class="muted small">Everyone who wants to buy sees this account number.</p>
+          <button class="btn primary" type="submit">Save</button>
+        </form>
+        <div id="shop-test" class="pay" hidden>
+          <img id="shop-qr" class="pay-qr" alt="QR code to test" width="200" height="200">
+          <p class="small">Scan this with your bank app to test it: your name must appear. Do not send the money.</p>
+        </div>
+      </details>
+      <details id="shop-auto-box">
+        <summary>Automatic payments with SePay</summary>
+        <div class="pay">
+          <p id="shop-auto" class="small"></p>
+          <div id="shop-key" class="pay" hidden>
+            <p>Make a new webhook in SePay and put these two in:</p>
+            <dl class="pay-by-hand">
+              <dt>URL</dt><dd id="shop-url" translate="no"></dd><dd><button class="ac-link" type="button" data-copy="shop-url">Copy</button></dd>
+              <dt>API Key</dt><dd id="shop-secret" translate="no"></dd><dd><button class="ac-link" type="button" data-copy="shop-secret">Copy</button></dd>
+            </dl>
+            <p class="muted small">The key is shown only now. If it gets lost, make a new one.</p>
+          </div>
+          <button id="shop-connect" class="btn" type="button" hidden>Connect SePay</button>
+        </div>
+      </details>
+    </div>
     <p id="ac-note" class="ac-note" role="status" hidden></p>
-    <p class="muted small">We keep your email, the number of songs you made, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
+    <p class="muted small">We keep your email, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
   </dialog>
 
   <footer class="site-footer">

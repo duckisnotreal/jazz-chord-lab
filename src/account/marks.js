@@ -10,6 +10,8 @@ export const UNKNOWN = 'unknown';
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async (data) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
 
+/** The mark of a text. @param {string} text */
+export const textMark = (text) => sha256(new TextEncoder().encode(text));
 /** The mark of a song, from its sound. @param {ArrayBufferView} pcm */
 export const songMark = (pcm) => sha256(pcm);
 /** For a song that is still being played. */
@@ -69,7 +71,7 @@ const PATIENCE = 4000; // ms
 export async function networkMark(ask = (url) => fetch(url, { signal: AbortSignal.timeout(PATIENCE) }).then((r) => r.text())) {
   for (const [url, read] of TELLERS) {
     const network = networkOf(await quietly(async () => read(await ask(url))));
-    if (network) return sha256(new TextEncoder().encode(`noctave ${network}`));
+    if (network) return textMark(`noctave ${network}`);
   }
   return UNKNOWN;
 }

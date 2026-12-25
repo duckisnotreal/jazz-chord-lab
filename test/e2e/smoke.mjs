@@ -577,7 +577,7 @@ const PARTS = {
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });
-    await page.route(/piano-model\/weights\.bin/, () => {}); // no answer, ever
+    await page.route(/piano-model\/weights-1\.bin/, () => {}); // no answer, ever
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));

@@ -1,15 +1,19 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
 import { download, within } from '../hear/download.js';
-import { newMonth } from './limits.js';
-import { UNKNOWN } from './marks.js';
+import { newMonth, paidLeft } from './limits.js';
+import { UNKNOWN, textMark } from './marks.js';
+import { newCode, newKey } from './pay.js';
 
 /** @typedef {{uid:string, email:string, verified:boolean}} Person */
 /** @typedef {{song:string, device:string, network:string}} Use one song on one device */
-/** @typedef {{person:number, device:number, network:{used:number, since:number, start?:any}|null}} Used */
+/** @typedef {{person:number, device:number, network:{used:number, since:number, start?:any}|null, bought?:{songs?:number, used?:number}}} Used */
+/** What is for sale: so many songs for so many dong, to this bank account. auto: SePay tells when money came. @typedef {{on:boolean, bank:string, account:string, songs:number, price:number, contact?:string, auto?:boolean}} Shop */
+/** open: asked for. sent: the buyer says that it is paid. paid: the admin has seen the money. @typedef {{code:string, songs:number, price:number, state:'open'|'sent'|'paid'}} Order */
 
 const PARTS = ['app', 'auth', 'firestore-lite'].map((part) => new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
 const HELPER = 8000; // ms to wait for Google's helper
+const NEWEST = 100; // orders that the admin sees
 /** Fetched first: a browser does not try an import again that failed once, and a fetch can be tried again. */
 const library = async () => {
   await Promise.all(PARTS.map((url) => download(url)));
@@ -36,19 +40,26 @@ export async function createService(config) {
     S.connectFirestoreEmulator(db, ...config.emulators.firestore);
   }
   const read = (...path) => S.getDoc(S.doc(db, ...path));
+  /** The same for what the rules may keep closed, or do not know yet: undefined then. */
+  const look = (...path) => read(...path).then((doc) => doc.data(), (err) => {
+    if (err.code !== 'permission-denied') throw err;
+  });
   /** @returns {Person|null} */
   const who = (user) => user && { uid: user.uid, email: user.email ?? '', verified: user.emailVerified };
 
   /** @param {Omit<Use, 'song'>} here @returns {Promise<Used>} */
   const used = async ({ device, network }) => {
-    const [person, own, net] = await Promise.all([
+    const [person, own, net, bought] = await Promise.all([
       read('people', auth.currentUser.uid),
       read('devices', device),
       network === UNKNOWN ? null : read('networks', network),
+      look('bought', auth.currentUser.uid),
     ]);
     const data = net?.data();
-    return { person: person.data()?.used ?? 0, device: own.data()?.used ?? 0, network: data ? { used: data.used, since: data.since.toMillis(), start: data.since } : null };
+    return { person: person.data()?.used ?? 0, device: own.data()?.used ?? 0, network: data ? { used: data.used, since: data.since.toMillis(), start: data.since } : null, bought };
   };
+  /** @returns {Promise<Order|null>} */
+  const order = async () => (await look('orders', auth.currentUser.uid)) ?? null;
 
   return {
     /** Tells who is logged in: now, and whenever that changes. @param {(person:Person|null)=>void} tell */
@@ -109,6 +120,88 @@ export async function createService(config) {
         batch.set(S.doc(db, 'networks', network), first ? { used: 1, since: at, at } : { used: before.network.used + 1, since: before.network.start, at });
       }
       await batch.commit();
+    },
+
+    // ---- Songs that are paid for ----
+    /** Use one of them for this song. @param {string} song */
+    async spend(song) {
+      const { uid } = auth.currentUser;
+      const { used = 0 } = (await read('bought', uid)).data();
+      const at = S.serverTimestamp();
+      const batch = S.writeBatch(db);
+      batch.update(S.doc(db, 'bought', uid), { used: used + 1, song, at });
+      batch.set(S.doc(db, 'people', uid, 'songs', song), { at });
+      await batch.commit();
+    },
+    /** What is for sale; null when nothing is. The admin sees it before it is. @returns {Promise<Shop|null>} */
+    shop: async () => (await look('shop', 'open')) ?? null,
+    order,
+    /** How many paid songs are left: one small question, to ask again and again. */
+    paid: async () => paidLeft(await look('bought', auth.currentUser.uid)),
+    /** Ask for songs, or say that they are paid. The code of a person stays the same. @returns {Promise<Order>} */
+    async ask({ songs, price }, state = 'open') {
+      const { uid, email } = auth.currentUser;
+      const code = (await order())?.code;
+      const mine = code ?? newCode();
+      const batch = S.writeBatch(db);
+      if (!code) batch.set(S.doc(db, 'codes', mine), { uid });
+      batch.set(S.doc(db, 'orders', uid), { code: mine, email, songs, price, state, at: S.serverTimestamp() });
+      await batch.commit();
+      return { code: mine, songs, price, state };
+    },
+
+    // ---- For the admin ----
+    /** @param {Shop} shop */
+    setShop: (shop) => S.setDoc(S.doc(db, 'shop', 'open'), { ...shop, at: S.serverTimestamp() }),
+    /** The newest orders. */
+    async orders() {
+      const { docs } = await S.getDocs(S.query(S.collection(db, 'orders'), S.orderBy('at', 'desc'), S.limit(NEWEST)));
+      return docs.map((doc) => {
+        const { at, paid, ...rest } = doc.data();
+        return { uid: doc.id, ...rest, at: at.toMillis(), paid: paid?.toMillis() ?? 0 };
+      });
+    },
+    /**
+     * The money is there: give the songs, close the order and write it in the books. Nothing happens (code: changed)
+     * when the order is not what the admin has seen, or was paid by another tap.
+     * @param {any} seen one of orders()
+     * @param {{songs:number, price:number}} what came, and what it is worth
+     */
+    give: (seen, { songs, price }) => S.runTransaction(db, async (write) => {
+      const place = S.doc(db, 'orders', seen.uid);
+      const now = (await write.get(place)).data();
+      if (now?.songs !== seen.songs || now.price !== seen.price || (now.paid?.toMillis() ?? 0) !== seen.paid) throw Object.assign(new Error('Another order'), { code: 'changed' });
+      const at = S.serverTimestamp();
+      write.update(place, { state: 'paid', paid: at });
+      write.set(S.doc(db, 'bought', seen.uid), { songs: S.increment(songs) }, { merge: true });
+      write.set(S.doc(S.collection(db, 'payments')), { uid: seen.uid, code: now.code, email: now.email, songs, price, at });
+    }),
+    /** Payments that came, but nobody got songs for: an unknown code, or too little money. */
+    async lost() {
+      const { docs } = await S.getDocs(S.query(S.collection(db, 'payments'), S.where('songs', '==', 0), S.limit(NEWEST)));
+      return docs.map((doc) => ({ id: doc.id, ...doc.data(), at: doc.data().at.toMillis() })).filter((slip) => !slip.done).sort((a, b) => b.at - a.at);
+    },
+    /** @param {string} id of a lost payment: the admin has looked after it */
+    settle: (id) => S.updateDoc(S.doc(db, 'payments', id), { done: true }),
+    /** Since when SePay is connected; 0 when it is not. */
+    connected: async () => (await look('shop', 'hook'))?.at.toMillis() ?? 0,
+    /**
+     * Connect SePay, or give it another key. The key is the password of a new account, the cashier, for the small
+     * server (server/sepay.js). It is told once; only its mark is kept.
+     * @returns {Promise<string>}
+     */
+    async connect() {
+      const key = newKey();
+      const beside = app.initializeApp(config, `cashier ${Date.now()}`); // the admin stays logged in here
+      try {
+        const its = A.initializeAuth(beside, { persistence: A.inMemoryPersistence });
+        if (config.emulators) A.connectAuthEmulator(its, config.emulators.auth, { disableWarnings: true });
+        const { user } = await A.createUserWithEmailAndPassword(its, `cashier-${newKey().slice(0, 12).toLowerCase()}@${config.projectId}.firebaseapp.com`, key);
+        await S.setDoc(S.doc(db, 'shop', 'hook'), { uid: user.uid, email: user.email, mark: await textMark(key), at: S.serverTimestamp() });
+      } finally {
+        await app.deleteApp(beside);
+      }
+      return key;
     },
   };
 }

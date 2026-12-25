@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hear } from '../server/sepay.js';
+import { textMark } from '../src/account/marks.js';
+
+const KEY = 'THEKEYTHATNOBODYKNOWS23456789ABC';
+const PAYMENT = { id: 92704, gateway: 'MBBank', transactionDate: '2026-12-25 14:02:37', accountNumber: '0123456789', code: null, content: 'MBVCB.123.NOC7K2P4.CT tu 0987 NGUYEN VAN A', transferType: 'in', transferAmount: 10000, accumulated: 19077000, subAccount: null, referenceCode: 'FT26360.123', description: '' };
+
+/** Firebase, as far as the server needs it. */
+async function firebase({ docs = {}, logins = [] } = {}) {
+  const store = {
+    'shop/hook': { uid: 'cashier', email: 'cashier@x.app', mark: await textMark(KEY) },
+    'shop/open': { on: true, songs: 2, price: 10000 },
+    'codes/NOC7K2P4': { uid: 'anna' },
+    'orders/anna': { code: 'NOC7K2P4', songs: 2, price: 10000, state: 'open' },
+    ...docs,
+  };
+  const wrap = (v) => (typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v });
+  const asked = [];
+  globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
+    const { host, pathname } = new URL(url);
+    asked.push(`${method} ${pathname}`);
+    if (host.startsWith('identity')) {
+      const { password } = JSON.parse(body);
+      logins.push(password);
+      return password === KEY ? Response.json({ idToken: 'token' }) : Response.json({}, { status: 400 });
+    }
+    if (host !== 'firestore.googleapis.com') throw new Error(`asks ${host}`);
+    const path = pathname.split('/documents')[1].replace(/^\//, '');
+    if (path !== 'shop/hook' && headers.authorization !== 'Bearer token') return Response.json({}, { status: 403 });
+    if (method === 'GET') return store[path] ? Response.json({ fields: Object.fromEntries(Object.entries(store[path]).map(([k, v]) => [k, wrap(v)])) }) : Response.json({}, { status: 404 });
+    const { writes } = JSON.parse(body);
+    const named = writes.map((w) => [w.update.name.split('/documents/')[1], w]);
+    if (named.some(([name, w]) => w.currentDocument && w.currentDocument.exists !== Boolean(store[name]))) return Response.json({}, { status: 409 });
+    for (const [name, w] of named) {
+      const next = { ...store[name] };
+      for (const [k, v] of Object.entries(w.update.fields)) next[k] = v.integerValue ? Number(v.integerValue) : v.stringValue;
+      for (const t of w.updateTransforms ?? []) next[t.fieldPath] = t.increment ? (next[t.fieldPath] ?? 0) + Number(t.increment.integerValue) : 'now';
+      store[name] = next;
+    }
+    return Response.json({});
+  };
+  return { store, asked, logins };
+}
+const send = async (body, { key = KEY, method = 'POST' } = {}) => {
+  const res = await hear(new Request('https://noctave.example/sepay', { method, headers: { 'content-type': 'application/json', ...(key && { authorization: `Apikey ${key}` }) }, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined }));
+  return [res.status, (await res.json()).success];
+};
+const slips = (store) => Object.entries(store).filter(([name]) => name.startsWith('payments/'));
+
+test('a payment gives the songs to whoever has the code, once', async () => {
+  const { store } = await firebase();
+  assert.deepEqual(await send(PAYMENT), [200, true]);
+  assert.equal(store['bought/anna'].songs, 2);
+  assert.deepEqual([store['orders/anna'].state, store['orders/anna'].paid], ['paid', 'now']);
+  assert.deepEqual(slips(store), [['payments/sepay-92704-FT26360123', { uid: 'anna', code: 'NOC7K2P4', songs: 2, price: 10000, at: 'now' }]]);
+  // SePay tells it again when it has not heard our answer.
+  assert.deepEqual(await send(PAYMENT), [200, true]);
+  assert.equal(store['bought/anna'].songs, 2);
+  // The same QR code used on another day
+  assert.deepEqual(await send({ ...PAYMENT, id: 92801, referenceCode: 'FT26361.9' }), [200, true]);
+  assert.equal(store['bought/anna'].songs, 4);
+});
+
+test('as many songs as the money is worth', async () => {
+  const songs = async (transferAmount, docs) => {
+    const { store } = await firebase({ docs });
+    assert.deepEqual(await send({ ...PAYMENT, transferAmount }), [200, true]);
+    return [store['bought/anna']?.songs ?? 0, slips(store)[0][1].songs];
+  };
+  assert.deepEqual(await songs(50000), [10, 10]);
+  assert.deepEqual(await songs(15000), [2, 2]);
+  assert.deepEqual(await songs(9000), [0, 0], 'too little: written down, for the admin');
+  assert.deepEqual(await songs(10000, { 'shop/open': { on: true, songs: 1, price: 20000 } }), [2, 2], 'the price of the order counts, not a new one');
+});
+
+test('a code that nobody has is written down for the admin', async () => {
+  const { store } = await firebase();
+  assert.deepEqual(await send({ ...PAYMENT, content: 'NOC22222' }), [200, true]);
+  assert.deepEqual(slips(store)[0][1], { uid: '', code: 'NOC22222', songs: 0, price: 10000, at: 'now' });
+});
+
+test('the code is found however the bank writes it', async () => {
+  for (const [field, text] of [['content', 'noc7k2p4'], ['content', 'CUSTOMER NGUYEN VAN A noc7k2p4- Ma GD 123'], ['code', 'NOC7K2P4'], ['description', 'BankAPINotify NOC7K2P4']]) {
+    const { store } = await firebase();
+    assert.deepEqual(await send({ ...PAYMENT, content: '', [field]: text }), [200, true]);
+    assert.equal(store['bought/anna']?.songs, 2, text);
+  }
+});
+
+test('nothing is kept of payments that are not about songs', async () => {
+  for (const other of [{ content: 'tien an trua' }, { transferType: 'out' }, { transferAmount: 0 }]) {
+    const { store, asked, logins } = await firebase();
+    assert.deepEqual(await send({ ...PAYMENT, ...other }), [200, true]);
+    assert.deepEqual([slips(store).length, logins.length, asked.length], [0, 0, 1]);
+  }
+});
+
+test('without the right key nothing happens, and nobody is asked to log in', async () => {
+  const { store, logins } = await firebase();
+  for (const key of ['', 'wrong', KEY.toLowerCase(), 'x'.repeat(5000)]) assert.deepEqual(await send(PAYMENT, { key }), [401, false]);
+  assert.deepEqual([slips(store).length, logins.length], [0, 0]);
+  const none = await firebase({ docs: { 'shop/hook': undefined } });
+  assert.deepEqual(await send(PAYMENT), [401, false], 'not connected');
+  assert.equal(slips(none.store).length, 0);
+});
+
+test('what is not a message of SePay', async () => {
+  await firebase();
+  assert.deepEqual(await send('{"id":'), [400, false]);
+  assert.deepEqual(await send('null'), [200, true]);
+  assert.deepEqual(await send({ ...PAYMENT, id: '../../shop/open' }), [400, false]);
+  assert.deepEqual(await send(undefined, { method: 'GET' }), [200, true], 'the admin\'s page asks whether someone listens');
+  assert.deepEqual(await send(undefined, { method: 'PUT' }), [405, false]);
+});
+
+test('when Firebase does not answer, SePay is asked to try again', async () => {
+  await firebase();
+  const works = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (String(url).includes(':commit') ? Response.json({}, { status: 500 }) : works(url, opts));
+  assert.deepEqual(await send(PAYMENT), [503, false]);
+  globalThis.fetch = async () => { throw new Error('no line'); };
+  assert.deepEqual(await send(PAYMENT), [503, false]);
+});

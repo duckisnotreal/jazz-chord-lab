@@ -1,6 +1,6 @@
 // Who is here and what they may still do. No page in here: src/ui/account.js draws it.
 import { within } from '../hear/download.js';
-import { songsLeft } from './limits.js';
+import { paidLeft, songsLeft } from './limits.js';
 import { deviceMark, networkMark } from './marks.js';
 
 /**
@@ -8,13 +8,14 @@ import { deviceMark, networkMark } from './marks.js';
  * is not confirmed. in: logged in. lost: the service cannot be reached.
  * @typedef {'loading'|'out'|'unconfirmed'|'in'|'lost'} Phase
  */
-/** @typedef {{phase:Phase, email:string, admin:boolean, left:number, limit:''|'person'|'device'|'network'}} State */
+/** left = free songs, bought = songs that were paid for. @typedef {{phase:Phase, email:string, admin:boolean, left:number, limit:''|'person'|'device'|'network', bought:number}} State */
 
 const TRIES = 3;
 const PAUSE = 1500; // ms between them
 const ANSWER = 12_000; // ms; no answer after this is a lost line
 const CLASHES = 6; // times that a refused song is counted again
 const OTHER_CLOCK = 3; // every third of them as if this device's clock were wrong
+const NOBODY = { email: '', admin: false, left: 0, limit: '', bought: 0 };
 
 /**
  * What the tab that makes the sheets asks, on a site without a login: everything is open. The same with a login:
@@ -36,7 +37,7 @@ export const OPEN = {
  */
 export function createAccount({ connect, marks = async () => ({ device: await deviceMark(), network: await networkMark() }), pause = PAUSE }) {
   /** @type {State} */
-  let state = { phase: 'loading', email: '', admin: false, left: 0, limit: '' };
+  let state = { phase: 'loading', ...NOBODY };
   const listeners = new Set();
   const set = (next) => {
     state = { ...state, ...next };
@@ -68,27 +69,32 @@ export function createAccount({ connect, marks = async () => ({ device: await de
   const count = async () => {
     here ??= marks();
     const at = await here;
-    return songsLeft(await patiently(() => service.used(at)), Date.now());
+    const used = await patiently(() => service.used(at));
+    return { ...songsLeft(used, Date.now()), bought: paidLeft(used.bought) };
   };
-  /** Count again, on the network that this device is on by now. */
-  const renew = async () => {
+  /** Count again. */
+  const recount = async () => {
     const own = turn;
-    here = null;
     const now = await count().catch(() => null);
     if (now && own === turn && state.phase === 'in' && !state.admin) set(now);
+  };
+
+  /** The same on the network that this device is on by now. */
+  const renew = () => {
+    here = null;
+    return recount();
   };
 
   /** Someone came or left. */
   const meet = async (person) => {
     const own = ++turn;
-    const nobody = { email: '', admin: false, left: 0, limit: '' };
-    if (!person) return set({ ...nobody, phase: 'out' });
-    if (!person.verified) return set({ ...nobody, phase: 'unconfirmed', email: person.email });
-    if (state.phase !== 'in' || state.email !== person.email) set({ ...nobody, phase: 'loading', email: person.email });
+    if (!person) return set({ ...NOBODY, phase: 'out' });
+    if (!person.verified) return set({ ...NOBODY, phase: 'unconfirmed', email: person.email });
+    if (state.phase !== 'in' || state.email !== person.email) set({ ...NOBODY, phase: 'loading', email: person.email });
     here = null;
     try {
       const [admin, songs] = await Promise.all([patiently(() => service.isAdmin()), count()]);
-      if (own === turn) set({ phase: 'in', email: person.email, admin, ...(admin ? { left: Infinity, limit: '' } : songs) });
+      if (own === turn) set({ phase: 'in', email: person.email, admin, ...(admin ? { left: Infinity, limit: '', bought: 0 } : songs) });
     } catch {
       if (own === turn) set({ phase: 'lost' });
     }
@@ -156,9 +162,11 @@ export function createAccount({ connect, marks = async () => ({ device: await de
         const now = await count();
         if (own !== turn) return countOne(song); // someone else logged in meanwhile
         set(now);
-        if (!now.left) return 'no';
+        if (!now.left && !now.bought) return 'no';
+        // The free songs first. When the server refuses those again and again, one that was paid for.
+        const free = now.left && !(now.bought && i > CLASHES / 2);
         try {
-          await patiently(() => service.count(use, i % OTHER_CLOCK === 0));
+          await patiently(() => (free ? service.count(use, i % OTHER_CLOCK === 0) : service.spend(song)));
           break;
         } catch (err) {
           if (err.code !== 'permission-denied' || i === CLASHES) throw err;
@@ -200,6 +208,7 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     },
     start,
     again,
+    recount,
     take,
     /** Whether a sheet of this song could be counted; true when nobody can tell yet. @param {string} song */
     async may(song) {
@@ -208,9 +217,10 @@ export function createAccount({ connect, marks = async () => ({ device: await de
       if (phase !== 'in') return phase === 'lost';
       if (state.admin) return true;
       const now = renew();
-      if (state.left > 0) return true;
+      const some = () => state.left > 0 || state.bought > 0;
+      if (some()) return true;
       await now;
-      return state.left > 0 || patiently(() => service.knows(song)).catch(() => true);
+      return some() || patiently(() => service.knows(song)).catch(() => true);
     },
   };
 }

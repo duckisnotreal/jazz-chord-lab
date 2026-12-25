@@ -246,6 +246,44 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .ac-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
 .ac-link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .ac-note.problem { color: var(--danger); font-weight: 600; }
+.ac-me { position: relative; }
+.ac-me[data-waiting]::after { content: ''; position: absolute; inset: -2px -2px auto auto; width: 0.8rem; height: 0.8rem; border: 2px solid var(--bg); border-radius: 50%; background: var(--danger); }
+/* Buying songs, and the payments of the admin */
+.pay { display: grid; gap: 0.75rem; justify-items: start; }
+.pay[hidden] { display: none; }
+.pay > * { max-width: 100%; }
+.pay-packs { justify-self: stretch; margin: 0; padding: 0; border: 0; }
+.pay-packs legend { padding: 0 0 0.5rem; font-weight: 600; }
+.pay-packs > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.pay-packs label { display: block; cursor: pointer; }
+.pay-packs label > span { display: grid; gap: 0.1rem; min-height: 64px; padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.pay-packs label > span > span { color: var(--muted); }
+.pay-packs input:checked + span { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+.pay-packs input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pay-qr { justify-self: center; display: block; width: min(15rem, 100%); height: auto; border-radius: var(--radius); background: #fff; image-rendering: pixelated; }
+.pay-by-hand { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.1rem 0.9rem; margin: 0.25rem 0 0; }
+.pay-by-hand dt { color: var(--muted); }
+.pay-by-hand dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.pay-by-hand dd:empty { min-height: 44px; }
+.pay-auto { padding-left: 1.75rem; position: relative; }
+.pay-auto::before { content: ''; position: absolute; left: 0; top: 0.2em; width: 1em; height: 1em; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: pay-wait 1.1s linear infinite; }
+@keyframes pay-wait { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .pay-auto::before { animation: none; } }
+.ac-dialog details { justify-self: stretch; }
+.ac-dialog summary { min-height: 44px; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+.shop-orders { display: grid; gap: 0.6rem; justify-self: stretch; margin: 0; padding: 0; list-style: none; }
+.shop-orders:empty { display: none; }
+.shop-orders li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.shop-code { font-size: 1.15rem; letter-spacing: 0.04em; }
+.shop-price { font-weight: 600; }
+.shop-mail { flex-basis: 100%; overflow-wrap: anywhere; color: var(--muted); }
+.shop-sent { color: var(--accent-text); font-weight: 600; }
+.shop-ask { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; flex-basis: 100%; }
+.shop-ask label { flex: 1 1 100%; display: grid; gap: 0.25rem; font-weight: 600; }
+.shop-ask input, .ac-form select { min-height: 48px; width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+.shop-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.ac-form .jz-check { display: inline-flex; }
+.ac-form .jz-check input { min-height: 0; width: 1.25rem; padding: 0; }
 
 /* ---- Transcribe ---- */
 .tx-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } /* a long song name must not widen it */

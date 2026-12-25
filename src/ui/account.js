@@ -2,9 +2,12 @@
 // free songs are left.
 import { FREE_SONGS } from '../account/limits.js';
 import { currentLanguage } from '../i18n.js';
+import { initBuy } from './buy.js';
+import { initShop } from './shop.js';
 
 const LOOK_AGAIN = 4000; // ms between two looks whether the address was confirmed
 const LOOKS = 150;
+const COPIED = 1500; // ms
 /** Pages inside other apps, where Google refuses to log anyone in. */
 const INSIDE_APP = /FBAN|FBAV|FB_IAB|Instagram|Zalo|Line\/|musical_ly|TikTok|MicroMessenger/i;
 
@@ -25,6 +28,9 @@ const PROBLEMS = {
   'auth/user-disabled': 'This account is closed.',
   'auth/popup-closed-by-user': '',
   'auth/cancelled-popup-request': '',
+  'permission-denied': 'The server refused this. Its rules may be older than this page.',
+  unavailable: "Can't reach the login service. Check your connection.",
+  changed: 'This order has just changed. Look at it again.',
 };
 const problem = (err) => PROBLEMS[err?.code] ?? "That didn't work. Try again, or log in the other way.";
 
@@ -34,7 +40,12 @@ const USED_UP = {
   network: 'Many free songs were made from your network this month. Try again on another network, or next month.',
   '': 'The login service refused this song. Log out, log in again and try once more.',
 };
-const songs = (n) => (n === 1 ? '1 free song left' : n ? `${n} free songs left` : 'No free songs left');
+/** How many songs are left: free ones, and some that were paid for. */
+const songs = (free, bought) => {
+  if (free && bought) return `${free} free and ${bought} paid songs left`;
+  if (bought) return bought === 1 ? '1 paid song left' : `${bought} paid songs left`;
+  return free === 1 ? '1 free song left' : free ? `${free} free songs left` : 'No free songs left';
+};
 
 /**
  * @param {(id:string)=>any} $
@@ -47,7 +58,7 @@ export function initAccount($, account) {
     enter: $('ac-enter'), google: $('ac-google'), inside: $('ac-inside'), form: $('ac-form'), email: $('ac-email'), password: $('ac-password'),
     submit: $('ac-submit'), change: $('ac-switch'), forgot: $('ac-forgot'),
     confirm: $('ac-confirm'), confirmed: $('ac-confirmed'), resend: $('ac-resend'), other: $('ac-other'),
-    in: $('ac-in'), leave: $('ac-leave'),
+    in: $('ac-in'), leave: $('ac-leave'), waiting: $('ac-waiting'), shop: $('ac-shop'), choose: $('pay-choose'), pay: $('pay-now'), payments: $('shop'),
   };
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
@@ -56,6 +67,8 @@ export function initAccount($, account) {
   let pressed = false; // a press began beside the window
   let unsent = false; // the mail with the link did not go out
   let looking = 0;
+  /** What the window shows instead of the account: buying, or the payments. @type {{el:HTMLElement, title:()=>string, lead:()=>string}|null} */
+  let view = null;
 
   const say = (text, isProblem = false) => {
     ui.note.textContent = text;
@@ -65,8 +78,9 @@ export function initAccount($, account) {
   };
 
   const draw = (state) => {
-    const { phase, email, admin, left, limit } = state;
+    const { phase, email, admin, left, limit, bought } = state;
     const isIn = phase === 'in';
+    if (!isIn) view = null;
     ui.open.hidden = phase === 'loading' && !email;
     ui.open.textContent = isIn ? email[0]?.toUpperCase() ?? '?' : 'Log in';
     ui.open.classList.toggle('ac-me', isIn);
@@ -75,7 +89,7 @@ export function initAccount($, account) {
     ui.open.translate = !isIn;
 
     ui.left.hidden = phase === 'loading' || (isIn && admin);
-    ui.left.textContent = isIn ? songs(left)
+    ui.left.textContent = isIn ? songs(left, bought)
       : phase === 'out' ? `Log in first. ${FREE_SONGS} songs are free.`
         : phase === 'unconfirmed' ? 'Confirm your email to start.'
           : phase === 'lost' ? "Can't reach the login service." : '';
@@ -85,14 +99,25 @@ export function initAccount($, account) {
     const busy = phase === 'loading' && Boolean(email);
     ui.enter.hidden = isIn || unconfirmed || busy;
     ui.confirm.hidden = !unconfirmed;
-    ui.in.hidden = !isIn;
-    const none = isIn && !admin && (!left || refused);
+    ui.in.hidden = !isIn || Boolean(view);
+    for (const part of [ui.choose, ui.pay, ui.payments]) part.hidden = part !== view?.el;
+    ui.shop.hidden = !admin;
+    if (view) {
+      ui.title.textContent = view.title();
+      ui.lead.textContent = view.lead();
+      ui.lead.hidden = !ui.lead.textContent;
+      ui.more.hidden = ui.waiting.hidden = true;
+      return;
+    }
+    buy.draw();
+    ui.lead.hidden = false;
+    const none = isIn && !admin && ((!left && !bought) || refused);
     ui.title.textContent = none ? 'No free songs left' : isIn ? 'Your account' : unconfirmed ? 'Check your mail' : isNew ? 'Create your account' : 'Log in to make your sheet';
-    if (isIn) ui.lead.textContent = none ? USED_UP[limit] : admin ? 'You can make as many sheets as you like.' : songs(left);
+    if (isIn) ui.lead.textContent = none ? USED_UP[limit] : admin ? 'You can make as many sheets as you like.' : songs(left, bought);
     else if (unconfirmed && unsent) ui.lead.textContent = `The link to ${email} could not be sent. Wait a few minutes, then press "Send it again".`;
     else if (unconfirmed) ui.lead.textContent = `We sent a link to ${email}. Open it, then come back here. If it is not there, look in the spam folder.`;
     else ui.lead.textContent = busy ? 'One moment' : `${FREE_SONGS} songs are free.`;
-    ui.more.hidden = !none;
+    ui.more.hidden = !none || buy.on;
     ui.submit.textContent = isNew ? 'Create account' : 'Log in';
     ui.change.textContent = isNew ? 'I have an account' : 'Create an account';
     ui.forgot.hidden = isNew;
@@ -121,6 +146,7 @@ export function initAccount($, account) {
     draw(account.state);
     if (entering && !app) account.service?.prepare();
     if (account.state.phase === 'unconfirmed') look();
+    if (!entering) lookForMore();
     // The line may be back, and this may be another network by now.
     if (account.state.phase === 'lost' || (account.state.limit === 'network' && !refused)) account.again();
   };
@@ -128,21 +154,22 @@ export function initAccount($, account) {
     clearInterval(looking);
     next = null;
     refused = false;
+    view = null;
     ui.password.value = '';
   });
 
-  account.watch((state) => {
-    draw(state);
-    if (!ui.box.open) return;
-    if (state.phase === 'unconfirmed') look();
-    if (state.phase === 'out') entering = true;
-    // Without free songs too, if there is something to go on with: a song that has a sheet already is free.
-    if (state.phase === 'in' && entering && (state.admin || state.left || next)) {
-      const go = next;
-      ui.box.close();
-      go?.();
-    }
-  });
+  /** What is on the button of the admin and the buyer, asked when the window opens. */
+  const lookForMore = () => (account.state.admin ? shop.look() : buy.look().then(() => draw(account.state)));
+
+  /** Show one of the other pages of the window, or the account again. */
+  const turnTo = (to) => {
+    say('');
+    view = to;
+    draw(account.state);
+    if (!to) lookForMore();
+    ui.box.scrollTop = 0;
+    ui.title.focus();
+  };
 
   /** Do something with the login service, one thing at a time, and say what went wrong. */
   const withService = async (work, done = '') => {
@@ -170,6 +197,42 @@ export function initAccount($, account) {
     unsent = !(await withService(work, done)) && account.state.phase === 'unconfirmed';
     draw(account.state);
   };
+
+  const parts = { turnTo, withService, say };
+  const buy = initBuy($, account, parts);
+  const shop = initShop($, account, parts);
+  for (const button of ui.box.querySelectorAll('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const text = $(button.dataset.copy).textContent;
+      await navigator.clipboard.writeText(/₫$/.test(text) ? text.replace(/\D/g, '') : text).catch(() => {});
+      button.textContent = 'Copied';
+      setTimeout(() => (button.textContent = 'Copy'), COPIED);
+    });
+  }
+
+  let who = '';
+  let wasIn = false;
+  account.watch((state) => {
+    if (state.email !== who) {
+      who = state.email;
+      buy.forget();
+    }
+    if (state.phase === 'in' && state.admin && !wasIn) shop.look();
+    wasIn = state.phase === 'in';
+    draw(state);
+    if (!ui.box.open) return;
+    if (state.phase === 'unconfirmed') look();
+    if (state.phase === 'out') entering = true;
+    // Without free songs too, if there is something to go on with: a song that has a sheet already is free.
+    if (state.phase === 'in' && entering && (state.admin || state.left || state.bought || next)) {
+      const go = next;
+      ui.box.close();
+      go?.();
+    } else if (state.phase === 'in' && entering) {
+      entering = false; // no songs left: whether some can be bought
+      lookForMore();
+    }
+  });
 
   ui.open.addEventListener('click', show);
   ui.close.addEventListener('click', () => ui.box.close());
@@ -215,9 +278,9 @@ export function initAccount($, account) {
     on: true,
     /** Whether a song may start now. If someone has to log in first, the window opens; `then` goes on after that. */
     mayStart(then) {
-      const { phase, admin, left } = account.state;
+      const { phase, admin, left, bought } = account.state;
       if (phase === 'loading' || phase === 'lost') return true; // take() will know
-      if (phase === 'in' && (admin || left || then)) return true; // a song that has a sheet already is free: see may()
+      if (phase === 'in' && (admin || left || bought || then)) return true; // a song that has a sheet already is free: see may()
       show();
       next = then ?? null;
       return false;

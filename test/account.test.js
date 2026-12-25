@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FREE_SONGS, NETWORK_DAYS, NETWORK_SONGS, songsLeft } from '../src/account/limits.js';
+import { FREE_SONGS, NETWORK_DAYS, NETWORK_SONGS, paidLeft, songsLeft } from '../src/account/limits.js';
 import { UNKNOWN, deviceMark, networkMark, networkOf, newSongMark, songMark } from '../src/account/marks.js';
 import { OPEN, createAccount } from '../src/account/account.js';
 import { FIREBASE } from '../src/account/config.js';
@@ -112,9 +112,15 @@ function fakeService({ used = {}, admin = false } = {}) {
     line() { if (service.broken > 0) { service.broken--; throw code('unavailable'); } },
     used: async () => {
       service.line();
-      return { person: store.person, device: store.device, network: store.network ? { used: store.network, since: Date.now() } : null };
+      return { person: store.person, device: store.device, network: store.network ? { used: store.network, since: Date.now() } : null, bought: store.bought };
     },
     knows: async (song) => { service.line(); return store.songs.has(song); },
+    spend: async (song) => {
+      service.line();
+      if (store.songs.has(song) || !store.bought || store.bought.used >= store.bought.songs) throw code('permission-denied');
+      store.songs.add(song);
+      store.bought.used++;
+    },
     count: async ({ song, device, network }) => {
       service.line();
       assert.deepEqual([device, network], ['dev', 'net']);
@@ -141,7 +147,7 @@ test('four songs, not five; a song that was made before stays free', async () =>
   service.person = ANNA;
   const account = open(service);
   await account.start();
-  assert.deepEqual({ ...account.state }, { phase: 'in', email: ANNA.email, admin: false, left: 4, limit: '' });
+  assert.deepEqual({ ...account.state }, { phase: 'in', email: ANNA.email, admin: false, left: 4, limit: '', bought: 0 });
   for (const c of '1234') {
     assert.equal(await account.may(hex(c)), true);
     assert.equal(await account.take(hex(c)), 'yes');
@@ -170,6 +176,37 @@ test('a new address on the same device brings no new songs', async () => {
   assert.equal(service.counted, 0);
 });
 
+test('songs that were paid for: after the free ones, on every device', async () => {
+  assert.deepEqual([undefined, {}, { songs: 2 }, { songs: 5, used: 2 }, { songs: 2, used: 9 }].map(paidLeft), [0, 0, 2, 3, 0]);
+  const service = fakeService({ used: { person: 3, device: 3, bought: { songs: 2, used: 0 } } });
+  service.person = ANNA;
+  const account = open(service);
+  await account.start();
+  assert.deepEqual([account.state.left, account.state.bought], [1, 2]);
+  assert.equal(await account.take(hex('1')), 'yes');
+  assert.deepEqual([account.state.left, account.state.bought, service.counted], [0, 2, 1], 'the free song first');
+  assert.equal(await account.may(hex('2')), true);
+  assert.equal(await account.take(hex('2')), 'yes');
+  assert.equal(await account.take(hex('2')), 'yes', 'the same song costs nothing');
+  assert.equal(await account.take(hex('3')), 'yes');
+  assert.deepEqual([account.state.left, account.state.bought, service.counted, service.store.bought.used], [0, 0, 1, 2]);
+  assert.equal(await account.may(hex('4')), false);
+  assert.equal(await account.take(hex('4')), 'no');
+  // Bought meanwhile: the page looks again.
+  service.store.bought.songs = 4;
+  await account.recount();
+  assert.equal(account.state.bought, 2);
+  assert.equal(await account.take(hex('4')), 'yes');
+  // The server refuses the free songs again and again (another device's clock, say): a paid one is used.
+  const strange = fakeService({ used: { person: 1, bought: { songs: 1, used: 0 } } });
+  strange.count = async () => { throw code('permission-denied'); };
+  strange.person = ANNA;
+  const other = open(strange);
+  await other.start();
+  assert.equal(await other.take(hex('5')), 'yes');
+  assert.equal(strange.store.bought.used, 1);
+});
+
 test('the admin has no limit and is not counted', async () => {
   const service = fakeService({ admin: true, used: { device: 4, person: 4 } });
   service.person = ANNA;
@@ -195,7 +232,7 @@ test('nobody, or an address that is not confirmed, gets no sheet', async () => {
   assert.equal(account.state.phase, 'in');
   assert.equal(await account.take(hex('1')), 'yes');
   await service.log(null);
-  assert.deepEqual({ ...account.state }, { phase: 'out', email: '', admin: false, left: 0, limit: '' });
+  assert.deepEqual({ ...account.state }, { phase: 'out', email: '', admin: false, left: 0, limit: '', bought: 0 });
 });
 
 test('a line that drops for a moment goes unnoticed; a longer one says so, and it goes on afterwards', async () => {

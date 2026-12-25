@@ -16,12 +16,20 @@ service cloud.firestore {
     function verified() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
-    /** The song that this request counts, as this person's document will say. */
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    /** Whether this request counts this song: as a free one, or as one that was paid for. */
+    function counts(song, place) {
+      let one = getAfter(/databases/$(database)/documents/$(place)/$(request.auth.uid));
+      return one != null && one.data.at == request.time && one.data.song == song;
+    }
+    /** The free song that this request counts, as this person's document will say. */
     function counted() {
       return getAfter(/databases/$(database)/documents/people/$(request.auth.uid)).data;
     }
 
-    // One new song is one request that writes four documents together: the person, the song, the device and
+    // One new free song is one request that writes four documents together: the person, the song, the device and
     // the network. Each checks that the others are there, so none can be left out.
     match /people/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -47,8 +55,116 @@ service cloud.firestore {
           && song.matches('[0-9a-f]{64}')
           && request.resource.data.keys().hasOnly(['at'])
           && request.resource.data.at == request.time
-          && counted().at == request.time && counted().song == song;
+          && (counts(song, 'people') || counts(song, 'bought'));
       }
+
+      // The sheets that this person has made, to open them on every device: a card for the list, and the sheet.
+      match /cards/{song} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if verified() && isMe(uid) && hasSong(song)
+          && request.resource.data.name is string && request.resource.data.name.size() <= 200
+          && request.resource.data.size() <= 12;
+      }
+      match /sheets/{song} {
+        allow get, delete: if isMe(uid);
+        allow create, update: if verified() && isMe(uid) && hasSong(song)
+          && request.resource.data.data is bytes && request.resource.data.size() <= 6;
+      }
+      function hasSong(song) {
+        return song.matches('[0-9a-f]{64}')
+          && (isAdmin() || exists(/databases/$(database)/documents/people/$(uid)/songs/$(song)));
+      }
+    }
+
+    // ---- Songs that are paid for ----
+    // What is for sale, and the bank account for the money: the admin sets it on the page.
+    match /shop/open {
+      allow get: if isAdmin() || isCashier() || (verified() && resource.data.on == true);
+      allow create, update: if isAdmin();
+    }
+    // The cashier is the small server that hears from SePay when money came (server/sepay.js). The admin's page makes
+    // its account. Everyone may see which one it is; its key is not here, only a mark to know it by.
+    match /shop/hook {
+      allow get: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    function isCashier() {
+      return request.auth != null
+        && request.auth.uid == get(/databases/$(database)/documents/shop/hook).data.uid;
+    }
+
+    // The code in the message of a payment says who has paid. Each person has one, and keeps it.
+    match /codes/{code} {
+      allow get: if isAdmin() || isCashier();
+      allow create: if verified()
+        && code.matches('NOC[2-9A-HJKMNP-Z]{5}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/orders/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/orders/$(request.auth.uid)).data.code == code;
+    }
+
+    // What a person wants to buy. The admin looks for the code in the messages of the bank.
+    match /orders/{uid} {
+      allow get: if isMe(uid) || isAdmin() || isCashier();
+      allow list: if isAdmin();
+      allow create: if verified() && isMe(uid) && fair()
+        && getAfter(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == uid;
+      allow update: if isAdmin()
+        || (verified() && isMe(uid) && fair() && request.resource.data.code == resource.data.code)
+        || (isCashier() && request.resource.data.state == 'paid' && request.resource.data.paid == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'paid']));
+
+      function fair() {
+        let now = request.resource.data;
+        let shop = get(/databases/$(database)/documents/shop/open).data;
+        return now.keys().hasOnly(['code', 'email', 'songs', 'price', 'state', 'at'])
+          && now.at == request.time
+          && now.email == request.auth.token.email
+          && now.state in ['open', 'sent'] // sent: this person says that the money is on its way
+          && shop.on == true
+          && now.songs is int && now.songs > 0 && now.songs <= 100 * shop.songs && now.songs % shop.songs == 0
+          && now.price is int && now.price * shop.songs == now.songs * shop.price;
+      }
+    }
+
+    // The songs that were paid for. The admin adds some, or the cashier in one request with the payment, which counts
+    // once. One song is used in one request with its mark above.
+    match /bought/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow create: if isAdmin() || (isCashier() && paidFor(0));
+      allow update: if isAdmin()
+        || (verified() && isMe(uid) && oneSongLess())
+        || (isCashier() && paidFor(resource.data.get('songs', 0)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['songs', 'last']));
+
+      function paidFor(before) {
+        let now = request.resource.data;
+        let slip = getAfter(/databases/$(database)/documents/payments/$(now.last)).data;
+        return !exists(/databases/$(database)/documents/payments/$(now.last))
+          && slip.at == request.time && slip.uid == uid && now.songs == before + slip.songs;
+      }
+
+      function oneSongLess() {
+        let now = request.resource.data;
+        return now.diff(resource.data).affectedKeys().hasOnly(['used', 'song', 'at'])
+          && now.at == request.time
+          && now.used == resource.data.get('used', 0) + 1
+          && now.used <= resource.data.songs
+          && !exists(/databases/$(database)/documents/people/$(uid)/songs/$(now.song))
+          && getAfter(/databases/$(database)/documents/people/$(uid)/songs/$(now.song)).data.at == request.time;
+      }
+    }
+
+    // The books: each payment that the admin or the cashier has seen. songs = 0: the admin has to look at it.
+    match /payments/{payment} {
+      allow read, update: if isAdmin();
+      allow get: if isCashier();
+      allow create: if isAdmin() || (isCashier()
+        && payment.matches('sepay-[0-9]+-[0-9A-Za-z]*')
+        && request.resource.data.keys().hasOnly(['uid', 'code', 'songs', 'price', 'at'])
+        && request.resource.data.at == request.time
+        && request.resource.data.songs is int && request.resource.data.songs >= 0
+        && request.resource.data.price is int && request.resource.data.price > 0);
     }
 
     match /devices/{device} {
