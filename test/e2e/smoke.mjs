@@ -414,6 +414,26 @@ const PARTS = {
     await page.click('#tx-beat-auto');
     await page.waitForFunction((bpm) => parseInt(document.querySelector('#tx-tempo').placeholder, 10) === bpm, auto, { timeout: TIMEOUT });
     check(true, 'and back to the automatic beat');
+    check(await page.isHidden('#tx-beat-doubt'), 'the beat of the Canon is clear');
+    // The same notes, each a little too early or too late: no beat can be heard, and the page says so.
+    await page.route(/example\/canon\.json/, async (route) => {
+      const song = await (await route.fetch()).json();
+      let seed = 3;
+      for (const x of song.notes) {
+        seed = (seed * 16807) % 2147483647;
+        const by = 0.4 * (seed / 2147483647 - 0.5);
+        x.start = Math.max(0, x.start + by);
+        x.end = Math.max(x.start + 0.05, x.end + by);
+      }
+      song.notes.sort((a, b) => a.start - b.start);
+      await route.fulfill({ json: song });
+    });
+    await page.click('#tx-new');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.waitForSelector('#tx-beat-doubt:not([hidden])', { timeout: TIMEOUT });
+    check(await page.$eval('#tx-beat-open', (el) => el.classList.contains('primary')), 'where the beat is doubtful the page offers to tap it');
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'and that fits on a phone');
   },
 
   async jazzier({ base, open, check }) {

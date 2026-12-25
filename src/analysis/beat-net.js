@@ -300,22 +300,35 @@ function evenly(read, free, range) {
   return (slower.score > row.score + PROOF ? slower : row).beats;
 }
 
+/** What the network said about a part of a performance. @param {[number, number]} part from, to in seconds */
+function partOf(read, part) {
+  read.parts ??= new Map();
+  if (!read.parts.has(part)) {
+    const from = read.t.findIndex((t) => t >= part[0]);
+    const to = read.t.findLastIndex((t) => t <= part[1]) + 1;
+    const cut = (list, by = 1) => (from < 0 ? list.slice(0, 0) : list.slice(from * by, to * by));
+    read.parts.set(part, { t: cut(read.t), beat: cut(read.beat), bar: cut(read.bar), toEnd: cut(read.toEnd), period: cut(read.period, PERIODS.length) });
+  }
+  return read.parts.get(part);
+}
+
 /**
  * The beats of a performance as the network hears them, or null where there is too little to go by.
  * @param {Note[]} notes
  * @param {ReturnType<typeof createBeatNet>} net
- * @param {{bpm?:number, of?:object}} [opts] bpm = the tempo, when it is known; of = the performance the notes come
- *   from: the network listens to it only once
+ * @param {{bpm?:number, of?:object, part?:[number, number]}} [opts] bpm = the tempo, when it is known; of = the
+ *   performance the notes come from: the network listens to it only once; part = only from here to there (seconds)
  * @returns {{bpm:number, beats:number[], fit:number}|null} bpm = the usual tempo of these beats, fit = how well they
  *   fit, for each second of music
  */
-export function hearBeats(notes, net, { bpm, of = notes } = {}) {
+export function hearBeats(notes, net, { bpm, of = notes, part } = {}) {
   let read = said.get(of);
   if (!read) {
     read = net.read(notes);
     read.toEnd = toLastChord(read, notes);
     said.set(of, read);
   }
+  if (part) read = partOf(read, part);
   if (read.t.length < FEWEST) return null;
   read.free ??= beatPath(read); // at the tempo it hears itself
   let row = read.free;
@@ -329,7 +342,7 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
   if (row.beats.length < 4) return null;
   const beats = [...evenly(read, row, range)];
   const usual = usualGap(beats);
-  const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
+  const [first, last] = part ?? [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
   while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);
   while (beats.at(-1) + usual < last) beats.push(beats.at(-1) + usual);
   return { bpm: 60 / usual, beats: beats.map((x) => Math.round(x * 1e6) / 1e6), fit: row.score / Math.max(1, read.t.at(-1) - read.t[0]) };
