@@ -604,6 +604,8 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-cmp-help { margin: 0; }
 .tx-score-note { flex-wrap: wrap; }
 .tx-score-note .tx-cmp-help { flex: 1 1 16rem; }
+.tx-beat-doubt { flex: 1 0 100%; margin: 0; max-width: 46rem; }
+.tx-beat-doubt[hidden] { display: none; }
 :is(#tx-bars-open, #tx-beat-open) { flex: 0 1 auto; min-height: 44px; }
 #transcribe:not([data-stage="done"]) :is(#tx-bars-open, #tx-beat-open) { display: none; }
 /* Somebody taps along: nothing else is in the way of the fingers. */

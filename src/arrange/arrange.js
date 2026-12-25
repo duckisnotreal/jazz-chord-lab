@@ -10,6 +10,7 @@ import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo, weighTempos } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
 import { barsSaid, hearBeats, settleTempo } from '../analysis/beat-net.js';
+import { clearBeats } from '../analysis/clear-beat.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { onTime } from '../analysis/laid-back.js';
 import { onTheBeat } from '../analysis/offbeat.js';
@@ -177,17 +178,19 @@ export function arrange(notes, opts = {}) {
   let beats;
   let read = null; // from the chord network
   const steady = onTime(notes); // a tune behind the beat hides where the beat is
-  const hear = (at) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played }) : null);
+  const hear = (at, part) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played, part }) : null);
   const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
   const { given } = opts; // somebody tapped along
-  const heardBeats = given ? null : hear(opts.bpm);
+  const free = given ? null : hear(opts.bpm);
+  const clear = free && !opts.bpm ? clearBeats(free, steady, hear) : { heard: free, at: hear, doubt: false };
+  const heardBeats = clear.heard;
   if (given) ({ bpm, beats } = given);
   else if (heardBeats) {
     ({ bpm, beats } = heardBeats);
     if (opts.net && !opts.bpm) {
       read = look(beats);
       const starts = read.chords.map((s) => s.start);
-      if (starts.length > 2) ({ bpm, beats } = settleTempo(heardBeats, weighTempos(steady, bpm, starts), hear));
+      if (starts.length > 2) ({ bpm, beats } = settleTempo(heardBeats, weighTempos(steady, bpm, starts), clear.at));
       if (beats !== heardBeats.beats) read = null;
     }
     bpm = opts.bpm ?? bpm;
@@ -238,5 +241,5 @@ export function arrange(notes, opts = {}) {
 
   const { melody, voicing, bass } = parts(steady, split, opts.handsNet);
   const bars = given ? { beats, bar: given.bar } : findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
-  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given) };
+  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given), doubt: clear.doubt };
 }

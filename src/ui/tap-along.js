@@ -11,7 +11,7 @@ const PULSE = 120; // ms
  *   the song; onAutomatic: back to the beat that the site finds itself
  */
 export function createTapAlong($, { start, stop, heardAt, onTaps, onAutomatic }) {
-  const ui = { open: $('tx-beat-open'), box: $('tx-beat'), say: $('tx-beat-say'), pad: $('tx-beat-pad'), word: $('tx-beat-word'), count: $('tx-beat-count'), done: $('tx-beat-done'), auto: $('tx-beat-auto'), cancel: $('tx-beat-cancel') };
+  const ui = { open: $('tx-beat-open'), doubt: $('tx-beat-doubt'), box: $('tx-beat'), say: $('tx-beat-say'), pad: $('tx-beat-pad'), word: $('tx-beat-word'), count: $('tx-beat-count'), done: $('tx-beat-done'), auto: $('tx-beat-auto'), cancel: $('tx-beat-cancel') };
   let taps = null; // null: the music does not play yet
   let tapped = false; // the sheet has a tapped beat
 
@@ -86,16 +86,23 @@ export function createTapAlong($, { start, stop, heardAt, onTaps, onAutomatic })
     ended() {
       if (taps && taps.length >= FEWEST) finish();
     },
-    /** A new sheet. @param {{given:boolean, can:boolean}} sheet given: it has a tapped beat; can: there is something to tap along with */
-    take({ given, can }) {
+    /**
+     * A new sheet.
+     * @param {{given:boolean, can:boolean, doubt:boolean}} sheet given: it has a tapped beat; can: there is something to tap
+     *   along with; doubt: the beat was hard to hear
+     */
+    take({ given, can, doubt }) {
       tapped = given;
       ui.open.hidden = !can;
+      ui.doubt.hidden = !(can && doubt && !given);
+      ui.open.classList.toggle('primary', !ui.doubt.hidden);
       if (!taps) show();
     },
     clear() {
       toggle(false);
       tapped = false;
       ui.open.hidden = true;
+      ui.doubt.hidden = true;
     },
   };
 }

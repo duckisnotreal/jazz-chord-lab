@@ -195,6 +195,7 @@ export const ENTRIES = [
   ['Tempo, name and more downloads', 'Tốc độ, tên và tải về khác'],
   ['Fix the barlines', 'Sửa vạch nhịp'],
   ['Tap the beat', 'Gõ theo nhịp'],
+  ['The beat was hard to hear in this song. If the rhythm looks wrong, tap the beat once along with the music, and the sheet is written again with it.', 'Bài này khó nghe ra nhịp. Nếu tiết tấu trông không đúng, hãy gõ nhịp theo nhạc một lần, bản nhạc sẽ được viết lại theo nhịp của bạn.'],
   ['If the beat is wrong, press Start and tap along with the music on every beat. Begin with a beat 1.', 'Nếu nhịp bị sai, hãy bấm Bắt đầu rồi gõ theo nhạc ở mỗi phách. Hãy bắt đầu từ phách 1.'],
   ['Tap on every beat until the end, or as far as you like.', 'Gõ vào mỗi phách cho đến hết bài, hoặc đến đâu tùy bạn.'],
   ['Tap at least 4 beats.', 'Hãy gõ ít nhất 4 phách.'],
