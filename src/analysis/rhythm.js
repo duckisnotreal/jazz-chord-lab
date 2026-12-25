@@ -3,6 +3,9 @@
 export const DIVISIONS = 12; // per quarter note
 const LONE_TRIPLET = 1.2; // extra cost of a triplet for a single offbeat note
 const SWING_MIN = 0.57; // offbeats later than this share of the beat are swung
+const STRAIGHT = 0.54; // offbeats before this are straight eighths
+const SOME = 0.25; // of the offbeats: where so many are straight, the late ones are triplets that are meant
+const FULL = 1; // beats with a whole triplet for each beat with one late offbeat: so many make a piece in triplets
 const DOTTED = 0.715; // and later than this they are dotted: three to one
 
 /** Slots a beat can be divided into, plainest first, with a cost for the harder ones. */
@@ -44,19 +47,37 @@ export function beatTime(beats, bpm, earliest) {
   };
 }
 
-/** Where the offbeats fall: 0.5 for straight eighths, about 0.6-0.7 when swung. */
-export function offbeat(positions) {
+/** What is struck inside each beat, as parts of it. @returns {number[][]} */
+function insides(positions) {
   const byBeat = new Map();
   for (const p of positions) {
     const beat = Math.floor(p + 0.15);
     const f = p - beat;
     if (f > 0.15) byBeat.set(beat, [...(byBeat.get(beat) ?? []), f]);
   }
-  const offs = [...byBeat.values()].filter((fs) => fs.length === 1 && fs[0] > 0.4 && fs[0] < 0.76).map((fs) => fs[0]);
+  return [...byBeat.values()];
+}
+
+const single = (beats) => beats.filter((fs) => fs.length === 1 && fs[0] > 0.4 && fs[0] < 0.76).map((fs) => fs[0]);
+
+/** Where the offbeats fall: 0.5 for straight eighths, about 0.6-0.7 when swung. */
+export function offbeat(positions) {
+  const offs = single(insides(positions));
   if (offs.length < 3) return 0.5;
   offs.sort((a, b) => a - b);
   const mid = offs[offs.length >> 1];
   return mid >= SWING_MIN && mid < DOTTED ? mid : 0.5;
+}
+
+/** The same, but 0.5 too for a piece with triplets that only looks like swing: it has straight eighths as well, or whole triplets all the time. */
+export function swung(positions) {
+  const off = offbeat(positions);
+  if (off === 0.5) return off;
+  const beats = insides(positions);
+  const offs = single(beats);
+  const near = (fs, at) => fs.some((f) => Math.abs(f - at) < 0.07);
+  const whole = beats.filter((fs) => near(fs, 1 / 3) && near(fs, 2 / 3)).length;
+  return offs.filter((f) => f < STRAIGHT).length > SOME * offs.length || whole > FULL * offs.length ? 0.5 : off;
 }
 
 /**
@@ -103,39 +124,38 @@ export function snapper(positions, off) {
 
 // All strikes of a song together. One by one they go to the nearest place, and where the beat is off by a hair, four even
 // notes become a crooked triplet. What a musician means is the time from strike to strike, and each hand is read by itself.
-const T = globalThis.RH ?? {};
-const PLACE = T.PLACE ?? 0.17; // of a beat: so far a strike may easily be from its place
-const STEP = T.STEP ?? 0.1; // of a beat: so far the time between two strikes may easily be from the written one
+const PLACE = 0.17; // of a beat: so far a strike may easily be from its place
+const STEP = 0.1; // of a beat: so far the time between two strikes may easily be from the written one
 const LOOSE = 0.06; // more of it for each beat between them: the tempo breathes
 const REACH = 0.42; // of a beat: places that are tried
-const OTHER = T.OTHER ?? 0.5; // what the time since the strike before counts for, when the other hand played it
+const OTHER = 0.5; // what the time since the strike before counts for, when the other hand played it
 const LONE = 1.2; // extra cost of a triplet for a single strike between the beats
 const FASTEST = 0.055; // s: nobody plays an even row faster than this
 // Two strikes of one hand in one place are a rolled chord, or a small note and its note. The more time between them, the less likely.
-const LOST = T.LOST ?? 6;
+const LOST = 6;
 const AT_ONCE = 0.05; // s
 const LATER = 0.08; // s: so much more costs LOST
 const LOST_MOST = 2; // times LOST
-const APART = T.APART ?? 0.06; // s: so far apart two hands may easily be that are written together
+const APART = 0.06; // s: so far apart two hands may easily be that are written together
 const HOPELESS = 16; // so much harder than the best reading so far: not followed any further
 /** The ways to divide a beat, plainest first: the places in it that are used, how hard it is to read, how usual it is. */
 const KINDS = [
   { at: [0], hard: 0, usual: 0 },
   { at: [0, 6], hard: 0.3, usual: 0 },
   { at: [0, 4, 8], hard: 1.3 + LONE, usual: 0.5 },
-  { at: [0, 3, 6, 9], hard: T.D3 ?? 2, usual: 1 },
-  { at: [0, 2, 4, 6, 8, 10], hard: T.D4 ?? 3, usual: 0.15 },
-  { at: [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5], hard: T.D5 ?? 6, usual: 0.1 },
-  { at: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], hard: T.D6 ?? 8, usual: 0.03 },
+  { at: [0, 3, 6, 9], hard: 2, usual: 1 },
+  { at: [0, 2, 4, 6, 8, 10], hard: 3, usual: 0.15 },
+  { at: [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5], hard: 6, usual: 0.1 },
+  { at: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], hard: 8, usual: 0.03 },
 ];
 const PLAIN = 2; // the kinds before this one say nothing about the others
 const TRIPLET = 2;
 const SWUNG = 3; // swung: only the kinds before this one, sixteenths are written as triplets
 const WINDOW = 6; // beats: how far around a beat its neighbours count
-const NEIGHBOUR = T.NEIGHBOUR ?? 0.5; // what the other hand says about this one
-const SECOND = T.SECOND ?? 0.35; // of its cost: the easier hand
-const AGAINST = T.AGAINST ?? 1; // two against three
-const CLASH = T.CLASH ?? 3; // other rhythms that do not fit together
+const NEIGHBOUR = 0.5; // what the other hand says about this one
+const SECOND = 0.35; // of its cost: the easier hand
+const AGAINST = 1; // two against three
+const CLASH = 3; // other rhythms that do not fit together
 const PASSES = 3;
 const PLACES = [...new Set(KINDS.flatMap((k) => k.at))].sort((a, b) => a - b);
 const N = KINDS.length;

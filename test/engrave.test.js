@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanNotes } from '../src/analysis/clean.js';
 import { trackBeats, holdBass } from '../src/analysis/beats.js';
-import { offbeat, snapper, together } from '../src/analysis/rhythm.js';
+import { offbeat, snapper, swung as swingIn, together } from '../src/analysis/rhythm.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { engrave, pieces, MEASURE } from '../src/export/engrave.js';
 import { handVoices } from '../src/export/hand-voices.js';
@@ -400,6 +400,15 @@ test('together: in a song of sixteenths uneven ones stay sixteenths, and a slide
   const slide = [...at.filter((p) => p !== 6.25), 6.25, 6.38, 6.44].sort((a, b) => a - b); // into the note on the half
   const read = together(slide, 0.5, 56).snap;
   assert.deepEqual([6, 6.25, 6.38, 6.44, 6.5, 6.75].map((p) => read.get(p) / 12), [6, 6.25, 6.5, 6.5, 6.5, 6.75]);
+});
+
+test('swung: a piece in triplets is no swing', () => {
+  const beats = (list) => list.flatMap((at, b) => at.map((p) => b + p));
+  const jazz = beats(Array.from({ length: 16 }, (_, b) => (b % 5 === 4 ? even(3) : [0, 0.6 + 0.01 * (b % 7)])));
+  assert.ok(swingIn(jazz) > 0.6);
+  assert.equal(swingIn(beats(Array.from({ length: 16 }, (_, b) => (b % 3 ? even(3) : [0, 2 / 3])))), 0.5);
+  assert.equal(swingIn(beats(Array.from({ length: 16 }, (_, b) => (b % 3 ? [0, 2 / 3] : [0, 0.5])))), 0.5);
+  assert.equal(swingIn([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]), 0.5);
 });
 
 test('any places in a beat give whole bars and complete triplets', () => {
