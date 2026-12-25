@@ -2,6 +2,8 @@
 // of the performance, with what comes before and after it, and says how likely it is on the
 // beat and how long a beat is there. beatPath then draws the likeliest row of beats through
 // all strikes, so a player who waits or hurries is followed, and one odd strike changes nothing.
+import { createRecurrent } from './recurrent.js';
+
 /** @typedef {import('../arrange/arrange.js').Note} Note */
 
 const JOIN = 0.035; // seconds; notes this close are one strike
@@ -98,53 +100,10 @@ export function strikes(notes) {
   return { t, rows };
 }
 
-const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-
-/** The sum of a[i] * b[i] over `n` numbers from places `p` and `q`; four at a time is three times as fast. */
-function dot(a, p, b, q, n) {
-  let s0 = 0;
-  let s1 = 0;
-  let s2 = 0;
-  let s3 = 0;
-  let i = 0;
-  for (; i + 3 < n; i += 4) {
-    s0 += a[p + i] * b[q + i];
-    s1 += a[p + i + 1] * b[q + i + 1];
-    s2 += a[p + i + 2] * b[q + i + 2];
-    s3 += a[p + i + 3] * b[q + i + 3];
-  }
-  for (; i < n; i++) s0 += a[p + i] * b[q + i];
-  return s0 + s1 + s2 + s3;
-}
-
 /** @param {{width:number, tensors:Record<string, Float32Array>}} model */
-export function createBeatNet({ width: H, tensors }) {
-  const W = Object.fromEntries(Object.entries(tensors).map(([name, a]) => [name, Float64Array.from(a)])); // faster than single precision here
+export function createBeatNet(model) {
   const OUT = 2 + PERIODS.length;
-  /** One direction of a gated recurrent layer, over rows of `inputs` numbers. */
-  const recurrent = (x, inputs, n, name, backward, out, at) => {
-    const wi = W[`${name}.i`];
-    const wh = W[`${name}.h`];
-    const bi = W[`${name}.bi`];
-    const bh = W[`${name}.bh`];
-    const h = new Float64Array(H);
-    const own = new Float64Array(3 * H);
-    const past = new Float64Array(3 * H);
-    for (let step = 0; step < n; step++) {
-      const r = backward ? n - 1 - step : step;
-      for (let j = 0; j < 3 * H; j++) {
-        own[j] = bi[j] + dot(wi, j * inputs, x, r * inputs, inputs);
-        past[j] = bh[j] + dot(wh, j * H, h, 0, H);
-      }
-      for (let j = 0; j < H; j++) {
-        const reset = sigmoid(own[j] + past[j]);
-        const keep = sigmoid(own[H + j] + past[H + j]);
-        const fresh = Math.tanh(own[2 * H + j] + reset * past[2 * H + j]);
-        h[j] = (1 - keep) * fresh + keep * h[j];
-        out[r * 2 * H + at + j] = h[j];
-      }
-    }
-  };
+  const net = createRecurrent(model, INPUTS, OUT);
   return {
     /**
      * @param {Note[]} notes
@@ -154,23 +113,12 @@ export function createBeatNet({ width: H, tensors }) {
     read(notes) {
       const { t, rows: seen } = strikes(notes);
       const n = t.length;
-      const rows = Float64Array.from(seen, (v, i) => (v - W.mean[i % INPUTS]) / W.std[i % INPUTS]);
-      let x = new Float64Array(n * H);
-      for (let r = 0; r < n; r++) for (let j = 0; j < H; j++) x[r * H + j] = Math.max(0, W.inb[j] + dot(W.in, j * INPUTS, rows, r * INPUTS, INPUTS));
-      let inputs = H;
-      for (const layer of ['a', 'b']) {
-        const y = new Float64Array(n * 2 * H);
-        recurrent(x, inputs, n, `${layer}f`, false, y, 0);
-        recurrent(x, inputs, n, `${layer}b`, true, y, H);
-        x = y;
-        inputs = 2 * H;
-      }
+      const said = net(seen);
       const beat = new Float32Array(n);
       const bar = new Float32Array(n);
       const period = new Float32Array(n * PERIODS.length);
-      const o = new Float64Array(OUT);
       for (let r = 0; r < n; r++) {
-        for (let j = 0; j < OUT; j++) o[j] = W.outb[j] + dot(W.out, j * 2 * H, x, r * 2 * H, 2 * H);
+        const o = said.subarray(r * OUT, (r + 1) * OUT);
         beat[r] = o[0];
         bar[r] = o[1];
         const top = Math.max(...o.subarray(2));
