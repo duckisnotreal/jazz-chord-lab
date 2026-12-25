@@ -63,7 +63,6 @@ function breakLines({ MusicSystemBuilder: { prototype } }) {
     const room = (from, to) => width - CLEF - SIGN * signs[from] - (from ? 0 : METER) - BARLINE * (to - from + 1) - (parts[to + 1] ? SIGN * (signs[to] + signs[to + 1]) : 0);
     const starts = new Set(evenLines(bars.map((staves) => Math.max(...staves.map((m) => m.minimumStaffEntriesWidth))), room, parts));
     bars.forEach((staves, i) => (staves[0].parentSourceMeasure.printNewSystemXml = starts.has(i)));
-    globalThis.PLAN = [...starts];
     return build.call(this);
   };
 }

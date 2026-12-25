@@ -350,7 +350,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   const prepare = () => {
     small ??= (async () => {
       const began = performance.now();
-      const networks = Promise.all(['chords', 'beat'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
+      const networks = Promise.all(['chords', 'beat', 'hands'].map((name) => networkReady(name).catch(() => false))); // a sheet can be made without them
       await loadEngine();
       state.ready = true;
       await networks;

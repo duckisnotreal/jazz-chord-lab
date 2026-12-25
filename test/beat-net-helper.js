@@ -1,13 +1,19 @@
-// The trained beat network, read from disk.
+// The trained small networks, read from disk.
 import { readFileSync } from 'node:fs';
-import { unpackBeatNet } from '../src/analysis/beat-model.js';
+import { createBeatNet } from '../src/analysis/beat-net.js';
+import { unpackModel } from '../src/analysis/recurrent-model.js';
+import { createHandsNet } from '../src/arrange/hands-net.js';
 
-let net;
-export function beatNet() {
-  if (!net) {
-    const read = (name) => readFileSync(new URL(`../src/analysis/${name}`, import.meta.url));
-    const bin = read('beat-model.bin');
-    net = unpackBeatNet(JSON.parse(read('beat-model.json')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
-  }
-  return net;
+function reader(path, create) {
+  let net;
+  return () => {
+    if (!net) {
+      const read = (end) => readFileSync(new URL(`../src/${path}${end}`, import.meta.url));
+      const bin = read('.bin');
+      net = create(unpackModel(JSON.parse(read('.json')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)));
+    }
+    return net;
+  };
 }
+export const beatNet = reader('analysis/beat-model', createBeatNet);
+export const handsNet = reader('arrange/hands-model', createHandsNet);

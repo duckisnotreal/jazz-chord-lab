@@ -164,8 +164,8 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, others?:Note[][]}} [opts] net = the
- *   chord network (createChordNet), beatNet = the beat network (createBeatNet), heard = everything the model heard,
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, handsNet?:any, others?:Note[][]}} [opts] net = the
+ *   chord network (createChordNet), beatNet = the beat network (createBeatNet), handsNet = the one for the hands (createHandsNet), heard = everything the model heard,
  *   before cleaning: faint chord notes still help to name chords, others = the same music as another ear heard it: a
  *   second opinion for the chords
  * @returns {Arrangement}
@@ -235,7 +235,7 @@ export function arrange(notes, opts = {}) {
     key = mainKey(keys, chords.at(-1).end);
   }
 
-  const { melody, voicing, bass } = parts(steady, split);
+  const { melody, voicing, bass } = parts(steady, split, opts.handsNet);
   const bars = findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
   return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats) };
 }
