@@ -267,7 +267,7 @@ const spend = (p, used, id = hash(randomUUID()), more = {}) => [
   const a = newcomer();
   const b = newcomer();
   const id = hash(randomUUID());
-  const card = (p, song = id, name = 'Đêm Đông') => put(`people/${p.uid}/cards/${song}`, { name });
+  const card = (p, song = id, name = 'Đêm Đông', more = {}) => put(`people/${p.uid}/cards/${song}`, { name, ...more });
   const sheet = (p, size = 50) => ({ update: { name: `${ROOT}/people/${p.uid}/sheets/${id}`, fields: { data: { bytesValue: Buffer.alloc(size, 7).toString('base64') } } } });
   check(!(await commit(a.who, [card(a)])), 'no card for a song that was not counted');
   check(await commit(a.who, song({ uid: a.uid, device: randomUUID(), id })), 'a song');
@@ -276,6 +276,10 @@ const spend = (p, used, id = hash(randomUUID()), more = {}) => [
   check(!(await read(b.who, `people/${a.uid}/cards`)).ok && !(await read(b.who, `people/${a.uid}/sheets/${id}`)).ok, 'not by others');
   check(!(await commit(b.who, [card(a)])) && !(await commit(b.who, [{ delete: `${ROOT}/people/${a.uid}/cards/${id}` }])), 'who cannot change or delete it either');
   check(!(await commit(a.who, [card(a, id, 'x'.repeat(201))])) && !(await commit(a.who, [card(a, id, 5)])), 'a name is a short text');
+  check(await commit(a.who, [card(a, id, 'Nắng ấm', { named: 5, seconds: 240, bpm: 96, ear: 'close', made: 1, changed: 5, paper: 1 })]), 'a whole card');
+  for (const [more, what] of [[{ diary: 'x' }, 'nothing else'], [{ ear: 'x'.repeat(900) }, 'no long text'], [{ bpm: 'x'.repeat(900) }, 'no text for a number'], [{ gone: 'x'.repeat(900) }, 'or for a yes']]) {
+    check(!(await commit(a.who, [card(a, id, 'Nắng ấm', more)])), `a card holds ${what}`);
+  }
   check(!(await commit(a.who, [put(`people/${a.uid}/sheets/${id}`, { data: 'text' })])), 'a sheet is packed');
   check(await commit(a.who, [{ delete: `${ROOT}/people/${a.uid}/cards/${id}` }, { delete: `${ROOT}/people/${a.uid}/sheets/${id}` }]), 'its owner can delete it');
   const admin = newcomer('admin@example.com');

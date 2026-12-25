@@ -3,9 +3,9 @@
 
 /**
  * @typedef {{owner:string, id:string, name:string, seconds:number, bpm:number, ear:string, made:number, changed:number,
- *   paper:number, newCard?:boolean, newPaper?:boolean, gone?:boolean}} Kept
- *   made, changed, paper: when the sheet was first made, when anything of it changed, and which version of the sheet
- *   itself it is, in ms; newCard, newPaper, gone: what the account does not know yet
+ *   paper:number, named?:number, newCard?:boolean, newPaper?:boolean, gone?:boolean}} Kept
+ *   made, changed, paper, named: when the sheet was first made, when anything of it changed, which version of the sheet
+ *   itself it is, and when the name was given by hand, in ms; newCard, newPaper, gone: what the account does not know yet
  */
 
 const DATABASE = 'noctave-sheets';
@@ -19,7 +19,10 @@ const open = () => {
     request.result.createObjectStore('cards', { keyPath: ['owner', 'id'] });
     request.result.createObjectStore('papers');
   };
-  return done(request);
+  return done(request).then((base) => {
+    base.onversionchange = () => base.close(); // a newer page in another tab must not wait for this one
+    return base;
+  });
 };
 
 /** Without storage (some private windows): kept until the page is closed. */
@@ -57,7 +60,7 @@ export function deviceStore() {
       const transaction = (await base).transaction(['cards', 'papers'], mode);
       const finished = new Promise((resolve, reject) => {
         transaction.oncomplete = resolve;
-        transaction.onabort = transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = transaction.onerror = (e) => reject(transaction.error ?? e.target.error); // an error comes before the transaction knows of it
       });
       const answer = await work(transaction.objectStore('cards'), transaction.objectStore('papers'));
       await finished;

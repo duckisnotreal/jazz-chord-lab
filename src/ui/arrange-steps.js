@@ -6,9 +6,11 @@ import { arrange } from '../arrange/arrange.js';
 import { verifyArrangement } from '../arrange/verify.js';
 import { within } from '../hear/download.js';
 import { createLive } from '../hear/live.js';
+import { asKept } from '../library/pack.js';
 import { loadChordNet } from '../music/chord-model.js';
 
 /** @typedef {{pcm:Float32Array, sr:number, tune?:number}} Source */
+/** @typedef {{notes?:any[], others:any[][]}} Cleaned without stray notes; notes: only where they had to be cleaned */
 
 // How long the two networks (for the beat and the chords) may still be loading before rules do their work, in ms.
 const LIVE_PATIENCE = 1500;
@@ -37,13 +39,19 @@ export function createSteps() {
   return {
     /**
      * @param {Source} src
-     * @param {{notes:any[], notesId:number, close?:boolean, second?:any[], split:number, bpm?:number}} job close: from
-     *   a piano model, which needs no cleaning; second: what the quick ear heard, a second opinion for the chords
+     * @param {{notes:any[], notesId:number, close?:boolean, second?:any[], cleaned?:Cleaned, split:number, bpm?:number}} job
+     *   close: from a piano model, which needs no cleaning; second: what the quick ear heard, a second opinion for the
+     *   chords; cleaned: of a sheet from "My sheets", which has no recording any more to clean the notes with
      * @param {()=>void} onCheck when the check starts
-     * @returns the arrangement; missing: the networks that were not there yet, with them a second try can be better
+     * @returns the arrangement; missing: the networks that were not there yet, with them a second try can be better;
+     *   cleaned: to give back when the recording is gone
      */
-    async arrange(src, { notes: heard, notesId, close, second, split, bpm }, onCheck) {
-      if (clean?.id !== notesId) clean = { id: notesId, notes: close ? heard : cleanNotes(heard, src), others: second && src.pcm.length < LONG * src.sr ? [cleanNotes(second, src)] : [] };
+    async arrange(src, { notes: heard, notesId, close, second, cleaned, split, bpm }, onCheck) {
+      if (clean?.id !== notesId) {
+        const others = () => (second && src.pcm.length < LONG * src.sr ? [cleanNotes(second, src)] : []);
+        clean = { id: notesId, ...asKept(cleaned ?? { notes: close ? undefined : cleanNotes(heard, src), others: others() }) };
+        clean.notes ??= heard;
+      }
       const { notes, others } = clean;
       const [net, beats] = await Promise.all([chordNet(), beatNet()]);
       const arr = arrange(notes, { split, bpm, heard, net, beatNet: beats, others });
@@ -51,7 +59,7 @@ export function createSteps() {
       const missing = [...(net ? [] : ['chords']), ...(beats ? [] : ['beat'])];
       // A sheet from "My sheets" has no recording any more to check it against.
       const checked = src.pcm.length ? verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }) : arr;
-      return { ...checked, missing, touched: Boolean(close) };
+      return asKept({ ...checked, missing, touched: Boolean(close), cleaned: { notes: close ? undefined : notes, others } });
     },
     /** Load a network. @param {'chords'|'beat'} name */
     ready: (name) => (name === 'beat' ? loadBeatNet() : loadChordNet()).then(() => true),

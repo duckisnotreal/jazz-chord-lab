@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLibrary } from '../src/library/library.js';
-import { pack, unpack } from '../src/library/pack.js';
+import { asKept, pack, unpack } from '../src/library/pack.js';
 import { memoryStore } from '../src/library/store.js';
 
 const ABOUT = { name: 'Autumn', seconds: 61, bpm: 90, ear: 'close' };
@@ -61,6 +61,14 @@ test('a sheet comes back as it was, and parts that were one stay one', async () 
   assert.deepEqual([back.none, back.text, back.empty, back.on, back.pcm], [null, 'F♯m7♭5', [], true, [1, 2]]);
   const large = sheet(3000);
   assert.ok((await pack(large)).length < JSON.stringify(large).length / 3, 'squeezed');
+});
+
+test('asKept: a sheet that is shown is the same when it is opened again', async () => {
+  const note = { start: 1 / 3, end: 2 / 3, midi: 60 };
+  const shown = asKept({ arr: { melody: [note], heard: [note], bpm: 100 / 7, beats: Float32Array.of(0.1, 0.7) }, close: undefined });
+  assert.deepEqual(shown, { arr: { melody: [{ start: 0.33333, end: 0.66667, midi: 60 }], heard: [{ start: 0.33333, end: 0.66667, midi: 60 }], bpm: 14.28571, beats: [0.1, 0.7] }, close: undefined });
+  assert.equal(shown.arr.melody[0], shown.arr.heard[0], 'one note stays one note');
+  assert.deepEqual((await unpack(await pack(shown))).arr, shown.arr);
 });
 
 test('without the browser\'s help it is only not squeezed', async (t) => {
@@ -190,4 +198,99 @@ test('another person logs in while a sheet is on its way', async () => {
   await keeping;
   assert.deepEqual(names(), [], 'it does not land with someone else');
   assert.equal((await store.cards('binh')).length, 0);
+});
+
+test('changed on two devices that had not heard of each other: the newer name and the newer sheet', async () => {
+  const cloud = fakeCloud();
+  const phone = await device(cloud);
+  await phone.library.keep('a', ABOUT, sheet(3));
+  await phone.library.flush();
+  const computer = await device(cloud);
+  // A new sheet here, and a moment later a new name there: it goes to the account first.
+  await computer.library.keep('a', { ...ABOUT, bpm: 180 }, sheet(9));
+  await phone.library.rename('a', 'Mùa thu');
+  await phone.library.flush();
+  await computer.library.flush();
+  await phone.library.refresh();
+  // A new name there, and a new sheet from a page that was open all the time.
+  await phone.library.rename('a', 'Lá mùa thu');
+  await phone.library.flush();
+  await computer.library.keep('a', ABOUT, sheet(5));
+  await computer.library.flush();
+  await phone.library.refresh();
+  for (const { library, names } of [phone, computer, await device(cloud)]) {
+    assert.deepEqual(names(), ['Lá mùa thu']);
+    assert.deepEqual(await library.open('a'), sheet(5));
+    assert.equal(library.get('a').bpm, 90);
+  }
+  // The same recording where the list has not come yet: the name of its file does not count.
+  cloud.line = false;
+  const other = await device(cloud);
+  await other.library.keep('a', { ...ABOUT, name: 'recording 7' }, sheet(6));
+  cloud.line = true;
+  await other.library.flush();
+  assert.deepEqual(other.names(), ['Lá mùa thu']);
+  const { writes } = cloud;
+  for (const { library } of [phone, computer, other, phone]) await library.refresh();
+  assert.equal(cloud.writes, writes, 'and then there is peace');
+});
+
+test('a deleted sheet comes back when it was written again after that, not for a new name', async () => {
+  const cloud = fakeCloud();
+  const phone = await device(cloud);
+  await phone.library.keep('a', ABOUT, sheet(3));
+  await phone.library.flush();
+  const computer = await device(cloud);
+  await phone.library.remove('a');
+  await phone.library.flush();
+  await computer.library.rename('a', 'Still here'); // it has not heard
+  await computer.library.flush();
+  await phone.library.refresh();
+  assert.deepEqual([phone.names(), computer.names(), cloud.papers_.size], [[], [], 0]);
+  await phone.library.keep('a', ABOUT, sheet(3));
+  await phone.library.flush();
+  await computer.library.refresh();
+  await phone.library.remove('a');
+  await phone.library.flush();
+  await computer.library.keep('a', ABOUT, sheet(8));
+  await computer.library.flush();
+  await phone.library.refresh();
+  assert.deepEqual([phone.names(), computer.names()], [['Autumn'], ['Autumn']]);
+  assert.deepEqual(await phone.library.open('a'), sheet(8));
+});
+
+test('a device without room: its sheets get to the account, and it lists those from there', async () => {
+  const cloud = fakeCloud();
+  const computer = await device(cloud);
+  for (const id of ['a', 'b', 'c']) await computer.library.keep(id, { ...ABOUT, name: id }, sheet(3));
+  await computer.library.flush();
+  const full = { ...memoryStore(), save: async () => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); } };
+  const { library, names } = await device(cloud, full);
+  assert.deepEqual(names(), ['c', 'b', 'a']);
+  await library.keep('d', { ...ABOUT, name: 'd' }, sheet(4));
+  assert.deepEqual(await unpack(cloud.papers_.get('d')), sheet(4), 'at once, not in a moment');
+  assert.deepEqual(names(), ['d', 'c', 'b', 'a']);
+  cloud.line = false;
+  assert.deepEqual(await library.open('d'), sheet(4));
+  await assert.rejects(library.keep('e', ABOUT, sheet(5)), 'nowhere: this is not kept');
+});
+
+test('no card in the account for a sheet that is not there, and what was refused is tried again on the next visit', async () => {
+  const cloud = fakeCloud();
+  const { library, store } = await device(cloud);
+  await library.keep('huge', { ...ABOUT, name: 'Huge' }, { text: Array.from({ length: 600_000 }, () => Math.random()) });
+  await library.flush();
+  await library.rename('huge', 'A long evening');
+  await library.flush();
+  assert.equal(cloud.cards_.size, 0);
+  cloud.refuse = true;
+  await library.keep('a', { ...ABOUT, name: 'x'.repeat(300) }, sheet(3));
+  await library.flush();
+  cloud.refuse = false;
+  await library.flush();
+  assert.equal(cloud.writes, 0, 'not again and again');
+  const later = await device(cloud, store);
+  assert.deepEqual([...cloud.papers_.keys()], ['a']);
+  assert.equal(cloud.cards_.get('a').name.length, 200, 'as long as the rules allow');
+  assert.equal(later.library.get('huge').name, 'A long evening');
 });

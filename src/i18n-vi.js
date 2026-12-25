@@ -279,7 +279,9 @@ export const ENTRIES = [
   ['Delete it', 'Xóa'],
   ['Keep it', 'Giữ lại'],
   ['Kept in My sheets.', 'Đã lưu trong Bản nhạc của tôi.'],
+  ['Your earlier sheet of this song stays in My sheets.', 'Bản nhạc trước đây của bài này vẫn còn trong Bản nhạc của tôi.'],
   ['Opening the sheet', 'Đang mở bản nhạc'],
+  ['This browser is too old to open the sheet. Update it, or use another device.', 'Trình duyệt này quá cũ để mở bản nhạc. Hãy cập nhật hoặc dùng thiết bị khác.'],
   ["This sheet is in your account, and it can't be reached. Check your connection.", 'Bản nhạc này nằm trong tài khoản của bạn nhưng chưa kết nối được. Hãy kiểm tra mạng.'],
 
   // Voicings

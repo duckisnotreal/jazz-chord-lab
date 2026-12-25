@@ -27,6 +27,7 @@ import { within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
 import { newSongMark, songMark } from '../account/marks.js';
 import { NO_LIBRARY } from '../library/library.js';
+import { asKept } from '../library/pack.js';
 import { initLibrary } from './library.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -52,6 +53,7 @@ const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the cur
 const LIVE_KEEP = 200; // notes looked back at
 const LIVE_COUNTS = 20; // s of listening after which it counts as a song
 const SHEET = 1; // the form of the sheets that are kept: older ones are written again from their notes
+const EARS = ['quick', 'pocket', 'close']; // the best one last
 const COUNTS_FROM = 10; // notes; a finished song with fewer, a cough or a test, is free
 const SPLIT_LOW = 48; // C3
 const SPLIT_HIGH = 72; // C5
@@ -165,8 +167,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     /** the mark of the song that is listened to live */ song: '', counted: false,
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0, /** the run whose arrangement is on its way */ arranging: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
-    /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string, song:string, seconds:number}|null} song: its mark */ cache: null,
-    /** @type {Arrangement|null} */ arr: null, /** the arrangement that is in "My sheets" */ kept: null, /** @type {ChordSpan[]} */ entries: [],
+    /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string, song:string, seconds:number, owner:string, before?:string, cleaned?:any}|null} song: its mark; owner: whose it is; before: which ear wrote the sheet of an earlier time */ cache: null,
+    /** @type {Arrangement|null} */ arr: null, /** the arrangement that is in "My sheets" */ kept: null, /** the visitor has changed the sheet */ byHand: false, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
     retry: null, /** a recording is being worked on */ working: false,
     split: DEFAULT_SPLIT, bpm: /** @type {number|undefined} */ (undefined), taps: [], tapTimer: 0,
@@ -318,6 +320,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.arrangeId++;
     state.cache = null;
     state.arr = null;
+    state.byHand = false;
     state.entries = [];
     state.selected = null;
     state.liveNotes = [];
@@ -392,9 +395,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     let arr;
     state.arranging = run;
     try {
-      arr = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
+      ({ cleaned: cache.cleaned, ...arr } = await arrangeAndCheck(cache.src, cache, state.split, state.bpm, () => {
         if (run === state.arrangeId) setStatus('Checking against the recording', { progress: 90 });
-      });
+      }));
       if (cache.pedal) arr.pedal = cache.pedal;
     } catch (err) {
       if (run === state.arrangeId) setStatus(`Couldn't arrange the score: ${err.message}`, { error: true, retry: rearrange });
@@ -411,9 +414,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     for (const name of arr.missing) networkReady(name).then(() => cache === state.cache && state.arr?.missing.includes(name) && !state.arranging && rearrange(), () => {});
   };
 
-  /** Everything around the score for a new arrangement. */
-  const present = (found) => {
-    const arr = barFix.take(found);
+  /** Everything around the score for a new arrangement. moves: of its barlines, when it is opened again. */
+  const present = (found, moves) => {
+    const arr = barFix.take(found, moves);
     state.arr = arr;
     state.entries = chartEntries(arr.chords);
     showResults(true);
@@ -452,11 +455,24 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
 
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = (arr, { song, title, seconds, notes, close, second, pedal, src }, ear) => {
+  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, pedal, src, owner, before }, ear) => {
     state.kept = arr;
+    if (owner !== library.owner) return; // someone else has logged in since
+    // The same recording again: the sheet from before may be put right by hand. It gives way to a better ear, or to
+    // changes by hand now, but never to a worse ear.
+    const better = EARS.indexOf(ear) - EARS.indexOf(before);
+    if (before && library.get(song) && (better < 0 || (!better && !state.byHand))) {
+      ui.songKept.textContent = 'Your earlier sheet of this song stays in My sheets.';
+      ui.songKept.hidden = false;
+      return;
+    }
     const about = { name: title, seconds, bpm: Math.round(arr.bpm), ear };
-    library.keep(song, about, { v: SHEET, arr, notes, close, second, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
-      () => state.kept === arr && (ui.songKept.hidden = !library.get(song)),
+    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
+      () => {
+        if (state.kept !== arr) return;
+        ui.songKept.textContent = 'Kept in My sheets.';
+        ui.songKept.hidden = !library.get(song);
+      },
       () => {},
     );
   };
@@ -475,24 +491,26 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     } catch {
       if (run !== state.runId) return;
       setStage('start');
-      setStatus("This sheet is in your account, and it can't be reached. Check your connection.", { error: true, retry: () => openKept(card) });
+      if (typeof DecompressionStream === 'function') setStatus("This sheet is in your account, and it can't be reached. Check your connection.", { error: true, retry: () => openKept(card) });
+      else setStatus('This browser is too old to open the sheet. Update it, or use another device.', { error: true });
       return;
     }
     if (run !== state.runId) return;
-    const { arr, notes, close, second, pedal, tune, split, bpm } = sheet;
-    state.cache = { notes, close, second, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds };
+    const { arr, moves = [], notes, close, second, cleaned, pedal, tune, split, bpm } = sheet;
+    state.cache = { notes, close, second, cleaned, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
     state.split = split;
     ui.split.value = String(split);
     state.bpm = bpm;
     ui.tempo.value = bpm ? String(Math.round(bpm)) : '';
     if (sheet.v === SHEET) {
-      present(arr);
+      present(arr, moves);
       state.kept = state.arr;
       await write(++state.arrangeId);
     } else await rearrange();
     if (run !== state.runId) return;
     setStage('done');
     ui.songEar.textContent = { close: 'Exact version.', pocket: 'Good version.' }[card.ear] ?? '';
+    ui.songKept.textContent = 'Kept in My sheets.';
     ui.songKept.hidden = false;
     root.scrollIntoView();
   };
@@ -502,6 +520,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     if (state.arranging) return;
     const run = ++state.arrangeId;
     state.arr = arr;
+    state.byHand = true;
     if ((await write(run)) && t !== null) compare.seek(t);
   };
 
@@ -535,8 +554,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     try {
       const pcm22 = await toBasicPitchRate(pcm, sr);
       const song = mark || (await songMark(pcm22));
-      const named = library.get(song)?.name; // the same recording again: under the name that it has by now
-      if (named && named !== title) setSong((title = named), pcm.length / sr);
+      const before = library.get(song); // the same recording again: under the name that it has by now
+      if (before?.name && before.name !== title) setSong((title = before.name), pcm.length / sr);
       const goOn = () => runPipeline(pcm, sr, title, song); // after a login: a recording cannot be made again
       const may = await account.may(song, goOn);
       if (stale()) return run;
@@ -559,7 +578,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           setStatus('One moment', { progress: 0 });
         }
         shown = true;
-        state.cache = { notes, close, second, pedal, src, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR };
+        state.cache = { ...asKept({ notes, close, second, pedal }), src, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR, owner: library.owner, before: before?.ear };
         await rearrange();
       };
       let light = null; // what the quick ear heard
@@ -988,7 +1007,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     if (discard) return;
     state.arr = null;
     if (!pcm.length) {
-      state.cache = { notes: [], src: { pcm, sr: BP_SR }, title: '', song: '', seconds: 0 };
+      state.cache = { notes: [], src: { pcm, sr: BP_SR }, title: '', song: '', seconds: 0, owner: library.owner };
       rearrange();
       return;
     }
@@ -1044,7 +1063,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     );
   };
 
-  if (library !== NO_LIBRARY) initLibrary($, library, openKept);
+  if (library !== NO_LIBRARY) {
+    initLibrary($, library, openKept);
+    // Logged out, or someone else is here: the sheet on the page is not for them. Its owner finds it in "My sheets".
+    library.watch(() => state.cache && state.cache.owner !== library.owner && refuse());
+  }
   state.mic = !canCaptureTabAudio();
   ui.steps.hidden = state.mic;
   ui.micSteps.hidden = !state.mic;
@@ -1083,15 +1106,19 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   }
 
   // --- Score controls -----------------------------------------------------------
+  const adjust = () => {
+    state.byHand = true;
+    rearrange();
+  };
   ui.split.addEventListener('change', () => {
     state.split = Number(ui.split.value);
-    rearrange();
+    adjust();
   });
   ui.tempo.addEventListener('change', () => {
     const v = Number(ui.tempo.value);
     state.bpm = ui.tempo.value && v >= MIN_BPM && v <= MAX_BPM ? v : undefined;
     if (!state.bpm) ui.tempo.value = '';
-    rearrange();
+    adjust();
   });
   // Many songs can be counted slow or fast, and one of the two is easier to read.
   for (const [button, by] of [[ui.half, 1 / 2], [ui.double, 2]]) {
@@ -1099,7 +1126,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       state.bpm = Math.round((state.bpm ?? state.arr.bpm) * by); // also when the sheet of the last press is not there yet
       ui.tempo.value = String(state.bpm);
       offerTempos(state.bpm);
-      rearrange();
+      adjust();
     });
   }
   ui.tap.addEventListener('click', () => {
@@ -1111,7 +1138,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       state.bpm = Math.round(bpm);
       ui.tempo.value = String(state.bpm);
       clearTimeout(state.tapTimer);
-      state.tapTimer = setTimeout(rearrange, TAP_SETTLE_MS);
+      state.tapTimer = setTimeout(adjust, TAP_SETTLE_MS);
     }
   });
   ui.print.addEventListener('click', () => window.print());

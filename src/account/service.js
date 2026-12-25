@@ -206,13 +206,16 @@ export async function createService(config) {
       const { docs } = await S.getDocs(S.query(S.collection(db, 'payments'), S.where('songs', '==', 0), S.limit(NEWEST)));
       return docs.map((doc) => ({ id: doc.id, ...doc.data(), at: doc.data().at.toMillis() })).filter((slip) => !slip.done).sort((a, b) => b.at - a.at);
     },
-    /** The admin has looked after a lost payment. @param {{id:string, uid:string}} slip @param {number} [songs] given for it */
-    async settle({ id, uid }, songs = 0) {
-      const batch = S.writeBatch(db);
-      batch.update(S.doc(db, 'payments', id), { done: true, songs: songs || S.deleteField() }); // with 0, lost() would find nothing but old ones one day
-      if (songs) batch.set(S.doc(db, 'bought', uid), { songs: S.increment(songs) }, { merge: true });
-      await batch.commit();
-    },
+    /**
+     * The admin has looked after a lost payment. Nothing happens when that was done before, and only the answer got lost.
+     * @param {{id:string, uid:string}} slip @param {number} [songs] given for it
+     */
+    settle: ({ id, uid }, songs = 0) => S.runTransaction(db, async (write) => {
+      const slip = S.doc(db, 'payments', id);
+      if ((await write.get(slip)).data()?.done) return;
+      write.update(slip, { done: true, songs: songs || S.deleteField() }); // with 0, lost() would find nothing but old ones one day
+      if (songs) write.set(S.doc(db, 'bought', uid), { songs: S.increment(songs) }, { merge: true });
+    }),
     /** Since when SePay is connected; 0 when it is not. */
     connected: async () => (await look('shop', 'hook'))?.at.toMillis() ?? 0,
     /**

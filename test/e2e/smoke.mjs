@@ -830,6 +830,23 @@ const PARTS = {
     await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.5, null, { timeout: 30_000 });
     check(true, 'it plays');
     await page.tap('#tx-cmp-play');
+    // Barlines put right by hand are kept, also when the hands are divided elsewhere after that.
+    const onOne = (xml) => xml.split('<measure ').slice(1).filter((m) => m.includes('<harmony') && m.indexOf('<harmony') < m.indexOf('<note')).length;
+    const changed = async (work) => {
+      const was = await page.getAttribute('#tx-dl-xml', 'href');
+      await work();
+      await page.waitForFunction((old) => document.querySelector('#tx-dl-xml').getAttribute('href') !== old && document.querySelector('#tx-status').hidden, was, { timeout: 30_000 });
+      await page.waitForTimeout(500);
+      return sheet();
+    };
+    await page.tap('#tx-bars-open');
+    const moved = await changed(() => page.tap('#tx-bars-later'));
+    await page.tap('#tx-new');
+    await page.tap('.lib-open');
+    await finished();
+    check((await sheet()) === moved && onOne(moved) !== onOne(before), 'moved barlines are kept');
+    const divided = await changed(() => page.$eval('#tx-split', (el) => { el.value = '72'; el.dispatchEvent(new Event('change', { bubbles: true })); }));
+    check(divided !== moved && onOne(divided) === onOne(moved), 'and stay when the hands are divided elsewhere');
     // The tools work without the recording, too.
     await tools();
     const href = await page.getAttribute('#tx-dl-xml', 'href');
@@ -845,8 +862,13 @@ const PARTS = {
     await finished();
     await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
     check((await page.textContent('#tx-song-name')) === 'Rời Em' && (await page.inputValue('#tx-name')) === 'Rời Em', 'the same recording again comes under its name');
+    check(/^Your earlier sheet/.test(await page.textContent('#tx-song-kept')) && (await sheet()) !== slower, 'and leaves the sheet from before alone');
     await page.tap('#tx-new');
-    check((await names()).length === 1, 'and is not kept twice');
+    check((await names()).length === 1, 'it is not kept twice');
+    await page.tap('.lib-open');
+    await finished();
+    check((await sheet()) === slower, 'what was put right by hand is still there');
+    await page.tap('#tx-new');
 
     await page.tap('#tx-library-edit');
     await page.tap('#tx-library li .btn');

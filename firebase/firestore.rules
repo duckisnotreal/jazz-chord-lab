@@ -62,8 +62,15 @@ service cloud.firestore {
       match /cards/{song} {
         allow read, delete: if isMe(uid);
         allow create, update: if verified() && isMe(uid) && hasSong(song)
-          && request.resource.data.name is string && request.resource.data.name.size() <= 200
-          && request.resource.data.size() <= 12;
+          && isCard(request.resource.data);
+      }
+      function isCard(card) {
+        return card.keys().hasOnly(['name', 'named', 'seconds', 'bpm', 'ear', 'made', 'changed', 'paper', 'gone', 'at'])
+          && card.name is string && card.name.size() <= 200
+          && card.get('ear', '') is string && card.get('ear', '').size() <= 10
+          && card.get('named', 0) is number && card.get('seconds', 0) is number && card.get('bpm', 0) is number
+          && card.get('made', 0) is number && card.get('changed', 0) is number && card.get('paper', 0) is number
+          && card.get('gone', true) == true;
       }
       match /sheets/{song} {
         allow get, delete: if isMe(uid);

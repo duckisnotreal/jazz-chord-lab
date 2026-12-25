@@ -10,8 +10,10 @@ import { createAccount, OPEN } from './account/account.js';
 import { FIREBASE } from './account/config.js';
 import { createLibrary } from './library/library.js';
 import { deviceStore } from './library/store.js';
+import { within } from './hear/download.js';
 
 const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
+const LAST_WORDS = 5000; // ms that a logout waits for what still has to go to the account
 
 /** Tab name for a hash like '#ear'; unknown or empty falls back to 'transcribe'. */
 export function tabFromHash(hash) {
@@ -43,7 +45,14 @@ if (typeof window !== 'undefined') {
   let login = null;
   const library = createLibrary({ store: deviceStore(), cloud: () => (login?.state.phase === 'in' ? login.service : null) });
   if (FIREBASE) {
-    login = createAccount({ connect: async () => (await import('./account/service.js')).createService(FIREBASE) });
+    login = createAccount({
+      connect: async () => {
+        const service = await (await import('./account/service.js')).createService(FIREBASE);
+        // What was made, changed or deleted a moment ago is told to the account first: later nobody may.
+        const leave = () => within(library.flush(), LAST_WORDS).then(service.leave);
+        return { ...service, leave };
+      },
+    });
     account = initAccount((id) => document.getElementById(id), login);
     let phase = '';
     login.watch((state) => {

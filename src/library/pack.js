@@ -42,6 +42,9 @@ function restore(flat) {
   return read(flat);
 }
 
+/** A value as it will come back from unpack(): a sheet that is made of such values is the same when it is opened again. */
+export const asKept = (value) => restore(flatten(value));
+
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
 /** @param {any} value objects, lists, numbers and texts @returns {Promise<Uint8Array>} */
