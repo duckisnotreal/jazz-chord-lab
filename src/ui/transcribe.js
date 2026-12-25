@@ -469,7 +469,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     }
     if (run !== state.arrangeId) return false;
     compare.show(arr, cache.src, cache, state.file);
-    tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0 });
+    tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;
