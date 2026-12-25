@@ -812,6 +812,7 @@ const PARTS = {
     const before = await sheet();
     await page.tap('#tx-new');
     check((await names()).join() === 'Rời Em' && (await page.isVisible('#tx-library')), 'on the start page: the list, with the new name');
+    check((await page.isHidden('#tx-compare')) && (await page.isHidden('#tx-score')), 'and nothing of the old sheet in its way');
     check(/^0:0\d\s*\d+ bpm\s*\d+\/\d+\/20\d\d$/.test((await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')), `how long, how fast, and from when (${(await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')})`);
     const size = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, high: document.querySelector('.lib-open').getBoundingClientRect().height }));
     check(size.over <= 0 && size.high >= 44, 'it fits the phone and a thumb');
