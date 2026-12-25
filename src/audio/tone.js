@@ -37,6 +37,16 @@ export function octavesOf(x, rate) {
   return powers.map((p) => p / windows);
 }
 
+/** How much stronger the two sides are than their middle, 1 to 2: the ears get more than a recording in mono holds. */
+export function widthOf(left, right) {
+  let [sides, middle] = [0, 0];
+  for (let i = 0; i < left.length; i++) {
+    sides += (left[i] ** 2 + right[i] ** 2) / 2;
+    middle += ((left[i] + right[i]) / 2) ** 2;
+  }
+  return middle ? sides / middle : 1;
+}
+
 const sum = (powers) => powers.slice(...HEARD).reduce((a, b) => a + b, 0);
 const dB = (x) => 10 * Math.log10(x + 1e-20);
 const within = (x, low, high) => Math.min(high, Math.max(low, x));
@@ -47,7 +57,7 @@ const middle = (list) => {
 
 /**
  * What the piano needs to sound like the recording.
- * @param {{ours:number[], theirs:number[]}[]} pieces of the song, from octavesOf
+ * @param {{ours:number[], theirs:number[], wide?:number}[]} pieces of the song: the octaves of both in mono, and how wide ours is
  * @returns {{octaves:number[], level:number}|null} dB; null when nothing can be told
  */
 export function toneBetween(pieces) {
@@ -65,7 +75,8 @@ export function toneBetween(pieces) {
     const near = known.reduce((a, k) => (Math.abs(k - b) < Math.abs(a - b) ? k : a));
     return within(/** @type {number} */ (x ?? found[near]), -SOFTER, LOUDER);
   });
-  return { octaves, level: within(level, -LEVEL, LEVEL) };
+  const wide = middle(good.map((p) => dB(p.wide ?? 1)));
+  return { octaves, level: within(level - wide, -LEVEL, LEVEL) };
 }
 
 /** The numbers of a filter as the Web Audio API makes it. @returns {{b:number[], a:number[]}} */

@@ -1,7 +1,7 @@
 // Plays the written sheet, the performance that was heard and the recording side by side (browser), on one clock:
 // switching between them stays at the same place in the song, so the ear can compare.
 import { engrave } from '../export/engrave.js';
-import { asPlayed, feetOf, ringing, touches } from './grand.js';
+import { asPlayed, feetOf, pedalFrom, ringing, touches } from './grand.js';
 import { createPianist } from './pianist.js';
 import { createLimiter } from './room.js';
 import { likelyRate, wakeSound } from './sound.js';
@@ -59,13 +59,13 @@ export function sheetNotes(arr) {
 
 /**
  * What was heard, every note at its own time.
- * @param {{start:number, end:number, midi:number, amp:number}[]} notes
+ * @param {{start:number, end:number, midi:number, amp:number, rings?:number}[]} notes rings: when the string is quiet
  * @param {{start:number, end:number}[]} [pedal] when it was heard
  * @returns {{notes:Played[], feet:{start:number, end:number}[]}}
  */
 export function heardNotes(notes, pedal = []) {
   const sorted = [...notes].sort((a, b) => a.start - b.start);
-  return { notes: asPlayed(sorted, pedal), feet: pedal };
+  return { notes: asPlayed(sorted, pedal), feet: pedal.length ? pedal : pedalFrom(sorted) };
 }
 
 /** Notes as the pianist wants them. @param {{notes:Played[], feet:{start:number, end:number}[]}} what @param {number} [tune] */

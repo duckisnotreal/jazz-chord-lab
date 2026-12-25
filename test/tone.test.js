@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OCTAVES, SPAN, filtersFor, octavesOf, placesIn, responseOf, toneBetween } from '../src/audio/tone.js';
+import { OCTAVES, SPAN, filtersFor, octavesOf, placesIn, responseOf, toneBetween, widthOf } from '../src/audio/tone.js';
 
 const RATE = 48000;
 /** One tone in the middle of each octave, this many dB strong. */
@@ -25,6 +25,10 @@ test('tone: what makes the piano sound like the recording, within reason', () =>
   assert.equal(octaves[7], -12, 'not more than 12 dB');
   assert.ok(level < -4 && level > -7, `${level}`);
   assert.equal(toneBetween([{ ours: flat, theirs: OCTAVES.map(() => 0) }]), null, 'silence tells nothing');
+  const [left, right] = [sound([0, 0, 0, 0, 0, 0, 0, 0]), sound([0, 0, 0, 0, 0, 0, 0, 0]).map((x) => -x / 2)];
+  near(widthOf(left, left), 1, 1e-6, 'mono');
+  assert.ok(widthOf(left, right) > 1.5);
+  near(/** @type {any} */ (toneBetween([{ ours: flat, theirs: flat, wide: 2 }])).level, -3, 0.1, 'a wide piano is louder than its middle');
   const noBass = octavesOf(sound([-80, -80, 0, 0, 0, 0, 0, 0]), RATE);
   const rumble = octavesOf(sound([10, 10, 2, 0, 0, 0, 0, 0]), RATE);
   const found = /** @type {any} */ (toneBetween([{ ours: noBass, theirs: rumble }]));

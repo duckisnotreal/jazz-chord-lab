@@ -97,8 +97,8 @@ export function writeMidi({ bpm, perBar, swing }, parts) {
 const PEDAL = 64;
 /**
  * What was heard as a MIDI file: every note at its own time and as hard as it was struck, with the pedal. A quarter is
- * half a second, so nothing is moved to a beat.
- * @param {{start:number, end:number, midi:number, amp:number}[]} notes @param {{start:number, end:number}[]} [pedal]
+ * half a second, so nothing is moved to a beat. Where no pedal was heard, notes last as long as their strings rang.
+ * @param {{start:number, end:number, midi:number, amp:number, rings?:number}[]} notes @param {{start:number, end:number}[]} [pedal]
  * @returns {Uint8Array}
  */
 export function playedMidi(notes, pedal = []) {
@@ -109,7 +109,7 @@ export function playedMidi(notes, pedal = []) {
     const on = tick(x.start);
     const before = sounding.get(x.midi);
     if (before && before.tick > on) before.tick = on;
-    const off = { tick: Math.max(on + 1, tick(x.end)), order: 0, bytes: [0x80, x.midi, 0] };
+    const off = { tick: Math.max(on + 1, tick(pedal.length ? x.end : Math.max(x.end, x.rings ?? 0))), order: 0, bytes: [0x80, x.midi, 0] };
     sounding.set(x.midi, off);
     events.push({ tick: on, order: 2, bytes: [0x90, x.midi, Math.max(1, Math.min(127, Math.round(127 * x.amp)))] }, off);
   }

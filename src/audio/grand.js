@@ -106,6 +106,38 @@ export function feetOf({ chords, bars, pedal }, length) {
 }
 
 const TOGETHER = 0.02; // s: a pedal that goes down as the key goes up still catches the string
+const HELD = 0.15; // s that a string rings on after its key: then the pedal holds it
+const LIFT = 0.1; // s: strings that fall silent together
+/**
+ * When the pedal was down, as far as the strings tell: some ring on after their keys went up, and when it goes up most of
+ * them fall silent at once.
+ * @param {{start:number, end:number, rings?:number}[]} notes by start
+ * @returns {{start:number, end:number}[]}
+ */
+export function pedalFrom(notes) {
+  const held = notes.flatMap(({ end, rings = 0 }) => (rings > end + HELD ? [{ end, rings }] : [])).sort((a, b) => a.rings - b.rings);
+  const lifts = held.flatMap(({ rings: t }, i) => {
+    let together = 1;
+    let goOn = 0;
+    for (let k = i - 1; k >= 0 && held[k].rings > t - LIFT; k--) together++;
+    for (let k = i + 1; k < held.length && held[k].rings < t + 8; k++) {
+      if (held[k].rings < t + LIFT) together++;
+      else if (held[k].end < t) goOn++;
+    }
+    return together > 1 && together > 2 * goOn ? [t] : [];
+  });
+  const out = [];
+  for (const { end: start, rings: end } of [...held].sort((a, b) => a.end - b.end)) {
+    const last = out.at(-1);
+    if (last && start <= last.end) last.end = Math.max(last.end, end);
+    else out.push({ start, end });
+  }
+  return out.flatMap(({ start, end }) => {
+    const cuts = lifts.filter((t) => t > start + HELD && t < end - HELD).filter((t, i, all) => !i || t - all[i - 1] > HELD);
+    return [start, ...cuts].map((from, i) => ({ start: from + (i ? LIFT / 2 : 0), end: cuts[i] ?? end }));
+  });
+}
+
 /**
  * The notes as they were heard, each with the time its string is quiet: the foot holds it after the key.
  * @template {{start:number, end:number, midi:number}} T
@@ -121,7 +153,7 @@ export function asPlayed(notes, feet) {
     let q = p;
     while (q + 1 < feet.length && feet[q + 1].start <= x.end + TOGETHER) q++;
     const foot = feet[q];
-    let until = foot && foot.start <= x.end + TOGETHER && x.end < foot.end ? foot.end : x.end;
+    let until = Math.max(x.rings ?? 0, foot && foot.start <= x.end + TOGETHER && x.end < foot.end ? foot.end : x.end);
     until = Math.max(x.start + 0.05, Math.min(until, next.get(x.midi) ?? Infinity));
     next.set(x.midi, x.start);
     return { ...x, until };

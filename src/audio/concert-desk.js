@@ -3,7 +3,7 @@
 import { BLOCK, bodyFor, createConcert } from './concert.js';
 import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, loudnessOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
-import { octavesOf } from './tone.js';
+import { octavesOf, widthOf } from './tone.js';
 
 /**
  * The recording that plays a note: the right one, or the nearest that is here by now.
@@ -72,7 +72,7 @@ function simple() {
  * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, begins} a recording; {do:'forget', files};
  * {do:'open', id, rate, strikes, feet, from, level, tune} a performance; {do:'more', id} its next block; {do:'close'};
  * {do:'compare', id, strikes, at, level, tune, pcm, rate} how strong the octaves are in a piece of a recording and when the piano plays it.
- * @param {(message:{id:number, left?:Float32Array, right?:Float32Array, ours?:number[], theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
+ * @param {(message:{id:number, left?:Float32Array, right?:Float32Array, ours?:number[], wide?:number, theirs?:number[]}, give?:ArrayBuffer[])=>void} answer
  * @returns {(message:any)=>void}
  */
 export function createDesk(answer) {
@@ -121,8 +121,8 @@ export function createDesk(answer) {
       const concert = createConcert({ rate: 2 * rate, strikes, feet: [], from: at, voiceFor: voices(level, tune), dampingOf, plain: true });
       const sides = [new Float32Array(2 * pcm.length), new Float32Array(2 * pcm.length)];
       for (let i = 0; i < sides[0].length; i += BLOCK) concert.next().forEach((x, c) => sides[c].set(x.subarray(0, sides[c].length - i), i));
-      const [left, right] = sides.map((x) => octavesOf(x, 2 * rate));
-      answer({ id, ours: left.map((x, b) => (x + right[b]) / 2), theirs: octavesOf(pcm, rate) }); // what each ear hears
+      const [left, right] = sides;
+      answer({ id, ours: octavesOf(left.map((x, i) => (x + right[i]) / 2), 2 * rate), wide: widthOf(left, right), theirs: octavesOf(pcm, rate) });
     },
   };
   return (message) => work[message.do](message);

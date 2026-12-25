@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { LAYERS, USUAL, asPlayed, brightnessOf, dampingOf, feetOf, fileOf, layerFor, levelOf, ratioOf, recordedFor, ringing, stretchOf, touches } from '../src/audio/grand.js';
+import { LAYERS, USUAL, asPlayed, brightnessOf, dampingOf, feetOf, fileOf, layerFor, levelOf, ratioOf, recordedFor, ringing, stretchOf, touches, pedalFrom } from '../src/audio/grand.js';
 import { HIGH, LOUDER, RECORDED } from '../src/audio/grand-levels.js';
 import { answer, firstSound } from '../src/audio/room.js';
 
@@ -117,4 +117,17 @@ test('firstSound: the silence that some browsers put before an MP3 is left out',
   assert.ok(Math.abs(firstSound(buffer(1105)) - (1105 / 32000 - 0.002)) < 0.001);
   assert.equal(firstSound(buffer(0)), 0);
   assert.equal(firstSound({ numberOfChannels: 1, length: 100, sampleRate: 32000, getChannelData: () => new Float32Array(100) }), 0);
+});
+
+test('pedalFrom: strings that ring on after their keys tell of the pedal, falling silent together of its end', () => {
+  const chord = (at, end, rings) => [48, 60, 64].map((midi, i) => ({ midi, start: at, end: end + i * 0.05, rings }));
+  const notes = [...chord(0, 0.5, 1.98), ...chord(1, 1.5, 2.02), ...chord(2.05, 2.5, 4), { midi: 80, start: 5, end: 5.5, rings: 5.55 }];
+  const feet = pedalFrom(notes);
+  assert.equal(feet.length, 2, JSON.stringify(feet));
+  assert.ok(Math.abs(feet[0].start - 0.5) < 1e-9 && Math.abs(feet[0].end - 2.02) < 0.06);
+  assert.ok(feet[1].start > 2.02 && Math.abs(feet[1].end - 4) < 1e-9);
+  const held = Array.from({ length: 8 }, (_, i) => ({ midi: 60 + i, start: i / 2, end: i / 2 + 0.3, rings: 5 }));
+  assert.deepEqual(pedalFrom(held), [{ start: 0.3, end: 5 }], 'one pedal under all of them');
+  assert.deepEqual(pedalFrom([{ midi: 60, start: 0, end: 1 }]), []);
+  assert.deepEqual(asPlayed(chord(0, 0.5, 1.98), []).map((x) => x.until), [1.98, 1.98, 1.98], 'every string is heard as long as it rang');
 });

@@ -90,7 +90,8 @@ test('the judge on file fits its facts: sure notes are kept, a faint overtone is
   assert.equal(ringFacts(heardOf(strikes), light, list)[0].length, judge.length.mean.length);
   const notes = playedNotes(heardOf(strikes), light, { chance: (facts) => chanceOf(judge.chance, facts), length: (facts) => lengthOf(judge.length, facts) });
   assert.deepEqual(notes.map((x) => x.midi), [48, 60, 64, 67, 48, 60, 64, 67, 48, 60, 64, 67]);
-  assert.ok(notes.every((x) => x.end - x.start > 0.5 && x.end - x.start < 1.1), 'and they last about as long as they ring');
+  assert.ok(notes.every((x) => x.end - x.start > 0.45 && x.end - x.start < 1.1), 'and they last about as long as they ring');
+  assert.ok(notes.every((x) => x.rings >= x.end && Math.abs(x.rings - x.start - 0.9) < 0.1), 'the strings themselves are heard to the end');
 });
 
 test('playedNotes: no note lasts longer than the recording or into the next strike of its key', () => {

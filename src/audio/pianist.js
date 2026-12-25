@@ -293,10 +293,10 @@ export function createPianist() {
           busy = true;
           send({ do: 'compare', id, strikes: some, at: first / sr, level, tune, pcm: piece, rate: sr }, [piece.buffer]);
         },
-        take({ id: whose, ours, theirs }) {
+        take({ id: whose, ours, wide, theirs }) {
           if (whose !== id) return;
           busy = false;
-          pieces.push({ ours, theirs: theirs.map((x) => x * gain * gain) });
+          pieces.push({ ours, wide, theirs: theirs.map((x) => x * gain * gain) });
           const tone = pieces.length >= Math.min(EARLY, early.length) && toneBetween(pieces);
           if (tone) onTone(tone, !places.length);
           if (!lane) likeness.pump(); // while it plays: one for each block of sound

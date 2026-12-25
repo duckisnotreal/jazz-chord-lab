@@ -8,7 +8,7 @@ import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 
 const SR = 22050; // of the sound the page sends
-const JUDGE = 2; // version of judge.json: a browser may still keep an older one
+const JUDGE = 3; // version of judge.json: a browser may still keep an older one
 const PATIENCE = 90_000; // ms for a file whose progress nobody tells
 
 /** What `promise` gives; rejects when it takes too long. */
@@ -67,7 +67,7 @@ const jobs = {
     const notes = playedNotes(heard, slower, { chance: (facts) => chanceOf(judge.chance, facts), length: (facts) => lengthOf(judge.length, facts) });
     return {
       agrees: agreement(cleanNotes(slower), ownStrikes(heard)),
-      notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune })),
+      notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune, rings: x.rings / tune })),
     };
   },
 };

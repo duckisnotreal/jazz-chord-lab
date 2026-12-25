@@ -21,9 +21,9 @@ const AROUND = [-3, -2, -1, 0, 2, 3, 5];
 const OUT = -80; // dB, outside the recording
 
 // How hard a key was struck, from its first four partials in dB under the
-// loudest moments of the recording: fitted to pianos that note it down.
+// loudest moments of the recording: fitted to recorded pianos that were played by a program.
 const PARTIALS = [1, 2, 3, 4];
-const TOUCH = { from: 0.267, mean: 0.0108, sum: 0.0027, key: 0.0069, edge: 0.0371 };
+const TOUCH = { from: 0.182, mean: 0.009, sum: 0.0065, key: 0.0083, edge: 0.0204 };
 const SOFTEST = 0.08;
 const LOUDEST = 0.95;
 
@@ -172,6 +172,7 @@ const HOLES = 2; // frames below a limit that end the ringing
 const SHORT = 0.06; // s
 const LONG = 8; // s
 const LIMITS = [0.9, 0.8, 0.7, 0.5, 0.3, 0.2, 0.1]; // chances of ringing
+const SILENT = LIMITS.indexOf(0.8); // below this the string is quiet, or only a hall is left of it
 const FADES = [2, 4, 8, 16, 32]; // frames after the strike
 const LOW = 52; // midi: a new bass often lets the pedal go
 const HAND = 8; // semitones
@@ -246,7 +247,7 @@ export function ringFacts(heard, light, played) {
  * @param {Note[]} light in the same time
  * @param {{chance:(facts:number[]) => number, length:(facts:number[]) => number}} judge chance: that a note was
  *   played; length: how long it was held, as the logarithm of seconds
- * @returns {Note[]}
+ * @returns {(Note & {rings:number})[]} rings: when the string is quiet, the pedal can hold it longer than the key
  */
 export function playedNotes(heard, light, { chance, length }) {
   const byKey = new Map();
@@ -265,6 +266,7 @@ export function playedNotes(heard, light, { chance, length }) {
   const over = (heard.frames - heard.lead) * FRAME; // the recording ends here
   return played.map(({ midi, start, amp, until }, i) => {
     const held = Math.max(SHORT, Math.min(Math.exp(length(facts[i])), over - start));
-    return { start, end: Math.min(until, start + held), midi, amp };
+    const end = Math.min(until, start + held);
+    return { start, end, midi, amp, rings: Math.min(until, Math.max(end, start + Math.exp(facts[i][SILENT]))) };
   });
 }
