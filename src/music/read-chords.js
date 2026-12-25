@@ -23,6 +23,7 @@ const CHORD_HOLDS = 0.5; // share of the time until the next chord
 const WITH_THE_HAND = 0.9; // share of what the notes around it hold
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
+const HEARD = 0.04; // of all that sounds: more than a note in passing
 const LONG = 4; // steps, two beats: the usual look knows best which colour such a chord has
 
 /** The tones that make the name of a chord what it is, as intervals from its root: Dm11 is nothing without its G. */
@@ -175,6 +176,21 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
   const named = net.types.map(namedTones);
+  const thirds = net.types.map((type) => (/^(7|9|13)/.test(type) ? 0 : [4, 3].find((i) => INTERVALS.get(type).includes(i)) ?? 0)); // major, minor; a dominant chord may leave it out
+  let key = estimateKey(notes);
+  /** Whether a chord is said to be major where only the minor third of the key is played, or the other way round. */
+  const wrongThird = (root, third, sounds, start, stop) => {
+    if (!third || (key.mode === 'minor' && root === pc(key.tonic + 7))) return false; // E major is at home in A minor
+    const [named, other] = [root + third, root + 7 - third].map(pc);
+    if (sounds.has(named) || inSignature(named, key) || !inSignature(other, key)) return false;
+    let [all, its] = [0, 0];
+    for (const x of notes) {
+      const long = Math.min(x.end, stop) - Math.max(x.start, start);
+      if (long > 0) all += long;
+      if (long > 0 && pc(x.midi) === other) its += long;
+    }
+    return its > HEARD * all;
+  };
   /** Which kind of chord it is on its root. No tone may be in the name that nobody plays. */
   const kindOf = ({ from, to, chord, start, end: stop }) => {
     const root = Math.floor(chord / K);
@@ -183,6 +199,7 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     let best = -Infinity;
     named.forEach((tones, q) => {
       if (!tones.every((i) => sounds.has(pc(root + i)))) return;
+      if (wrongThird(root, thirds[q], sounds, start, stop)) return;
       let sum = 0;
       for (let t = from; t < to; t++) sum += chords[(t * 12 + root) * K + q];
       if (sum > best) [best, chord] = [sum, root * K + q];
@@ -216,7 +233,6 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
       notes: notes.filter((x) => x.start < stop && x.end > start).map((x) => ({ ...x, start: Math.max(x.start, start), end: Math.min(x.end, stop) })),
     };
   }), notes);
-  let key = estimateKey(notes);
   let chords = write(key);
   const told = keyFromChords(notes, chords); // the chords say more about the key than the notes
   if (told.tonic !== key.tonic || told.mode !== key.mode) {

@@ -23,7 +23,7 @@ import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
-import { within } from '../hear/download.js';
+import { download, within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
 import { newSongMark, songMark } from '../account/marks.js';
 import { NO_LIBRARY } from '../library/library.js';
@@ -458,9 +458,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
 
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, pedal, src, owner, before }, ear) => {
+  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, pedal, src, owner, before, example }, ear) => {
     state.kept = arr;
-    if (owner !== library.owner) return; // someone else has logged in since
+    if (example || owner !== library.owner) return; // someone else has logged in since
     // The same recording again: the sheet from before may be put right by hand. It gives way to a better ear, or to
     // changes by hand now, but never to a worse ear.
     const better = EARS.indexOf(ear) - EARS.indexOf(before);
@@ -517,6 +517,40 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     ui.songKept.hidden = false;
     root.scrollIntoView();
   };
+
+  /** A piece on a real piano, and what this site has heard in it: for who has not logged in yet. It counts nothing. */
+  const openExample = async () => {
+    stopListening({ discard: true });
+    resetResults();
+    const run = state.runId;
+    const title = 'Canon in D';
+    setSong(title);
+    setStage('busy');
+    setStatus('Opening the example', { progress: 20 });
+    try {
+      const at = (name) => download(new URL(`../../vendor/example/${name}`, import.meta.url));
+      const [heard, sound] = await Promise.all([at('canon.json'), at('canon.mp3')]);
+      const file = new File([sound], 'canon.mp3', { type: 'audio/mpeg' });
+      const { notes, pedal } = JSON.parse(new TextDecoder().decode(heard));
+      const { pcm, sr } = await decodeFile(file);
+      const src = { pcm: await toBasicPitchRate(pcm, sr), sr: BP_SR, tune: 1 };
+      if (run !== state.runId) return;
+      state.file = file;
+      state.cache = { notes, close: true, pedal, src, title, song: '', seconds: pcm.length / sr, owner: library.owner, example: true };
+      setSong(title, pcm.length / sr);
+    } catch {
+      if (run !== state.runId) return;
+      setStage('start');
+      setStatus("Can't open the example. Check your connection.", { error: true, retry: openExample });
+      return;
+    }
+    await rearrange();
+    if (run !== state.runId) return;
+    setStage('done');
+    ui.songEar.textContent = 'Exact version.';
+    root.scrollIntoView();
+  };
+  $('tx-example').addEventListener('click', openExample);
 
   /** The same music with other barlines. An arrangement that is on its way will have them too. */
   const redraw = async (arr, t) => {

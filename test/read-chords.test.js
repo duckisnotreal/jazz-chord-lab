@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { keyFromChords } from '../src/music/key.js';
 import { namedTones, readChords } from '../src/music/read-chords.js';
 import { chooseTempo } from '../src/analysis/tempo-choice.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { arrange } from '../src/arrange/arrange.js';
+import { beatNet, handsNet } from './beat-net-helper.js';
 import { chordNet } from './chord-net-helper.js';
 import { chord, iiVI, n } from './helpers.js';
 
@@ -211,3 +213,10 @@ test('readChords: a chord that the left hand breaks is named with the bass it be
   assert.equal(names(readChords(notes, beats(120, 10), net).chords), 'F C/E Dm Bb F');
 });
 
+test('readChords: only the minor third of the key is played, so it is a minor chord', () => {
+  // The example of the site. In bar 14 the network alone says B: there is a D, in passing, and no D#.
+  const { notes } = JSON.parse(readFileSync(new URL('../vendor/example/canon.json', import.meta.url)));
+  const { chords } = arrange(notes, { net, beatNet: beatNet(), handsNet: handsNet(), heard: notes });
+  const line = 'D A Bm F#m G D G A';
+  assert.equal(names(chords), `${line} ${line} ${line.replace(' A', '')} ${line} D`);
+});
