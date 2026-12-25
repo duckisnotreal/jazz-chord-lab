@@ -76,6 +76,11 @@ function main() {
       writeFileSync(join(VENDOR, 'firebase', `firebase-${part}.js`), stripSourceMap(src.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\//g, './')));
     }
 
+    // uqr: draws the QR codes for payments.
+    const uqr = fetchPackage('uqr@0.1.3', work);
+    copy(join(uqr, 'dist', 'index.mjs'), join(VENDOR, 'uqr', 'uqr.js'));
+    copy(join(uqr, 'LICENSE'), join(VENDOR, 'uqr', 'LICENSE'));
+
     // Shims for the bare imports in Basic Pitch (mapped in index.html's import map).
     writeFileSync(join(VENDOR, 'tf-shim.js'), TF_SHIM);
     writeFileSync(join(VENDOR, 'midi-stub.js'), MIDI_STUB);

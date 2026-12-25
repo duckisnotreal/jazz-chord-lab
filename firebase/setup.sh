@@ -12,9 +12,13 @@
 # change of the rules:
 #
 #   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s rules
+#
+# The same when the site gets another address, for the login there (docs/selling.md); it asks for the address:
+#
+#   curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s move
 set -euo pipefail
 
-SITE=duckisnotreal.github.io
+SITES=(duckisnotreal.github.io)
 PLACE=asia-southeast1 # Singapore
 RULES=https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/${BRANCH:-main}/firebase/firestore.rules
 
@@ -24,6 +28,15 @@ stop() {
   exit 1
 }
 fire() { npx -y firebase-tools@15 "$@"; }
+# Ask for a line and keep it in $answer. What was typed before the question is no answer: after pasting a line, one
+# Enter too many is common.
+ask() {
+  { while read -r -t 0.5 answer < /dev/tty; do :; done; } 2> /dev/null || true
+  say "$1"
+  echo "$2"
+  answer=
+  { read -r answer < /dev/tty; } 2> /dev/null || true
+}
 # Google needs a moment after something was switched on.
 again() {
   local try
@@ -43,7 +56,7 @@ google() {
 }
 allow_site() {
   local config="https://identitytoolkit.googleapis.com/admin/v2/projects/$project/config" domains
-  domains=$(google "$config" | pick "JSON.stringify({ authorizedDomains: [...new Set([...(r.authorizedDomains ?? []), '$SITE'])] })") || return 1
+  domains=$(google "$config" | pick "JSON.stringify({ authorizedDomains: [...new Set([...(r.authorizedDomains ?? []), ...'${SITES[*]}'.split(' ')])] })") || return 1
   google -X PATCH "$config?updateMask=authorizedDomains" -d "$domains" > /dev/null
 }
 
@@ -61,23 +74,31 @@ web_app() { app=$(fire apps:list WEB --project "$project" --json < /dev/null | p
 main() {
   command -v gcloud > /dev/null || stop 'Run this in Google Cloud Shell: https://shell.cloud.google.com'
   gcloud auth print-access-token > /dev/null 2>&1 || stop 'Press "Authorize" in the window of Google, then run this again.'
-  local me admin other list number beside app settings
+  local answer me admin site list number beside app settings mode=${1:-all}
   local failed=()
+  [[ $mode =~ ^(all|rules|move)$ ]] || stop "\"$mode\" is nothing this can do. Leave it out, or use rules or move."
   me=$(gcloud config get-value account 2> /dev/null)
 
   admin=${ADMIN:-}
   if [ -z "$admin" ]; then
-    # What was typed before the question is no answer: after pasting a line, one Enter too many is common.
-    { while read -r -t 0.5 other < /dev/tty; do :; done; } 2> /dev/null || true
-    say 'Which address may make as many sheets as it likes? Type it and press Enter.'
-    echo "(Only Enter: $me)"
-    other=
-    { read -r other < /dev/tty; } 2> /dev/null || true
-    admin=${other:-$me}
+    ask 'Which address may make as many sheets as it likes? Type it and press Enter.' "(Only Enter: $me)"
+    admin=${answer:-$me}
   fi
   admin=$(printf %s "$admin" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
   [[ $admin =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$ ]] || stop "\"$admin\" is not an email address. Run this again."
   say "No limit for: $admin"
+
+  site=${SITE:-}
+  if [ -z "$site" ] && [ "$mode" = move ]; then
+    ask 'What is the new address of the site? Type it and press Enter.' '(It looks like noctave.your-name.workers.dev)'
+    site=$answer
+  fi
+  if [ -n "$site" ] || [ "$mode" = move ]; then
+    site=$(printf %s "$site" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | sed -E 's#^https?://##; s#/.*$##')
+    [[ $site =~ ^([a-z0-9-]+\.)+[a-z]+$ ]] || stop "\"$site\" is not the address of a site. Run this again."
+    SITES+=("$site")
+    say "The site is also at: $site"
+  fi
 
   say '1 of 5: looking for your project. This can take two minutes.'
   if ! list=$(projects); then
@@ -97,7 +118,7 @@ main() {
     done
   fi
   if [ -z "$project" ]; then
-    [ "${1:-}" != rules ] || stop 'There is no project for Noctave yet: run this without "rules" first.'
+    [ "$mode" = all ] || stop "There is no project for Noctave yet: run this without \"$mode\" first."
     project="noctave-$(node -p 'Math.random().toString(36).slice(2, 8)')"
     fire projects:create "$project" --display-name Noctave --non-interactive < /dev/null ||
       stop 'Google wants to ask you something first. Open https://console.firebase.google.com, create a project named noctave there, and run this again.'
@@ -125,19 +146,21 @@ main() {
 JSON
 
   # What does not work is told at the end, so that the rest is done all the same.
-  if [ "${1:-}" != rules ]; then
+  if [ "$mode" = all ]; then
     say '2 of 5: the login with email and with Google'
     again fire deploy --only auth --project "$project" --non-interactive < /dev/null || failed+=('2 (login with Google)')
   fi
   say '3 of 5: the database and its rules'
   again database || failed+=('3 (database)')
-  if [ "${1:-}" = rules ]; then
-    [ ${#failed[@]} = 0 ] || stop 'The rules could not be changed. Send a picture of this page to Claude.'
+  if [ "$mode" != rules ] || [ -n "$site" ]; then
+    say '4 of 5: the address of the site'
+    { again allow_site && echo "The login works at: ${SITES[*]}"; } || failed+=("4 (${SITES[*]})")
+  fi
+  if [ "$mode" != all ]; then
+    [ ${#failed[@]} = 0 ] || stop "This did not work: ${failed[*]}. Send a picture of this page to Claude."
     say "ALL DONE. No limit for: $admin"
     return
   fi
-  say '4 of 5: the address of the site'
-  { again allow_site && echo "$SITE is allowed"; } || failed+=("4 ($SITE)")
   say '5 of 5: the settings for the site'
   web_app || # none in a project that was made for a phone app
     { google -X POST "https://firebase.googleapis.com/v1beta1/projects/$project/webApps" -d '{"displayName":"Noctave"}' > /dev/null && again web_app; } || true

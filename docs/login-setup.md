@@ -27,7 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/f
 
 1. **Create a project**, for example `noctave`. Google Analytics is not needed.
 2. **Authentication > Sign-in method**: switch on **Google** and **Email/Password** (without "email link").
-3. **Authentication > Settings > Authorized domains**: add the address of the site, `duckisnotreal.github.io`.
+3. **Authentication > Settings > Authorized domains**: add the address of the site, `duckisnotreal.github.io`, and the
+   one at Cloudflare if there is one.
 4. **Firestore Database > Create database**: production mode, in a place near the visitors (Singapore for Vietnam).
 5. **Firestore Database > Rules**: replace everything with `firebase/firestore.rules`, put the admin's address where
    it says `admin@example.com`, and press Publish. Keep that address out of this repository: it is public.
@@ -61,16 +62,17 @@ the server; a test compares them.
 ## Looking after it
 
 Everything is in **Firestore Database > Data**: `people` (one document for each account), `devices` and `networks`.
-To give someone more songs, lower `used` in three places: in the person's own document, and in the `devices` and
-`networks` documents that it names under `device` and `network`. The tightest one counts. Networks are kept as a
-scrambled code, not as an address. Close an account under **Authentication > Users**.
+Networks are kept as a scrambled code, not as an address. Close an account under **Authentication > Users**.
+
+To give someone more songs, look up the person's User UID under **Authentication > Users**, and make a document with
+that name in `bought`, with a number field `songs`. How to sell songs: [selling.md](selling.md).
 
 ## What the limit can and cannot do
 
 - A web page cannot read a device's hardware number. The site leaves a mark in the browser, in three places, and looks
   at the network. A private window or another browser is a new device until the network's limit is reached.
 - The notes are found in the visitor's browser, not on a server. The limit stops ordinary use, not a programmer who
-  changes the page. Before songs are sold, the last step (writing the sheet) has to move to a server.
+  changes the page. That is true for songs that are sold, too.
 
 ## Trying it without a project
 

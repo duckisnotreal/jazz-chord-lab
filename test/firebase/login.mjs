@@ -256,7 +256,7 @@ const PARTS = {
     await page.tap('#ac-forgot');
     await page.waitForFunction(() => /Type your email first/.test(document.querySelector('#ac-note').textContent));
     check(true, 'a forgotten password needs an address');
-    await page.fill('#ac-email', 'anna@example.com');
+    await page.fill('#ac-email', 'binh@example.com');
     await page.tap('#ac-forgot');
     await page.waitForFunction(() => /on its way/.test(document.querySelector('#ac-note').textContent), null, { timeout: 20_000 });
     check(true, 'and then a link is sent');

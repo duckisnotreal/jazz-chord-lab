@@ -96,9 +96,15 @@ Nine levels, all open from the start:
 
 Your score, streak and stats are saved in your browser.
 
+## Free songs, and more
+
+Four songs are free. To make a sheet you log in with Google or any mail address. The same recording again costs nothing, and Jazzier, Band and Ear training are free without an account.
+
+After that you can buy songs, when they are for sale: press the round button with your letter, then **Buy songs**. Scan the QR code with any bank app in Vietnam and leave the message as it is. The songs arrive by themselves.
+
 ## Privacy
 
-Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser.
+Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser. Your account keeps your mail address, how many songs you made and bought, and a mark of the device and its network.
 
 ## For developers
 
@@ -124,6 +130,7 @@ Folder map:
 - `src/ui`: on-screen keyboard, score, tab wiring
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
 - `src/account/`: who may make a sheet: the login and the free songs, off until [it is set up](docs/login-setup.md); the server's side is `firebase/firestore.rules`
+- `server/`: the small server at Cloudflare that hears from SePay that a payment came; [how to sell songs](docs/selling.md)
 - `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; the letters in PDF files, made by `scripts/make-pdf-fonts.py`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
