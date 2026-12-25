@@ -11,6 +11,7 @@ const EDGE = 4; // frames: a note this close to the edge of a piece is judged by
 const BIAS = 0.75; // when in doubt, write the note: the model misses more than it makes up
 const BIAS_PIECE = 1.5; // which notes get a closer look in each piece
 const SAME = 2; // frames
+const SOFT = 0.35; // how hard a key was struck that only the second look has found
 
 /** @typedef {{b:Int32Array|number[], e:Int32Array|number[], s:Float32Array|number[]}} Scores first frame, last frame and score of possible notes */
 
@@ -178,22 +179,27 @@ export function createTouch(w) {
 
 /** @typedef {{first:number, last:number, amp:number, start:number, end:number, inside:number}} Touch first, last: frames of the recording; inside: frames from the edge of its piece */
 
+/** The averaged scores of each key. Every piece counts, also one that heard nothing on a key. @returns {Scores[]} */
+export const scoresOf = (pieces, size, end) => Array.from({ length: KEYS }, (_, key) => (
+  pieces.some((p) => p.possible[key].b.length) ? averageScores(pieces.map((p) => ({ at: p.at, scores: p.possible[key] })), size, end) : { b: [], e: [], s: [] }));
+
 /**
  * The notes of the whole recording.
  * @param {{at:number, possible:Scores[], touches:Touch[][]}[]} pieces
  * @param {number} size
  * @param {number} end last frame of the recording
+ * @param {((scores:Scores[])=>Scores[])|null} [again] a second look at the scores, see second-look.js; after it, what is
+ *   above 0 was played
  * @returns {import('../music/theory.js').Note[]} in time order, in seconds
  */
-export function settle(pieces, size, end) {
+export function settle(pieces, size, end, again = null) {
   const out = [];
+  const scores = scoresOf(pieces, size, end);
+  const sure = again ? again(scores) : scores;
   for (let key = 0; key < KEYS; key++) {
-    const heard = pieces.map((p) => ({ at: p.at, scores: p.possible[key] })).filter((p) => p.scores.b.length);
-    if (!heard.length) continue;
+    if (!sure[key].b.length) continue;
     const touches = pieces.flatMap((p) => p.touches[key]);
-    // Every piece counts, also one that heard nothing on this key.
-    const all = pieces.map((p) => ({ at: p.at, scores: p.possible[key] }));
-    for (const [first, last] of bestNotes(averageScores(all, size, end), BIAS)) {
+    for (const [first, last] of bestNotes(sure[key], again ? 0 : BIAS)) {
       let touch = null;
       let best = -Infinity;
       for (const t of touches) {
@@ -203,7 +209,7 @@ export function settle(pieces, size, end) {
       }
       const start = touch ? touch.first + touch.start : first;
       const stop = touch && Math.abs(touch.last - last) <= SAME ? touch.last + touch.end : last;
-      out.push({ start: Math.max(0, start * FRAME), end: Math.max(stop, start + 1) * FRAME, midi: LOW_KEY + key, amp: touch?.amp ?? 0.5 });
+      out.push({ start: Math.max(0, start * FRAME), end: Math.max(stop, start + 1) * FRAME, midi: LOW_KEY + key, amp: touch?.amp ?? (again ? SOFT : 0.5) });
     }
   }
   return out.sort((a, b) => a.start - b.start || a.midi - b.midi);

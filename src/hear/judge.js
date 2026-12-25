@@ -145,7 +145,7 @@ export function possible(heard, light) {
 /** @typedef {{mean:number[], spread:number[], layers:{m:number[][], b:number[]}[]}} Judge */
 
 /** What a small network makes of some facts. */
-function think({ mean, spread, layers }, facts) {
+export function think({ mean, spread, layers }, facts) {
   let x = facts.map((v, i) => (v - mean[i]) / spread[i]);
   layers.forEach(({ m, b }, k) => {
     const last = k === layers.length - 1;
