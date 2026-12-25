@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEcho, prepareAnswer } from '../src/audio/echo.js';
 import { dice, hall, strings } from '../src/audio/resonance.js';
-import { BLOCK, createConcert } from '../src/audio/concert.js';
+import { BLOCK, bodyFor, createConcert } from '../src/audio/concert.js';
 import { blockFor, choose, createDesk, createWidener } from '../src/audio/concert-desk.js';
 import { fileOf } from '../src/audio/grand.js';
 
@@ -95,6 +95,7 @@ test('concert: it begins anywhere as if it had always played, and no block shows
 });
 
 test('concert: with the pedal the other strings ring along, and stop when it goes up', () => {
+  bodyFor(RATE);
   const strikes = [{ midi: 57, start: 0.2, until: 0.6, touch: 60 }];
   const mix = { strings: -10, hall: -200 };
   const dry = play({ strikes, mix }).left;
@@ -127,6 +128,7 @@ test('desk: the nearest recording plays until the right one is here; an old perf
   assert.equal(answers[0].left.length, BLOCK);
   assert.equal(answers[0].give.length, 2);
   assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
+  desk({ do: 'close' }); // nothing is worked out any more
 });
 
 test('desk: speakers with a very high rate get points between, without edges', () => {

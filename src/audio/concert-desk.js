@@ -49,6 +49,7 @@ export function createWidener(by) {
   });
 }
 
+const TUNE_UP = 400; // ms after a performance began: by then its first blocks are made
 const TONE = { midi: 60, rate: 16000, seconds: 5, partials: [1, 0.45, 0.3, 0.14, 0.1, 0.05] };
 let tone = null;
 /** A simple string, for when no recording arrives: better than silence. @returns {import('./concert.js').Recording} */
@@ -75,8 +76,17 @@ function simple() {
 export function createDesk(answer) {
   const sounds = new Map(); // file -> recording
   let open = null;
+  let later;
+  /** The strings of the piano, when there is time for them. */
+  const tuneUp = (rate, wait) => {
+    clearTimeout(later);
+    later = setTimeout(() => bodyFor(rate), wait);
+  };
   const work = {
-    warm: ({ rate }) => bodyFor(rate / fewer(rate)),
+    warm({ rate }) {
+      bodyFor(rate / fewer(rate), false);
+      tuneUp(rate / fewer(rate), 0);
+    },
     sound: ({ file, left, right, rate, begins }) => sounds.set(file, { left, right, rate, begins }),
     forget: ({ files }) => files.forEach((file) => sounds.delete(file)),
     open({ id, rate, strikes, feet, from, level = 1, tune = 1 }) {
@@ -92,6 +102,7 @@ export function createDesk(answer) {
       };
       const by = fewer(rate);
       open = { id, concert: createConcert({ rate: rate / by, strikes, feet, from, voiceFor, dampingOf }), widen: by > 1 ? createWidener(by) : (x) => x };
+      tuneUp(rate / by, TUNE_UP);
     },
     more({ id }) {
       if (open?.id !== id) return;
@@ -100,6 +111,7 @@ export function createDesk(answer) {
     },
     close() {
       open = null;
+      clearTimeout(later);
     },
   };
   return (message) => work[message.do](message);

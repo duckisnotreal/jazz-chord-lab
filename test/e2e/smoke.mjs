@@ -121,15 +121,16 @@ const PARTS = {
     // Play the sheet, switch to the recording at the same place, start at a bar.
     const place = () => page.$eval('#tx-cmp-seek', (el) => Number(el.value));
     const playing = () => page.$eval('#tx-cmp-play', (el) => el.dataset.on === 'true');
+    const from = await place();
     await page.click('#tx-cmp-play');
-    await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.8, null, { timeout: 15_000 });
+    await page.waitForFunction((t) => Number(document.querySelector('#tx-cmp-seek').value) > t + 0.5, from, { timeout: 15_000 });
     check(await playing(), 'compare: the sheet plays');
     check(await page.isVisible('#tx-score .score-mark'), 'compare: the bar that plays is marked');
     const before = await place();
     await page.check('input[name="tx-cmp"][value="recording"]', { force: true });
     await page.waitForTimeout(400);
     const after = await place();
-    check((await playing()) && after >= before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
+    check((await playing()) && after > before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
     // "As played": the notes that were heard, at their own times, from the same place on.
     await page.check('input[name="tx-cmp"][value="played"]', { force: true });
     await page.waitForTimeout(700);

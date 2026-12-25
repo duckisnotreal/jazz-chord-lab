@@ -77,18 +77,23 @@ function ring(v, outL, outR, from, to, fade, fadeHigh) {
 }
 
 let body = null; // what the piano and the hall answer
-/** Worked out once: it takes a moment. @param {number} rate */
-export function bodyFor(rate) {
-  if (body?.rate !== rate) body = { rate, strings: prepareAnswer(strings(rate), BLOCK), hall: prepareAnswer(hall(rate), BLOCK), rest: [] };
+/**
+ * Worked out once. The hall takes a moment, the strings half a second: they may come a little later than the first notes.
+ * @param {number} rate @param {boolean} [whole] false: only the hall
+ */
+export function bodyFor(rate, whole = true) {
+  if (body?.rate !== rate) body = { rate, hall: prepareAnswer(hall(rate), BLOCK), strings: null, rest: [] };
+  if (whole) body.strings ??= prepareAnswer(strings(rate), BLOCK);
   return body;
 }
 
 /**
+ * Without the strings that ring along when they are not worked out yet: see bodyFor().
  * @param {{rate:number, strikes:Strike[], feet:{start:number, end:number}[], from?:number, voiceFor:(x:Strike)=>Voice|null, dampingOf:(midi:number)=>number, mix?:{strings:number, hall:number}}} what
  *   strikes and feet in the order of time; from: where it begins, s; voiceFor: the recording for a strike, null when there is none
  */
 export function createConcert({ rate, strikes, feet, from = 0, voiceFor, dampingOf, mix = MIX }) {
-  const body = bodyFor(rate);
+  const body = bodyFor(rate, false);
   const [STRINGS, HALL] = [10 ** (mix.strings / 20), 10 ** (mix.hall / 20)];
   const room = createEcho(body.hall);
   let voices = [];
@@ -166,7 +171,7 @@ export function createConcert({ rate, strikes, feet, from = 0, voiceFor, damping
       voices = voices.filter((v) => strike(v, t0));
 
       const out = /** @type {[Float32Array, Float32Array]} */ ([Float32Array.from(L), Float32Array.from(R)]);
-      for (; foot < feet.length && feet[foot].start < t1; foot++) if (feet[foot].end > t0) pedals.push({ ...feet[foot], echo: body.rest.pop() ?? createEcho(body.strings), after: 1 });
+      for (; foot < feet.length && feet[foot].start < t1; foot++) if (feet[foot].end > t0 && body.strings) pedals.push({ ...feet[foot], echo: body.rest.pop() ?? createEcho(body.strings), after: 1 });
       pedals = pedals.filter((p) => {
         const down = (p.start - t0) * rate;
         const up = Math.min(BLOCK, Math.max(0, Math.round((p.end - t0) * rate)));
