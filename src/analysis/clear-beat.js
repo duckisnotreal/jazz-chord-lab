@@ -83,7 +83,7 @@ const WORSE = 0.5; // a tempo whose beats are so much worse is no choice any mor
 const OCTAVE = 1.2; // the same for the same beats twice or half as fast
 // How sure the site can be of the beats it took, fitted to whether 85 % of the steps from note to note came out right.
 const TRUST = [-3.36, -0.385, -0.569, -0.424, 6.93, 0.061, -0.00904, -1.26, 0.256, 3.32, -2.39, 0.965, -3.61, 0.258, -0.609, -0.278];
-const ENOUGH = -2.23; // two to one
+const ENOUGH = -2.85; // as likely wrong as right
 const weigh = (weights, list) => list.reduce((sum, x, i) => sum + x * weights[i], 0);
 
 /** Whether two rows of beats are the same one, or one has a beat more in the middle of each. */

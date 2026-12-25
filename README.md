@@ -12,7 +12,7 @@ Nothing to install.
 
 Each hand's rhythm is read by itself, from eighths to thirty-seconds, with triplets, fast triplets and two against three; a quick slide into a note is written as small notes. On 229 recordings of concert pianists whose printed music is known, 90 of 100 notes stand where they are printed once the beat is right (tested only, never learned from).
 
-The barlines follow a player who speeds up or slows down, in 4/4 or 3/4, or in 12/8 and 9/8 where a song goes in triplets nearly all the time. Where the beat network is not sure, more tempos are tried, and the site takes the beats along which the notes are easiest to write (`src/analysis/clear-beat.js`). On those 229 recordings that raised the steps from note to note that are written right from 69 to 85 of 100. Where a doubt remains, the page says so and offers to tap the beat. Very free playing (rubato) stays hard: treat the barlines there as approximate, or tap the beat yourself.
+The barlines follow a player who speeds up or slows down, in 4/4 or 3/4, or in 12/8 and 9/8 where a song goes in triplets nearly all the time. Where the beat network is not sure, more tempos are tried, and the site takes the beats along which the notes are easiest to write (`src/analysis/clear-beat.js`). On 160 of those recordings, with all that the site does, 84 of 100 steps from note to note are written right; without it 75. Where a doubt remains, the page says so and offers to tap the beat. Very free playing (rubato) stays hard: treat the barlines there as approximate, or tap the beat yourself.
 
 ## How to use it: paste a link
 
