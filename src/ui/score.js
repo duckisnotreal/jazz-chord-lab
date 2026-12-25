@@ -7,6 +7,7 @@ import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
 import { prettySymbol } from '../music/theory.js';
 import { pdfOf } from './paper.js';
+import { style, teach } from './typeset.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -26,7 +27,10 @@ let osmdLib; // Promise<opensheetmusicdisplay namespace>
 function loadOsmd() {
   if (!osmdLib) {
     osmdLib = loadScript(new URL('../../vendor/opensheetmusicdisplay.min.js', import.meta.url)).then(
-      () => globalThis.opensheetmusicdisplay,
+      () => {
+        teach(globalThis.opensheetmusicdisplay);
+        return globalThis.opensheetmusicdisplay;
+      },
     );
     osmdLib.catch(() => (osmdLib = undefined));
   }
@@ -164,6 +168,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
       drawingParameters: names ? 'compact' : 'compacttight',
     });
     nameChords(lib, sheet.EngravingRules);
+    style(sheet.EngravingRules);
     return sheet;
   };
 
