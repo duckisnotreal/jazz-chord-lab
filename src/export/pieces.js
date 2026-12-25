@@ -9,13 +9,42 @@ const ON_BEAT = { 0: [48, 36, 24, 18, 12], 12: [24, 18, 12], 24: [24, 18, 12], 3
 const ON_BEAT_3 = { 0: [36, 24, 18, 12], 12: [24, 18, 12], 24: [12] };
 
 /**
+ * How a beat is written, from the places in it where something starts or ends: 0 = in halves, quarters and eighths,
+ * otherwise in triplets that are so long (12 = one for the whole beat, 6 = two, 3 = four).
+ * @param {number[]} places divisions from the beat
+ */
+export function groupOf(places) {
+  if (places.every((p) => p % 1.5 === 0)) return 0;
+  if (places.some((p) => p % 2)) return 3;
+  return places.includes(DIVISIONS / 2) ? DIVISIONS / 2 : DIVISIONS;
+}
+
+/** The first written value of a note that begins and ends in one beat. */
+function inside(from, dur, group) {
+  if (group === DIVISIONS) return from % 4 ? 2 : [8, 4, 2].find((v) => v <= dur);
+  if (group) {
+    const at = from % group;
+    return at || dur < group ? Math.min(dur, group - at) : dur - (dur % group);
+  }
+  if (from % 3 === 0 && dur % 3 === 0) return dur;
+  return from % 3 ? 1.5 : [6, 4.5, 3, 1.5].find((v) => v <= dur && from % (v === 4.5 ? 6 : v) === 0);
+}
+
+/** The groups that a note needs by itself. */
+const alone = (from, to) => (at) => {
+  const beat = Math.floor(at / DIVISIONS);
+  return groupOf([from, to].filter((d) => Math.floor(d / DIVISIONS) === beat).map((d) => d % DIVISIONS));
+};
+
+/**
  * Written pieces of a note or rest, so the beats of the bar stay visible.
  * @param {number} start divisions from the start of the bar
  * @param {number} dur stays inside the bar
  * @param {number} [measure] divisions in a bar
+ * @param {(at:number)=>number} [group] how the beat at this place is written, see groupOf
  * @returns {number[]} durations in order
  */
-export function pieces(start, dur, measure = MEASURE) {
+export function pieces(start, dur, measure = MEASURE, group = alone(start, start + dur)) {
   const onBeat = measure === MEASURE ? ON_BEAT : ON_BEAT_3;
   const out = [];
   let pos = start;
@@ -23,10 +52,9 @@ export function pieces(start, dur, measure = MEASURE) {
   while (left > 0) {
     const inBeat = pos % DIVISIONS;
     let take;
-    if (inBeat === 0) take = onBeat[pos % measure].find((v) => (v === 18 ? left === v : v <= left)) ?? left;
+    if (inBeat === 0) take = onBeat[pos % measure].find((v) => (v === 18 ? left === v : v <= left)) ?? inside(0, left, group(pos));
     else if (pos % HALF === DIVISIONS / 2 && left >= DIVISIONS && left % 3 === 0) take = left === 18 ? 18 : DIVISIONS;
-    else take = Math.min(left, DIVISIONS - inBeat);
-    // Within a beat only single values exist: 5, 7, 10 and 11 never come up on the grids above.
+    else take = inside(inBeat, Math.min(left, DIVISIONS - inBeat), group(pos));
     out.push(take);
     pos += take;
     left -= take;
@@ -39,13 +67,14 @@ export function pieces(start, dur, measure = MEASURE) {
  * @param {number} from divisions from the start of the sheet
  * @param {number} to
  * @param {number} measure
+ * @param {(at:number)=>number} [group] as for pieces(), from the start of the sheet
  * @returns {{at:number, dur:number}[]}
  */
-export function cuts(from, to, measure) {
+export function cuts(from, to, measure, group = alone(from, to)) {
   const out = [];
   for (let at = from; at < to; ) {
     const bar = Math.floor(at / measure) * measure;
-    for (const dur of pieces(at - bar, Math.min(to, bar + measure) - at, measure)) {
+    for (const dur of pieces(at - bar, Math.min(to, bar + measure) - at, measure, (x) => group(bar + x))) {
       out.push({ at, dur });
       at += dur;
     }

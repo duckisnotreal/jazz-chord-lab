@@ -6,7 +6,7 @@ import { tempoMarks } from '../arrange/tempo-marks.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
 import { DIVISIONS, engrave } from './engrave.js';
 import { graceStrikes } from './hand-voices.js';
-import { cuts } from './pieces.js';
+import { cuts, groupOf } from './pieces.js';
 import { clefs, octaveShifts } from './range.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -84,7 +84,11 @@ const VALUES = {
   8: { type: 'quarter', triplet: true },
   6: { type: 'eighth' },
   4: { type: 'eighth', triplet: true },
+  4.5: { type: '16th', dot: true },
   3: { type: '16th' },
+  2: { type: '16th', triplet: true },
+  1.5: { type: '32nd' },
+  1: { type: '32nd', triplet: true },
 };
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -174,19 +178,27 @@ function unsureXml(offset) {
 /**
  * One voice of one bar as written pieces: notes and the rests between them.
  * @param {(import('./hand-voices.js').Event & {more?:import('./hand-voices.js').Event[]})[]} events more: what joins it while it is held
- * @returns {{pos:number, dur:number, notes:{midi:number, from:number}[], from:number, tied:boolean}[]} tied to the next piece
+ * @returns {{pos:number, dur:number, notes:{midi:number, from:number}[], from:number, tied:boolean, group:number}[]} tied to the
+ *   next piece; group = how its beat is written, see groupOf
  */
 function written(events, lo, measure) {
   const hi = lo + measure;
+  const places = new Map();
+  for (const d of events.flatMap((e) => [e.startDiv, e.startDiv + e.durDiv])) {
+    const beat = Math.floor(d / DIVISIONS);
+    places.set(beat, [...(places.get(beat) ?? []), d - beat * DIVISIONS]);
+  }
+  const group = (at) => groupOf(places.get(Math.floor(at / DIVISIONS)) ?? []);
   const out = [];
   let pos = lo;
   const put = (start, end, event) => {
-    for (const { at, dur } of cuts(start, end, measure)) {
+    for (const { at, dur } of cuts(start, end, measure, group)) {
       // Each note since when: one may join a chord that is held.
       const notes = [event, ...(event?.more ?? [])].filter((e) => e && e.startDiv <= at).flatMap((e) => e.notes.map((x) => ({ ...x, from: e.startDiv })));
       out.push({
         pos: at,
         dur,
+        group: group(at),
         notes: event?.more ? notes.sort((a, b) => a.midi - b.midi) : notes,
         grace: at === event?.startDiv ? (event.grace ?? []) : [],
         rolled: at === event?.startDiv && event.roll !== undefined && event.notes.length > 1,
@@ -208,9 +220,10 @@ function written(events, lo, measure) {
   return out;
 }
 
-const flags = (dur) => (dur === 3 ? 2 : dur < DIVISIONS && dur !== 8 ? 1 : 0);
+const FLAGS = { eighth: 1, '16th': 2, '32nd': 3 };
+const flags = (dur) => FLAGS[VALUES[dur].type] ?? 0;
 
-/** <beam> elements per piece: short notes of one beat are joined. */
+/** <beam> elements per piece: short notes of one beat are joined, the fastest in smaller groups. */
 function beams(list) {
   const out = list.map(() => '');
   for (let i = 0; i < list.length; ) {
@@ -218,24 +231,29 @@ function beams(list) {
     let j = i;
     while (j < list.length && list[j].notes.length && flags(list[j].dur) && Math.floor(list[j].pos / DIVISIONS) === beat) j++;
     if (j - i >= 2) {
-      for (let k = i; k < j; k++) {
-        out[k] += `<beam number="1">${k === i ? 'begin' : k === j - 1 ? 'end' : 'continue'}</beam>`;
-        if (flags(list[k].dur) < 2) continue;
-        const before = k > i && flags(list[k - 1].dur) === 2;
-        const after = k < j - 1 && flags(list[k + 1].dur) === 2;
-        out[k] += `<beam number="2">${before && after ? 'continue' : before ? 'end' : after ? 'begin' : k > i ? 'backward hook' : 'forward hook'}</beam>`;
-      }
+      const row = list.slice(i, j);
+      const fast = row.some((p) => flags(p.dur) > 2);
+      const room = (p, level) => (p.group === 3 && level > 2 ? 3 : p.group === 6 || fast ? DIVISIONS / 2 : DIVISIONS);
+      const joined = (a, b, level) => Boolean(b) && flags(b.dur) >= level && Math.floor(a.pos / room(a, level)) === Math.floor(b.pos / room(a, level));
+      row.forEach((p, k) => {
+        out[i + k] += `<beam number="1">${k === 0 ? 'begin' : k === row.length - 1 ? 'end' : 'continue'}</beam>`;
+        for (let level = 2; level <= flags(p.dur); level++) {
+          const before = joined(p, row[k - 1], level);
+          const after = joined(p, row[k + 1], level);
+          out[i + k] += `<beam number="${level}">${before && after ? 'continue' : before ? 'end' : after ? 'begin' : k > 0 ? 'backward hook' : 'forward hook'}</beam>`;
+        }
+      });
     }
     i = Math.max(j, i + 1);
   }
   return out;
 }
 
-/** Tuplet bracket ends: a triplet always fills one beat. */
+/** Tuplet bracket ends: a triplet fills one beat, half of it or a quarter. */
 function tuplet(piece) {
   if (!VALUES[piece.dur].triplet) return '';
-  const inBeat = piece.pos % DIVISIONS;
-  return (inBeat === 0 ? '<tuplet type="start" bracket="yes"/>' : '') + (inBeat + piece.dur === DIVISIONS ? '<tuplet type="stop"/>' : '');
+  const at = piece.pos % piece.group;
+  return (at === 0 ? '<tuplet type="start" bracket="yes"/>' : '') + (at + piece.dur === piece.group ? '<tuplet type="stop"/>' : '');
 }
 
 /** How the notes of a tuned instrument are written; spell(midi, div) gives a note's name. */
@@ -311,6 +329,9 @@ export const tempoXml = (bpm, swing) =>
   '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>' +
   `<per-minute>${bpm}</per-minute></metronome></direction-type>${swing ? '<direction-type><words>Swing</words></direction-type>' : ''}<staff>1</staff><sound tempo="${bpm}"/></direction>`;
 
+/** MusicXML counts in whole numbers: where a thirty-second is one and a half divisions, everything is counted twice as fine. */
+const inWhole = (xml) => (/<(?:duration|offset)>-?\d+\.5</.test(xml) ? xml.replace(/<(divisions|duration|offset)>(-?[\d.]+)</g, (_, tag, v) => `<${tag}>${2 * v}<`) : xml);
+
 /** A whole MusicXML 4.0 file. */
 export const fileXml = (title, partList, parts) =>
   '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -318,7 +339,7 @@ export const fileXml = (title, partList, parts) =>
   '<score-partwise version="4.0">' +
   `<work><work-title>${esc(title)}</work-title></work>` +
   '<identification><encoding><software>Noctave</software></encoding></identification>' +
-  `<part-list>${partList}</part-list>${parts}</score-partwise>\n`;
+  `<part-list>${partList}</part-list>${inWhole(parts)}</score-partwise>\n`;
 
 /**
  * Write the arrangement as MusicXML 4.0 (score-partwise, one piano part, two staves).
