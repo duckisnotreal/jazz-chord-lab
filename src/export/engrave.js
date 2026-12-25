@@ -4,52 +4,49 @@
 
 import { barlines } from '../analysis/bars.js';
 import { DIVISIONS, beatClock, beatTime, offbeat, snapper } from '../analysis/rhythm.js';
+import { rolledChords } from '../arrange/rolls.js';
 import { keyAt } from '../music/key-changes.js';
 import { handVoices, toEvents } from './hand-voices.js';
+import { MEASURE, pieces } from './pieces.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('./hand-voices.js').Event} Event */
 
-export { DIVISIONS };
-export const MEASURE = 4 * DIVISIONS; // a bar of 4/4
+export { DIVISIONS, MEASURE, pieces };
 const HALF = 2 * DIVISIONS;
 
 const SAME_STRIKE = 0.035; // s, notes this close are one chord
-const ROLL = 0.07; // s, the fingers of a rolled chord follow each other faster than this
-const ROLL_STEP = 3; // semitones between them on average; a run goes in smaller steps
-const HELD = 0.12; // s
+const SLOW_ROLL = 0.07; // s from its first note to its last: rolled on purpose
+const NEAR = 0.1; // beats, or half as much from the middle of one
 
-/** Notes grouped into strikes, in time order: what one hand plays at once. */
-function strikes(notes, clock) {
-  const out = [];
-  for (const x of [...notes].sort((a, b) => a.start - b.start)) {
-    const last = out.at(-1);
-    if (last && x.start - last.t < SAME_STRIKE) last.notes.push(x);
-    else out.push({ t: x.start, pos: clock(x.start), notes: [x] });
-  }
-  return unrolled(out);
-}
+const inTime = (notes) => [...notes].sort((a, b) => a.start - b.start);
 
-/** A rolled chord, one held note after the other from the bottom up, is one strike. */
-function unrolled(list) {
+/** Notes grouped into strikes, in time order: what one hand plays at once. A rolled chord is one of them. */
+function strikes(notes, clock, rolls) {
   const out = [];
-  for (let i = 0; i < list.length; ) {
-    let j = i + 1;
-    const goesOn = () => {
-      const [was, now] = [list[j - 1], list[j]];
-      return now && now.t - was.t < ROLL && Math.min(...now.notes.map((x) => x.midi)) > Math.max(...was.notes.map((x) => x.midi));
-    };
-    while (goesOn()) j++;
-    const notes = list.slice(i, j).flatMap((s) => s.notes);
-    const ms = notes.map((x) => x.midi);
-    const chord = j - i > 1 && Math.max(...ms) - Math.min(...ms) >= ROLL_STEP * (notes.length - 1) && notes.every((x) => x.end > list[j - 1].t + HELD);
-    if (chord) out.push({ ...list[i], notes });
-    else out.push(...list.slice(i, j));
-    i = j;
+  const rolled = new Map();
+  for (const x of inTime(notes)) {
+    const roll = rolls.get(x);
+    const last = roll ? rolled.get(roll) : out.at(-1);
+    if (last && (roll || (!last.roll && x.start - last.t < SAME_STRIKE))) last.notes.push(x);
+    else out.push({ t: x.start, pos: roll ? strongest(clock(roll.from), clock(roll.to)) : clock(x.start), notes: [x], ...(roll ? { roll } : {}) });
+    if (roll) rolled.set(roll, last ?? out.at(-1));
   }
   return out;
 }
+
+/** Where a rolled chord is written: on the beat it passes, or on the middle of one. */
+function strongest(from, to) {
+  for (const parts of [1, 2]) {
+    const at = Math.floor(to * parts + NEAR) / parts;
+    if (at * parts >= from * parts - NEAR) return at;
+  }
+  return (from + to) / 2;
+}
+
+/** Whether a rolled chord gets its sign. Nobody can strike more than a tenth at once, and three notes one by one are meant so. */
+const isSlow = ({ from, to, notes }) => notes.length > 2 && to - from >= SLOW_ROLL;
 
 /**
  * The arrangement as written music. Voices: 1 = melody and 2 = chords in the
@@ -68,13 +65,16 @@ export function engrave(arr) {
 
   const isLead = new Set([...arr.melody, ...arr.bass]);
   const played = (hand) => arr.voicing.filter((x) => (x.hand ?? (x.midi < arr.split ? 'L' : 'R')) === hand);
-  const groups = { right: strikes([...arr.melody, ...played('R')], clock), left: strikes([...arr.bass, ...played('L')], clock) };
+  const [right, left] = [[...arr.melody, ...played('R')], [...arr.bass, ...played('L')]];
+  const rolls = rolledChords(left, right);
+  const groups = { right: strikes(right, clock, rolls), left: strikes(left, clock, rolls) };
   // What both hands strike together shares one position.
   const lined = Object.values(groups).flat().sort((a, b) => a.t - b.t);
   let lead = null;
   for (const g of lined) {
-    if (lead && g.t - lead.t < SAME_STRIKE) g.pos = lead.pos;
-    else lead = g;
+    if (!lead || g.t - lead.t >= SAME_STRIKE) lead = g;
+    else if (g.roll && !lead.roll) lead.pos = g.pos;
+    else g.pos = lead.pos;
   }
   const positions = lined.map((g) => g.pos);
   const off = offbeat([...new Set(positions)]); // a strike of both hands is one strike
@@ -87,9 +87,11 @@ export function engrave(arr) {
   const firstDiv = Math.min(...positions.map((p) => snap.get(p)), ...named.map((s) => Math.round(clock(s.start)) * DIVISIONS));
   const shift = -(k + Math.floor((firstDiv - k) / measure) * measure);
   const place = (t) => clock(t) * DIVISIONS + shift;
-  const placed = (list) => list.map((g) => ({ t: g.t, div: snap.get(g.pos) + shift, lead: g.notes.find((x) => isLead.has(x)), notes: g.notes }));
-  const right = placed(groups.right);
-  const [v1, v2] = handVoices(right, place, measure, 'tune');
+  const under = (g) => g.roll.notes.filter((x) => x.start < g.t && !g.notes.includes(x)).length; // notes of its chord that the other hand plays first
+  const placed = (list) =>
+    list.map((g) => ({ t: g.t, div: snap.get(g.pos) + shift, lead: g.notes.find((x) => isLead.has(x)), notes: g.notes, ...(g.roll && isSlow(g.roll) ? { roll: under(g) } : {}) }));
+  const upper = placed(groups.right);
+  const [v1, v2] = handVoices(upper, place, measure, 'tune');
   const [v5, v6] = handVoices(placed(groups.left), place, measure, 'bass');
 
   // No extra bar for the last chord dying away.
@@ -106,7 +108,7 @@ export function engrave(arr) {
   }
   const measures = Math.max(1, Math.ceil(Math.max(0, ...ends, ...chords.map((c) => c.div + 1)) / measure));
 
-  const tune = toEvents(right.filter((g) => g.lead).map((g) => ({ ...g, notes: [g.lead] })), place);
+  const tune = toEvents(upper.filter((g) => g.lead).map((g) => ({ ...g, notes: [g.lead] })), place);
   const time = beatTime(arr.beats, arr.bpm || 120, Math.min(...starts));
   const seconds = (div) => {
     const beat = Math.floor((div - shift) / DIVISIONS);
@@ -124,34 +126,4 @@ export function engrave(arr) {
     }
   }
   return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, seconds };
-}
-
-// Longest first: written values that start on a beat, by beat of the bar.
-const ON_BEAT = { 0: [48, 36, 24, 18, 12], 12: [24, 18, 12], 24: [24, 18, 12], 36: [12] };
-const ON_BEAT_3 = { 0: [36, 24, 18, 12], 12: [24, 18, 12], 24: [12] };
-
-/**
- * Written pieces of a note or rest, so the beats of the bar stay visible.
- * @param {number} start divisions from the start of the bar
- * @param {number} dur stays inside the bar
- * @param {number} [measure] divisions in a bar
- * @returns {number[]} durations in order
- */
-export function pieces(start, dur, measure = MEASURE) {
-  const onBeat = measure === MEASURE ? ON_BEAT : ON_BEAT_3;
-  const out = [];
-  let pos = start;
-  let left = dur;
-  while (left > 0) {
-    const inBeat = pos % DIVISIONS;
-    let take;
-    if (inBeat === 0) take = onBeat[pos % measure].find((v) => (v === 18 ? left === v : v <= left)) ?? left;
-    else if (pos % HALF === DIVISIONS / 2 && left >= DIVISIONS && left % 3 === 0) take = left === 18 ? 18 : DIVISIONS;
-    else take = Math.min(left, DIVISIONS - inBeat);
-    // Within a beat only single values exist: 5, 7, 10 and 11 never come up on the grids above.
-    out.push(take);
-    pos += take;
-    left -= take;
-  }
-  return out;
 }

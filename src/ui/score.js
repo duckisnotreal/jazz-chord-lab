@@ -7,7 +7,7 @@ import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
 import { prettySymbol } from '../music/theory.js';
 import { pdfOf } from './paper.js';
-import { style, teach } from './typeset.js';
+import { placed, style, teach } from './typeset.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -18,7 +18,7 @@ const SCROLL_ROOM = 90; // px
 const PLAYER_ROOM = 130; // px at the bottom, behind the player
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
-const PAPER_PIANO = 1.08;
+const PAPER_PIANO = 0.92; // a staff is 7 mm high, as in most piano books
 const PAPER_BAND = 0.85;
 const RESIZE_MS = 250; // redraw once the width has settled this long
 
@@ -62,14 +62,15 @@ const tidy = (text) => text.replace(/\s+/g, ' ').trim();
 /**
  * @template T
  * @param {HTMLElement} el where the score SVG goes
- * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement, pdf:HTMLButtonElement, name:HTMLInputElement}} links the
+ * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement, played?:HTMLAnchorElement, pdf:HTMLButtonElement, name:HTMLInputElement}} links the
  *   downloads, and the name that the visitor gives the sheet
- * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void}} [opts]
- *   how the music is written (an Arrangement by default), whether players are named, what a tap on a bar does, and
+ * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, toPlayed?:()=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void}} [opts]
+ *   how the music is written (an Arrangement by default), the performance as MIDI for links.played, whether players are named, what a tap on a bar does, and
  *   who wants to know a new name
  */
-export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, names = false, onBar = null, onName = null } = {}) {
+export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toPlayed, names = false, onBar = null, onName = null } = {}) {
   let osmd = null;
+  const files = [links.xml, links.midi, links.played].filter(Boolean);
   let urls = [];
   let written = null; // {music, title, xml, pdf}: what the downloads hold; pdf: the URL of it once it is made
   let token = 0; // bumped by every render and clear: older renders stop drawing
@@ -215,7 +216,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     document.body.append(place);
     try {
       const sheet = open(lib, place);
-      await sheet.load(xml);
+      await sheet.load(placed(xml));
       drawPages(sheet, place);
       return [...place.querySelectorAll('svg')];
     } finally {
@@ -278,7 +279,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     links.name.value = written?.title ?? ''; // it cannot be empty
   });
   // On a phone the box may still be open when a download is pressed: first the name, then the file.
-  for (const a of [links.xml, links.midi, links.pdf]) a.addEventListener('click', rename);
+  for (const a of [...files, links.pdf]) a.addEventListener('click', rename);
   links.pdf.addEventListener('click', savePdf);
 
   const setLink = (a, blob, name) => {
@@ -294,7 +295,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     token++;
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
-    for (const a of [links.xml, links.midi]) {
+    for (const a of files) {
       a.removeAttribute('href');
       a.setAttribute('aria-disabled', 'true');
     }
@@ -319,6 +320,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     const base = fileName(title);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMid(arr)], { type: 'audio/midi' }), `${base}.mid`);
+    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), `${base} (as played).mid`);
     written = { music: arr, title, xml, pdf: '' };
     askForPdf();
     return xml;
@@ -360,7 +362,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
         osmd = open(lib, el);
       }
       loaded = false; // no resize redraw while the new score loads
-      await osmd.load(xml);
+      await osmd.load(placed(xml));
       if (stale()) return false;
       loaded = true;
       drawnWidth = 0;

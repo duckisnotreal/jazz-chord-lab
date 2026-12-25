@@ -5,6 +5,19 @@
 
 const CHECK_MS = 1000; // a context that has not moved by then is stuck
 
+const RATE = 'noctave-rate';
+const USUAL_RATE = 48000;
+
+/** How many samples a second the speakers want, as far as it is known before the first tap. */
+export function likelyRate() {
+  if (ctx) return ctx.sampleRate;
+  try {
+    return Number(localStorage.getItem(RATE)) || USUAL_RATE;
+  } catch {
+    return USUAL_RATE;
+  }
+}
+
 let ctx = null;
 let stuck = false;
 let checking = 0;
@@ -35,7 +48,12 @@ export function wakeSound(env = {}) {
     ctx.close?.()?.catch?.(() => {});
     ctx = null;
   }
-  ctx ??= new (env.AudioContext ?? globalThis.AudioContext)();
+  if (!ctx) {
+    ctx = new (env.AudioContext ?? globalThis.AudioContext)();
+    try {
+      localStorage.setItem(RATE, String(ctx.sampleRate));
+    } catch { /* only a little later the next time */ }
+  }
   stuck = false;
   const mine = ctx;
   // 'suspended', or on a phone 'interrupted' after a call or another app.

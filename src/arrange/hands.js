@@ -1,6 +1,8 @@
 // Which hand plays what: each strike is shared between the hands so that both
 // can reach their notes and neither jumps about.
 
+import { rollsIn } from './rolls.js';
+
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const STRIKE = 0.035; // s, notes this close are struck together
@@ -35,20 +37,23 @@ const middle = (ms) => (ms[0] + ms.at(-1)) / 2;
 
 const least = (x) => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x))); // -log of the chance against x
 
-/** With the network: what it says of each note, as far as two hands can play it. */
+/** With the network: what it says of each note, as far as two hands can play it. A rolled chord is held like any other. */
 function heardHands(strikes, said) {
   const hands = new Map();
-  let at = 0;
-  for (const { notes } of strikes) {
+  const all = strikes.flatMap((s) => s.notes);
+  const isLeft = new Map(all.map((x, i) => [x, said[i]])); // how sure it is, below 0: the right hand
+  const rolls = rollsIn(all);
+  for (const { notes: struck } of strikes) {
+    if (hands.has(struck[0])) continue; // it was in a rolled chord
+    const notes = [...(rolls.get(struck[0])?.notes ?? struck)].sort((a, b) => a.midi - b.midi);
     const ms = notes.map((x) => x.midi);
     let best = { cost: Infinity, low: 0 };
     for (let low = 0; low <= ms.length; low++) {
       let cost = grip(ms.slice(0, low)) + grip(ms.slice(low));
-      for (let k = 0; k < ms.length; k++) cost += least(k < low ? -said[at + k] : said[at + k]);
+      notes.forEach((x, k) => (cost += least(k < low ? -isLeft.get(x) : isLeft.get(x))));
       if (cost < best.cost) best = { cost, low };
     }
     notes.forEach((x, k) => hands.set(x, k < best.low ? 'L' : 'R'));
-    at += notes.length;
   }
   return hands;
 }

@@ -4,6 +4,8 @@ import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
 import { clock } from './clock.js';
 
+const SLOW = 300; // ms: a shorter wait is nothing to talk about
+
 /**
  * @param {(id:string)=>any} $ finds an element of the page
  * @param {{score:{mark:(bar:number|null, follow?:boolean)=>void}, onTime:(t:number, notes:any[]|null)=>void, onSeek:(t:number)=>void}} on
@@ -16,6 +18,7 @@ export function createCompare($, { score, onTime, onSeek }) {
   let notes = [];
   let dragging = false;
   let hear = 'sheet';
+  let slow = 0;
 
   const barAt = (t) => Math.max(0, bars.findLastIndex((b) => b <= t + 0.03));
   const player = createSheetPlayer({
@@ -31,7 +34,13 @@ export function createCompare($, { score, onTime, onSeek }) {
       ui.play.textContent = on ? 'Pause' : 'Play';
       ui.play.dataset.on = String(on);
     },
+    onWait(on) {
+      clearTimeout(slow);
+      if (on) slow = setTimeout(() => ui.box.setAttribute('aria-busy', 'true'), SLOW);
+      else ui.box.removeAttribute('aria-busy');
+    },
   });
+  player.prepare();
   const isOn = () => ui.play.dataset.on === 'true';
 
   ui.play.addEventListener('click', () => {
@@ -57,19 +66,20 @@ export function createCompare($, { score, onTime, onSeek }) {
   window.addEventListener('hashchange', () => isOn() && player.pause());
 
   return {
-    /** @param {any} arr @param {{pcm:Float32Array, sr:number}} src */
-    show(arr, src) {
+    /** @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], pedal?:any[]}} heard */
+    show(arr, src, heard) {
       const sheet = sheetNotes(arr);
       ({ bars, notes } = sheet);
       ui.seek.max = String(Math.max(sheet.length, src.pcm.length / src.sr));
       ui.box.hidden = ui.help.hidden = !notes.length;
       // A sheet from "My sheets" has no recording to compare it with.
-      ui.hear.hidden = ui.hint.hidden = !src.pcm.length;
-      if (!src.pcm.length && hear !== 'sheet') {
+      const recording = radios.find((radio) => radio.value === 'recording');
+      recording.parentElement.hidden = ui.hint.hidden = !src.pcm.length;
+      if (!src.pcm.length && hear === 'recording') {
         radios[0].checked = true;
         player.listenTo((hear = 'sheet'));
       }
-      player.load(sheet, src);
+      player.load(sheet, heard, src);
       piano.prepare();
     },
     /** When a bar of the sheet starts, and the number of the bar that starts nearest to t. */

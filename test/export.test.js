@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toMusicXML, fileName } from '../src/export/musicxml.js';
-import { toMidi } from '../src/export/midi.js';
+import { playedMidi, toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
 import { CHORD_TYPES, chordTones, parseSymbol } from '../src/music/chords.js';
 import { iiVI, n } from './helpers.js';
@@ -36,7 +36,7 @@ function voiceSums(xml) {
   return [...xml.matchAll(/<measure number="(\d+)">([\s\S]*?)<\/measure>/g)].map(([, num, body]) => {
     const sums = {};
     for (const [, note] of body.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)) {
-      if (note.includes('<chord/>') || note.includes('<grace ')) continue; // take no time
+      if (note.includes('<chord/>') || /<grace[ \/]/.test(note)) continue; // take no time
       const voice = /<voice>(\d+)<\/voice>/.exec(note)[1];
       sums[voice] = (sums[voice] ?? 0) + Number(/<duration>(\d+)<\/duration>/.exec(note)[1]);
     }
@@ -273,7 +273,7 @@ function events(data) {
       i += len;
     } else {
       out.push({ tick, status: status & 0xf0, note: data[i], vel: data[i + 1] });
-      i += 2;
+      i += (status & 0xf0) === 0xc0 ? 1 : 2; // which sound: one number only
     }
   }
   return out;
@@ -333,4 +333,26 @@ test('Ebmaj7 in G major: symbol, harmony and notes all say Eb', () => {
   const xml = toMusicXML({ ...arr, key: { tonic: 7, mode: 'major', score: 1 } });
   assert.ok(xml.includes('<root><root-step>E</root-step><root-alter>-1</root-alter></root>'));
   assert.ok(!xml.includes('<step>D</step><alter>1</alter>'));
+});
+
+test('playedMidi: every note at its own time and as hard as it was struck, with the pedal', () => {
+  const notes = [
+    { start: 1.0104, end: 1.5, midi: 60, amp: 0.5 },
+    { start: 0.25, end: 0.9, midi: 48, amp: 0.8 },
+    { start: 1.3, end: 2, midi: 60, amp: 1 }, // struck again before the key was seen to go up
+    { start: 1.3003, end: 1.4, midi: 60, amp: 0.3 }, // no key can do that
+  ];
+  const read = (bytes) => events(chunks(bytes)[2].data);
+  const at = (s) => Math.round(s * 960);
+  assert.deepEqual(read(playedMidi(notes, [{ start: 0.3, end: 1.9 }])).filter((e) => [0x80, 0x90, 0xb0].includes(e.status)).map((e) => [e.tick, e.status, e.note, e.vel]), [
+    [at(0.25), 0x90, 48, 102],
+    [at(0.3), 0xb0, 64, 127],
+    [at(0.9), 0x80, 48, 0],
+    [at(1.0104), 0x90, 60, 64],
+    [at(1.3), 0x80, 60, 0],
+    [at(1.3), 0x90, 60, 127],
+    [at(1.9), 0xb0, 64, 0],
+    [at(2), 0x80, 60, 0],
+  ]);
+  assert.equal(read(playedMidi([])).length, 3, 'name, sound and end only');
 });

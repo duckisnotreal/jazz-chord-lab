@@ -69,12 +69,13 @@ export function createStage(ctx, to, { level, wet, seconds }) {
 const HEARD = 0.02; // of the loudest moment
 const BEFORE = 0.002; // s
 /** Where the sound begins in a recording: some browsers put a little silence before an MP3. @returns {number} s */
-export function firstSound(buffer) {
-  const sides = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-  const n = Math.min(buffer.length, Math.round(0.4 * buffer.sampleRate));
+export const firstSound = (buffer) => beginOf(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)), buffer.sampleRate);
+/** The same for its sides. @param {Float32Array[]} sides @param {number} rate @returns {number} s */
+export function beginOf(sides, rate) {
+  const n = Math.min(sides[0].length, Math.round(0.4 * rate));
   let peak = 0;
   for (const side of sides) for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(side[i]));
   let i = 0;
   while (i < n && !sides.some((side) => Math.abs(side[i]) > HEARD * peak)) i++;
-  return i < n ? Math.max(0, i / buffer.sampleRate - BEFORE) : 0;
+  return i < n ? Math.max(0, i / rate - BEFORE) : 0;
 }

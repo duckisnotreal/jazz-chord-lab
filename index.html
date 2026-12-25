@@ -148,6 +148,7 @@
               <button id="tx-dl-pdf" class="btn" type="button" disabled>Download PDF</button>
               <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
               <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
+              <a id="tx-dl-played" class="btn" aria-disabled="true">Download MIDI as played</a>
               <button id="tx-print" class="btn" type="button" disabled>Print</button>
             </div>
           </details>
@@ -171,6 +172,7 @@
         <button id="tx-cmp-play" class="btn primary" type="button" data-on="false">Play</button>
         <div id="tx-cmp-hear" class="jz-seg">
           <label><input class="visually-hidden" type="radio" name="tx-cmp" value="sheet" checked> Sheet</label>
+          <label><input class="visually-hidden" type="radio" name="tx-cmp" value="played"> As played</label>
           <label><input class="visually-hidden" type="radio" name="tx-cmp" value="recording"> Recording</label>
         </div>
         <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>

@@ -9,7 +9,7 @@ const MIN_BPM = 60;
 const MAX_BPM = 200;
 const BPM_STEP = 0.25;
 const DEFAULT = 120;
-const MIN_ONSETS = 4;
+const MIN_ONSETS = 2;
 const ONSET_MERGE = 0.03; // onsets this close are one onset
 const KERNEL = 0.02; // seconds, timing tolerance of the autocorrelation
 // Mild preference for tempi near 120 bpm, so eighth notes at 100 bpm read as 100, not 200.
@@ -79,7 +79,7 @@ function readingCost(notes, bpm) {
 
 /**
  * Tempo by onset autocorrelation over 60-200 bpm; beats phase-aligned to the
- * strongest onsets. Too few onsets give {bpm:120, beats:[]}.
+ * strongest onsets. A single onset gives {bpm:120, beats:[]}.
  * @param {Note[]} notes
  * @returns {{bpm:number, beats:number[]}}
  */

@@ -2,15 +2,18 @@
 // read it: each strike lasts until the next. Only where one line is really held
 // while the hand plays on under or over it does it get a second voice.
 import { DIVISIONS } from '../analysis/rhythm.js';
+import { crushedIn } from '../arrange/rolls.js';
+import { cuts } from './pieces.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
-/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number}[]}} Event */
-/** @typedef {{t:number, div:number, lead?:Note, notes:Note[]}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number,same?:boolean}[], roll?:number, joins?:boolean}} Event grace: same = struck together with the one before; roll = a rolled chord, after so many notes in the other hand; joins = a note of the second voice that is written in the first one */
+/** @typedef {{t:number, div:number, lead?:Note, notes:Note[], roll?:number}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
 
 const HALF = 2 * DIVISIONS;
 const TOGETHER = 0.035; // s
 const NEIGHBOUR = 2; // semitones: this close, one after the other, can be an ornament
 const LET_GO = 0.12; // s
+const LATE = 2 / 3; // of a held note: what is played so late under it does not need a voice of its own
 const ROLL = 0.07; // s, the fingers of a rolled chord follow each other faster than this
 
 const bare = (x) => ({ midi: x.midi, amp: x.amp ?? 1 });
@@ -36,10 +39,14 @@ function oneChord(strikes) {
     grace.push(...main.filter(before));
     main = [...main.filter((x) => !before(x)), ...notes.map((x) => ({ ...x, t }))];
   }
+  const crushed = crushedIn(main);
+  grace.push(...crushed);
+  main = main.filter((x) => !crushed.includes(x));
   const by = new Map();
   for (const x of main) by.set(x.midi, { ...bare(x), amp: Math.max(x.amp ?? 1, by.get(x.midi)?.amp ?? 0), end: Math.max(x.end, by.get(x.midi)?.end ?? 0) });
   const all = [...by.values()].sort((a, b) => a.midi - b.midi);
-  return { end: Math.max(...all.map((x) => x.end)), notes: all.map(bare), grace: grace.map(bare) };
+  const small = grace.map((x, i) => ({ ...bare(x), ...(i && x.t - grace[i - 1].t <= TOGETHER ? { same: true } : {}) }));
+  return { end: Math.max(...all.map((x) => x.end)), notes: all.map(bare), grace: small };
 }
 
 /**
@@ -63,8 +70,19 @@ export function toEvents(strikes, place, until = Infinity) {
     let end = beat > div ? beat : (Math.floor(div / DIVISIONS) + 1) * DIVISIONS;
     if (next - end <= DIVISIONS || end > next) end = next;
     if (end === Infinity) end = beat > div ? beat : div + DIVISIONS;
-    return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}) };
+    const roll = at.get(div).find((s) => s.roll !== undefined)?.roll;
+    return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}), ...(roll === undefined ? {} : { roll }) };
   });
+}
+
+/** The grace notes of an event, those struck together in one group. @param {Event['grace']} [grace] */
+export function graceStrikes(grace = []) {
+  const out = [];
+  for (const x of grace) {
+    if (x.same && out.length) out.at(-1).push(x);
+    else out.push([x]);
+  }
+  return out;
 }
 
 /** Accompaniment that rings only a beat or less into the next bar stops at the barline. */
@@ -85,6 +103,20 @@ function plainOffbeats(events, measure) {
     const over = e.startDiv + e.durDiv - mid;
     if (over > 0 && over < DIVISIONS && mid - e.startDiv >= DIVISIONS) e.durDiv = mid - e.startDiv;
   }
+}
+
+/**
+ * A second voice with a single note in it is hard to read. Where the held note is cut and tied anyway, what is struck
+ * at that moment joins it in one chord. One note under a short tune note, or late under a long one, follows it instead.
+ * @param {Event} held
+ * @param {Event[]} inner what is played while it is held
+ */
+function simpler(held, inner, measure, line) {
+  const starts = new Set(cuts(held.startDiv, held.startDiv + held.durDiv, measure).map((x) => x.at));
+  const plain = inner.every((x) => !x.grace && x.roll === undefined && !x.notes.some((n) => held.notes.some((h) => h.midi === n.midi)));
+  if (plain && inner.every((x) => starts.has(x.startDiv))) return 'joins';
+  const late = inner[0].startDiv - held.startDiv >= LATE * held.durDiv;
+  return line === 'tune' && inner.length === 1 && (late || held.durDiv <= DIVISIONS) ? 'follows' : '';
 }
 
 /**
@@ -116,16 +148,29 @@ export function handVoices(strikes, place, measure, line) {
     i = j;
   }
   const one = toEvents(main, place);
-  const two = under.flatMap((u) => toEvents(u.strikes, place, u.until));
+  let two = under.flatMap((u) => toEvents(u.strikes, place, u.until));
   // While the other voice plays on, the held note lasts as long as it does.
   for (const u of under) {
     const e = one.findLast((x) => x.startDiv < u.strikes[0].div);
-    const end = Math.max(...two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until).map((x) => x.startDiv + x.durDiv));
+    const inner = two.filter((x) => x.startDiv >= e.startDiv && x.startDiv < u.until);
+    const end = Math.max(...inner.map((x) => x.startDiv + x.durDiv));
     e.durDiv = Math.min(one.find((x) => x.startDiv > e.startDiv)?.startDiv ?? Infinity, Math.max(e.startDiv + e.durDiv, end)) - e.startDiv;
+    u.held = e;
+    u.inner = inner;
   }
   if (line === 'bass') {
     cutAtBars(one, measure);
     plainOffbeats(one, measure);
+  }
+  // Now that it is known how long the held notes are.
+  for (const { held, inner } of under) {
+    const how = simpler(held, inner, measure, line);
+    if (how === 'joins') for (const x of inner) x.joins = true;
+    if (how === 'follows') {
+      held.durDiv = inner[0].startDiv - held.startDiv;
+      one.splice(one.indexOf(held) + 1, 0, inner[0]);
+      two = two.filter((x) => x !== inner[0]);
+    }
   }
   cutAtBars(two, measure);
   plainOffbeats(two, measure);

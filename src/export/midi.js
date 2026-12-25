@@ -1,6 +1,7 @@
 // Minimal Standard MIDI File writer: type 1, 480 ticks per quarter.
 // Track 0 = tempo and time signature, then one track per part.
 import { DIVISIONS, engrave } from './engrave.js';
+import { graceStrikes } from './hand-voices.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -44,9 +45,9 @@ function noteTrack(name, events, ch, swing, program) {
   const notes = events
     .flatMap((e) => {
       const at = tick(e.startDiv);
-      const grace = e.grace ?? []; // quick notes just before; at the very start there is no room for them
+      const grace = graceStrikes(e.grace); // quick notes just before; at the very start there is no room for them
       return [
-        ...(at ? grace : []).map((n, i) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * TICKS_PER_DIV, off: at })),
+        ...(at ? grace : []).flatMap((notes, i) => notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at - (grace.length - i) * TICKS_PER_DIV, off: at }))),
         ...e.notes.map((n) => ({ midi: n.midi, amp: n.amp, on: at, off: tick(e.startDiv + e.durDiv) })),
       ];
     })
@@ -92,6 +93,36 @@ export function writeMidi({ bpm, perBar, swing }, parts) {
   ];
   for (const p of parts) for (const b of noteTrack(p.name, p.events, p.channel, swing, p.program)) bytes.push(b);
   return new Uint8Array(bytes);
+}
+
+const PEDAL = 64;
+/**
+ * What was heard as a MIDI file: every note at its own time and as hard as it was struck, with the pedal. A quarter is
+ * half a second, so nothing is moved to a beat. Where no pedal was heard, notes last as long as their strings rang.
+ * @param {{start:number, end:number, midi:number, amp:number, rings?:number}[]} notes @param {{start:number, end:number}[]} [pedal]
+ * @returns {Uint8Array}
+ */
+export function playedMidi(notes, pedal = []) {
+  const tick = (s) => Math.max(0, Math.round(s * 2 * TICKS));
+  const events = [];
+  const sounding = new Map(); // key -> {on, off} of its last note: a key goes up before it is struck again
+  for (const x of [...notes].sort((a, b) => a.start - b.start)) {
+    const on = tick(x.start);
+    const before = sounding.get(x.midi);
+    if (before?.on === on) continue; // the same strike, heard twice
+    if (before && before.off.tick > on) before.off.tick = on;
+    const off = { tick: Math.max(on + 1, tick(pedal.length ? x.end : Math.max(x.end, x.rings ?? 0))), order: 0, bytes: [0x80, x.midi, 0] };
+    sounding.set(x.midi, { on, off });
+    events.push({ tick: on, order: 2, bytes: [0x90, x.midi, Math.max(1, Math.min(127, Math.round(127 * x.amp)))] }, off);
+  }
+  for (const { start, end } of pedal) {
+    events.push({ tick: tick(start), order: 1, bytes: [0xb0, PEDAL, 127] }, { tick: Math.max(tick(start) + 1, tick(end)), order: 0, bytes: [0xb0, PEDAL, 0] });
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const conductor = track([{ tick: 0, bytes: [0xff, 0x51, 0x03, 0x07, 0xa1, 0x20] }]); // 120 quarters a minute
+  const name = text('Piano');
+  const piano = track([{ tick: 0, bytes: [0xff, 0x03, name.length, ...name] }, { tick: 0, bytes: [0xc0, 0] }, ...events]);
+  return new Uint8Array([...chunk('MThd', [0, 1, 0, 2, (TICKS >> 8) & 0xff, TICKS & 0xff]), ...conductor, ...piano]);
 }
 
 /**

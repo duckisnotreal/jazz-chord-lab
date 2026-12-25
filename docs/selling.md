@@ -102,8 +102,9 @@ every transaction of the linked bank account counts, not only those for Noctave.
 
 - Put the new address into the README and tell people only that one. Accounts and songs are the same at both, but
   everyone has to log in again.
-- The program that hears the piano learned from the MAESTRO recordings, which may not be used to make money
-  (CC BY-NC-SA). The makers of the programs allow it (MIT and Apache 2.0). What that means for selling is an open
-  question of law; ask someone who knows before it becomes a business.
+- Two of the programs that hear the piano (Transkun and Onsets and Frames) learned from the MAESTRO recordings, which
+  may not be used to make money (CC BY-NC-SA). Their makers allow everyone to use the programs, also for money (MIT and
+  Apache 2.0). What that means for selling is an open question of law; ask someone who knows before it becomes a
+  business. What was trained for Noctave itself learned from free music and free sounds only.
 - A shop on the internet has its own rules in Vietnam (taxes, a notice to the Ministry of Industry and Trade). Ask
   about them, too.

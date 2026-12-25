@@ -29,6 +29,7 @@ import { newSongMark, songMark } from '../account/marks.js';
 import { NO_LIBRARY } from '../library/library.js';
 import { asKept } from '../library/pack.js';
 import { initLibrary } from './library.js';
+import { playedMidi } from '../export/midi.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -146,7 +147,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       strings.highlight(notes);
     },
   };
-  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi'), pdf: $('tx-dl-pdf'), name: $('tx-name') }, {
+  const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi'), played: $('tx-dl-played'), pdf: $('tx-dl-pdf'), name: $('tx-name') }, {
+    toPlayed: () => playedMidi(state.cache?.notes ?? [], state.cache?.pedal),
     onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
@@ -444,7 +446,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(arr, cache.src);
+    compare.show(arr, cache.src, cache);
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
     ui.print.disabled = false;
@@ -1148,7 +1150,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   const loadAhead = () => root.hidden || prepare();
   setTimeout(loadAhead, LOAD_AFTER);
   window.addEventListener('hashchange', () => setTimeout(loadAhead, LOAD_AFTER));
-  for (const a of [$('tx-dl-xml'), $('tx-dl-midi')]) {
+  for (const a of [$('tx-dl-xml'), $('tx-dl-midi'), $('tx-dl-played')]) {
     a.addEventListener('click', (e) => a.hasAttribute('href') || e.preventDefault());
   }
 }

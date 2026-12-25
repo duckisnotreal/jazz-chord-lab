@@ -52,7 +52,7 @@ export function createLive(net) {
       notes = [...old, ...fresh.filter((x) => x.start >= cut && !known.has(x))].sort((a, b) => a.start - b.start);
       const back = notes.filter((x) => x.end > now - LOOK_BACK && x.start < now);
       if (!back.length) return { keep: chart.length, chart: [], current: null };
-      const { chords } = readChords(back, beatsOf(back, now), net);
+      const { chords } = readChords(back, beatsOf(back, now), net, [], { quick: true });
       const start = Math.max(0, now - LOOK_BACK) + (now > LOOK_BACK ? KEEP_AFTER : 0);
       const out = chart.filter((s) => s.start < start);
       const keep = Math.max(0, out.length - 1); // the last of them may be cut or go on

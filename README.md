@@ -68,11 +68,11 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - A piano score of what was played: every note that was heard, shared between the hands as a player would, with nothing added. The hands meet around middle C by default, and you can move that point.
 - It is written like printed music: loudness marks (p, mf, f) from how hard the keys were struck, "con Ped." where the pedal was used, "8va" and other clefs where notes would need many ledger lines.
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
-- **Play** above the sheet plays what is written on a recorded grand piano, as hard as the keys were struck and with the pedal of the recording. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
+- **Play** above the sheet plays what is written on a recorded concert grand, as hard as the keys were struck and with the pedal of the recording: while it is down, the other strings ring along. Switch to **As played** and you hear every note the site heard, exactly when and how it was played, on a piano whose tone is brought close to the one in the recording, or to **Recording** for the original. All three stay at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
 - **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
-- Give the sheet a name, and download it as PDF, MusicXML or MIDI, or print it.
+- Give the sheet a name, and download it as PDF, MusicXML or MIDI, or print it. **MIDI as played** is the performance itself: every note at its own time and as hard as it was struck, with the pedal.
 
 ## What the "?" means
 
@@ -133,7 +133,7 @@ Folder map:
 - `src/analysis`: note clean-up, the beat network, tempo and barlines, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement, the network that shares the notes between the hands, and the check-twice verification
 - `src/export`: notation layout, MusicXML, MIDI, PDF
-- `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
+- `src/audio`, `src/input`: note detection, piano sound (`concert.js` works it out ahead of time, in a worker), tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/library`: "My sheets", on the device and in the account
 - `src/ui`: on-screen keyboard, score, tab wiring
@@ -146,6 +146,6 @@ Folder map:
 
 Made by Liber.
 
-Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), [uqr](https://github.com/unjs/uqr) (MIT) for the QR codes, [Liberation Serif](https://github.com/liberationfonts) (SIL OFL 1.1, cut down for the PDF files, see `vendor/pdf-fonts/LICENSE.md`), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network, the hands network and the judge and in finding the tempo and the bars, the [OpenScore Lieder Corpus](https://github.com/OpenScore/Lieder) (CC0) used in training the hands network, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
+Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), [uqr](https://github.com/unjs/uqr) (MIT) for the QR codes, [Liberation Serif](https://github.com/liberationfonts) (SIL OFL 1.1, cut down for the PDF files, see `vendor/pdf-fonts/LICENSE.md`), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network, the hands network and the judge and in finding the tempo and the bars, the [OpenScore Lieder Corpus](https://github.com/OpenScore/Lieder) (CC0) used in training the hands network and the judge, and the pianos of the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0), on which the judge learned to hear and which showed how the strings of a grand ring along while the pedal is down.
 
 Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".

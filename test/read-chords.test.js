@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyFromChords } from '../src/music/key.js';
-import { readChords } from '../src/music/read-chords.js';
+import { namedTones, readChords } from '../src/music/read-chords.js';
 import { chooseTempo } from '../src/analysis/tempo-choice.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { arrange } from '../src/arrange/arrange.js';
@@ -172,3 +172,31 @@ test('keyFromChords: a blues is in the key of its first chord', () => {
     assert.deepEqual([tonic, mode], [up, 'major']);
   }
 });
+
+test('readChords: no name mentions a tone that nobody plays', () => {
+  assert.deepEqual([namedTones(''), namedTones('m9'), namedTones('m11'), namedTones('13b9'), namedTones('maj7#11'), namedTones('69'), namedTones('dim7'), namedTones('mMaj7')], [[], [10, 2], [10, 5], [10, 9, 1], [11, 6], [9, 2], [9], [11]]);
+  // Slow, with an F and an E on top of D F A C E: no G, so no Dm11.
+  const tune = [[77, 76], [74, 71], [72, 74], [76]];
+  const notes = [[50, 53, 57, 60, 64], [55, 59, 64, 65, 69], [48, 55, 59, 62, 64], [48, 55, 59, 62, 64]].flatMap((c, bar) => [
+    ...chord(c, 0.3 + 2 * bar, 1.9), ...tune[bar].map((m, i) => n(m, 0.3 + 2 * bar + i, 0.95, 0.7))]);
+  const at = Array.from({ length: 9 }, (_, i) => 0.3 + i);
+  assert.equal(names(readChords(notes, at, net).chords), 'Dm9 G13 Cmaj9');
+});
+
+test('readChords: every chord has something struck in it; a run into the next one is none', () => {
+  const notes = [
+    n(41, 0, 3), ...chord([60, 65, 69], 0, 3), // F, held; then only a run
+    n(60, 6.4, 0.1), n(61, 6.55, 0.1), n(62, 6.7, 0.1),
+    n(46, 7, 3), ...chord([62, 65, 69], 7, 3), n(48, 10, 3), ...chord([64, 67, 70], 10, 3), n(41, 13, 3), ...chord([60, 65, 69], 13, 3)];
+  const { chords } = readChords(notes, beats(60, 17), net);
+  for (const s of chords) assert.ok(notes.some((x) => x.start > s.start - 0.1 && x.start < s.end), s.chord.symbol);
+  assert.deepEqual(chords.map((s) => s.chord.root), [5, 10, 0, 5]);
+});
+
+test('readChords: a sixth chord without its fifth, on a root outside the key, is the minor triad over its third', () => {
+  const list = [[36, 63, 67, 68], [35, 63, 68, 71], [34, 61, 65, 68], [39, 61, 65, 67], [44, 60, 63, 67], [41, 60, 63, 68], [34, 61, 65, 68], [39, 61, 65, 67], [44, 60, 63, 68]];
+  const { key, chords } = readChords(song(...list), beats(120, 18), net);
+  assert.equal(key.tonic, 8);
+  assert.match(chords[1].chord.symbol, /^Abm(\/Cb)?$/, names(chords));
+});
+

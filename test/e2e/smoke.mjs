@@ -110,6 +110,8 @@ const PARTS = {
     check(Boolean(xmlHref) && xmlHref.startsWith('blob:'), 'MusicXML download has a blob href');
     const midiHref = await page.getAttribute('#tx-dl-midi', 'href');
     check(Boolean(midiHref) && midiHref.startsWith('blob:'), 'MIDI download has a blob href');
+    const played = await page.evaluate(async () => [...new Uint8Array(await (await fetch(document.querySelector('#tx-dl-played').href)).arrayBuffer())]);
+    check(String.fromCharCode(...played.slice(0, 4)) === 'MThd' && played.length > 150, `the performance is there as MIDI (${played.length} bytes)`);
     const xml = await page.evaluate(async (u) => (await fetch(u)).text(), xmlHref);
     check(xml.includes('<score-partwise') && xml.includes('<harmony'), 'MusicXML has a score and chord symbols');
 
@@ -121,15 +123,21 @@ const PARTS = {
     // Play the sheet, switch to the recording at the same place, start at a bar.
     const place = () => page.$eval('#tx-cmp-seek', (el) => Number(el.value));
     const playing = () => page.$eval('#tx-cmp-play', (el) => el.dataset.on === 'true');
+    const from = await place();
     await page.click('#tx-cmp-play');
-    await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.8, null, { timeout: 15_000 });
+    await page.waitForFunction((t) => Number(document.querySelector('#tx-cmp-seek').value) > t + 0.5, from, { timeout: 15_000 });
     check(await playing(), 'compare: the sheet plays');
     check(await page.isVisible('#tx-score .score-mark'), 'compare: the bar that plays is marked');
     const before = await place();
     await page.check('input[name="tx-cmp"][value="recording"]', { force: true });
     await page.waitForTimeout(400);
     const after = await place();
-    check((await playing()) && after >= before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
+    check((await playing()) && after > before && after < before + 2.5, `compare: the recording goes on at the same place (${before.toFixed(1)} s, ${after.toFixed(1)} s)`);
+    // "As played": the notes that were heard, at their own times, from the same place on.
+    await page.check('input[name="tx-cmp"][value="played"]', { force: true });
+    await page.waitForTimeout(700);
+    const later = await place();
+    check((await playing()) && later > after && later < after + 3, `compare: as played goes on at the same place (${after.toFixed(1)} s, ${later.toFixed(1)} s)`);
     await page.click('#tx-cmp-play');
     const stopped = await place();
     await page.waitForTimeout(400);
@@ -857,7 +865,7 @@ const PARTS = {
     await page.tap('.lib-open');
     await finished();
     check((await sheet()) === before, 'opened: the same sheet, to the last sign');
-    check((await page.inputValue('#tx-name')) === 'Rời Em' && (await page.isHidden('#tx-cmp-hear')) && (await page.isVisible('#tx-cmp-play')), 'with its name; it can be played, but there is no recording to compare it with');
+    check((await page.inputValue('#tx-name')) === 'Rời Em' && (await page.isHidden('#tx-cmp-hear label:has([value="recording"])')) && (await page.isVisible('#tx-cmp-hear label:has([value="played"])')) && (await page.isVisible('#tx-cmp-play')), 'with its name; it can be played, but there is no recording to compare it with');
     await page.tap('#tx-cmp-play');
     await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.5, null, { timeout: 30_000 });
     check(true, 'it plays');

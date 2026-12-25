@@ -131,3 +131,15 @@ test('noteName: Cb and B# keep the octave of their letter', () => {
   const c = { ...parseSymbol('Db7'), symbol: 'Db7', tones: chordTones('Db7') };
   assert.equal(noteName(71, K(0), c), 'Cb5');
 });
+
+test('spellRoot: major chords on B and E have a flat name where that needs fewer accidentals', () => {
+  assert.equal(spellRoot(11, K(8), '6'), 'Cb'); // in Ab: Cb Eb Gb Ab, not B D# F# G#
+  assert.equal(spellRoot(11, K(3), 'maj7'), 'Cb');
+  assert.equal(spellRoot(4, K(8), ''), 'Fb');
+  assert.equal(spellRoot(4, K(10), 'maj7'), 'E'); // two flats: no gain
+  assert.equal(spellRoot(11, K(8), '7'), 'B'); // Cb7 would need a double flat
+  assert.equal(spellRoot(4, K(8), 'm7'), 'E');
+  assert.equal(spellRoot(11, K(7), '6'), 'B');
+  assert.equal(spellRoot(11, K(8)), 'B'); // a single note
+});
+

@@ -175,14 +175,15 @@ export function arrange(notes, opts = {}) {
   const played = notes;
   let bpm;
   let beats;
-  let read = null; // {key, chords} from the chord network
+  let read = null; // from the chord network
   const steady = onTime(notes); // a tune behind the beat hides where the beat is
   const hear = (at) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played }) : null);
+  const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
   const heardBeats = hear(opts.bpm);
   if (heardBeats) {
     ({ bpm, beats } = heardBeats);
     if (opts.net && !opts.bpm) {
-      read = readChords(notes, beats, opts.net, opts.others);
+      read = look(beats);
       const starts = read.chords.map((s) => s.start);
       if (starts.length > 2) ({ bpm, beats } = settleTempo(heardBeats, weighTempos(steady, bpm, starts), hear));
       if (beats !== heardBeats.beats) read = null;
@@ -196,7 +197,7 @@ export function arrange(notes, opts = {}) {
     if (beats.length) beats = trackBeats(steady, bpm);
     if (opts.net && beats.length) {
       // The chords do not depend much on the tempo, and tell which one is right.
-      read = readChords(notes, beats, opts.net, opts.others);
+      read = look(beats);
       const better = chooseTempo(steady, bpm, read.chords.map((s) => s.start));
       if (better !== bpm) {
         bpm = better;
@@ -206,12 +207,10 @@ export function arrange(notes, opts = {}) {
     }
   }
   if (opts.net && beats.length) {
-    read ??= readChords(notes, beats, opts.net, opts.others);
+    read ??= look(beats);
     const better = heardBeats ? beats : onTheBeat(beats, read.chords, steady);
-    if (better !== beats) {
-      beats = better;
-      read = readChords(notes, beats, opts.net, opts.others);
-    }
+    read = readChords(notes, better, opts.net, opts.others, { usual: better === beats ? read.usual : undefined });
+    beats = better;
   }
   notes = holdBass(notes, beats);
   const top = topLine(notes, split);

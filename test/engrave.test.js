@@ -5,6 +5,7 @@ import { trackBeats, holdBass } from '../src/analysis/beats.js';
 import { offbeat, snapper } from '../src/analysis/rhythm.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { engrave, pieces, MEASURE } from '../src/export/engrave.js';
+import { handVoices } from '../src/export/hand-voices.js';
 import { toMusicXML } from '../src/export/musicxml.js';
 import { toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
@@ -160,6 +161,21 @@ test('engrave: a quick note before its neighbour is a grace note, a rolled chord
   checkScore(xml);
 });
 
+test('engrave: two grace notes are sixteenths under a beam, those struck together are a chord', () => {
+  const beats = { beats: [0, 1, 2, 3, 4], bpm: 60, bar: { perBar: 4, first: 0 } };
+  const small = (melody) => {
+    const arr = { ...arrOf({ melody, bass: [n(36, 1, 0.9)] }), ...beats };
+    const xml = toMusicXML(arr);
+    checkScore(xml);
+    const midi = toMidi(arr);
+    assert.ok(midi.length > 100);
+    return xml.match(/<note><grace.*?<\/note>/g).map((x) => [/slash/.test(x) ? '/' : '', /<chord/.test(x) ? '+' : '', x.match(/<step>(.)/)[1], x.match(/<type>(.*?)</)[1], ...[...x.matchAll(/<beam number="\d">(.*?)</g)].map((b) => b[1])].filter(Boolean).join(' '));
+  };
+  assert.deepEqual(small([n(71, 0.93, 0.07), n(72, 1, 0.9)]), ['/ B eighth']);
+  assert.deepEqual(small([n(74, 0.88, 0.06), n(71, 0.94, 0.06), n(72, 1, 0.9)]), ['D 16th begin begin', 'B 16th end end']);
+  assert.deepEqual(small([n(71, 0.93, 0.07), n(83, 0.93, 0.07), n(72, 1, 0.9), n(84, 1, 0.9)]), ['/ B eighth', '/ + B eighth']);
+});
+
 test('engrave: a rolled chord with a second in it stays whole', () => {
   for (const step of [0.02, 0.035, 0.05]) {
     const roll = [47, 52, 53, 57].map((m, i) => n(m, 0.5 + i * step, 1.4 - i * step));
@@ -245,7 +261,7 @@ function checkScore(xml) {
     const sums = {};
     for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
       const v = /<voice>(\d)/.exec(x)[1];
-      if (!x.includes('<chord/>') && !x.includes('<grace ')) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
+      if (!x.includes('<chord/>') && !/<grace[ \/]/.test(x)) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
     }
     for (const s of Object.values(sums)) assert.equal(s, bar);
     const count = (re) => (m.match(re) ?? []).length;
@@ -385,4 +401,62 @@ test('pieces: beats stay visible in 3/4', () => {
   assert.deepEqual(pieces(12, 24, 36), [24]);
   assert.deepEqual(pieces(6, 30, 36), [12, 6, 12]);
   assert.deepEqual(pieces(24, 12, 36), [12]);
+});
+
+// ---- second voices ----
+
+const under = (tune, inner) => arrOf({ melody: tune, voicing: inner.map((x) => ({ ...x, hand: 'R' })), bass: [n(40, 0, 1.9), n(43, 2, 1.9)] });
+const barOf = (arr) => /<measure number="1">.*?<\/measure>/s.exec(toMusicXML(arr))[0].split('<backup>')[0];
+
+test('engrave: an inner note struck where the tied part of a tune note begins joins it in one chord', () => {
+  const arr = under([n(76, 0.375, 0.6), n(77, 1, 0.9)], [n(67, 0.5, 0.2)]); // E5 from beat 1.75, G4 on beat 2
+  const { voices } = engrave(arr);
+  assert.deepEqual(voices[2].map((e) => [e.startDiv, e.joins]), [[12, true]]);
+  const xml = barOf(arr);
+  const chord = xml.match(/<note>.*?<\/note>/gs).find((x) => x.includes('<step>G</step>'));
+  assert.ok(!chord.includes('<tie '), 'the new note is struck');
+  assert.match(xml, /<note><chord\/><pitch><step>E<\/step><octave>5<\/octave><\/pitch><duration>12<\/duration><tie type="stop"\/>/, 'the held one is not');
+  assert.ok(!toMusicXML(arr).includes('<voice>2</voice>'));
+});
+
+test('engrave: one late note under a held one, or one under a short one, needs no second voice', () => {
+  const late = engrave(under([n(76, 0, 0.98), n(77, 1, 0.9)], [n(67, 0.75, 0.2)])).voices;
+  assert.deepEqual(late[1].slice(0, 3).map((e) => [e.startDiv, e.durDiv, e.notes[0].midi]), [[0, 18, 76], [18, 6, 67], [24, 24, 77]]);
+  assert.deepEqual(late[2], []);
+  const short = engrave(under([n(76, 0, 0.48), n(77, 0.5, 0.9)], [n(67, 0.25, 0.2)])).voices;
+  assert.deepEqual(short[1].slice(0, 3).map((e) => [e.startDiv, e.durDiv]), [[0, 6], [6, 6], [12, 24]]);
+  assert.deepEqual(short[2], []);
+});
+
+test('engrave: a line under a held note keeps its own voice', () => {
+  const { voices } = engrave(under([n(76, 0, 0.98), n(77, 1, 0.9)], [n(60, 0.25, 0.2), n(64, 0.5, 0.2), n(67, 0.75, 0.2)]));
+  assert.deepEqual(voices[2].map((e) => [e.startDiv, Boolean(e.joins)]), [[6, false], [12, false], [18, false]]);
+  assert.deepEqual([voices[1][0].startDiv, voices[1][0].durDiv], [0, 24]);
+});
+
+test('engrave: nothing that joins a held note is lost when that note ends at the barline', () => {
+  const bass = n(36, 3, 2.2); // from the last beat on into the next bar
+  const chord = [n(48, 4, 1), n(52, 4, 1)]; // struck on its first beat
+  const [one, two] = handVoices([{ t: 3, div: 36, lead: bass, notes: [bass] }, { t: 4, div: 48, notes: chord }], (t) => t * 12, 48, 'bass');
+  const covered = (e) => one.some((x) => x.startDiv < e.startDiv && x.startDiv + x.durDiv > e.startDiv);
+  assert.deepEqual([...one, ...two].flatMap((e) => e.notes.map((x) => x.midi)).sort((a, b) => a - b), [36, 48, 52]);
+  for (const e of two) assert.ok(!e.joins || covered(e), 'it joins nothing');
+});
+
+test('engrave: every note that is played is in the MusicXML', () => {
+  let seed = 7;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let joined = 0;
+  for (let round = 0; round < 80; round++) {
+    const line = (lo, hi, many) => Array.from({ length: many }, () => n(lo + Math.floor(random() * (hi - lo)), Math.floor(random() * 32) / 8, 0.1 + random() * 1.4)).sort((a, b) => a.start - b.start);
+    const single = (notes) => notes.filter((x, i) => !notes.slice(0, i).some((y) => y.start === x.start));
+    const tune = single(line(72, 84, 6));
+    const arr = arrOf({ melody: tune, voicing: [...line(60, 71, 7).map((x) => ({ ...x, hand: 'R' })), ...[...line(48, 53, 3).filter((x) => x.start < 1.5), n(50, 2, 0.4)].flatMap((x) => [{ ...x, hand: 'L' }, { ...x, midi: x.midi + 5, hand: 'L' }])], bass: [...single(line(33, 45, 3).filter((x) => x.start < 1.5)), n(40, 1.5, 0.6 + random())] }); // held over the barline
+    const { voices } = engrave(arr);
+    const struck = Object.values(voices).flat().flatMap((e) => [...e.notes, ...(e.grace ?? [])]).length;
+    const written = toMusicXML(arr).match(/<note[ >].*?<\/note>/gs).filter((x) => x.includes('<pitch>') && !x.includes('<tie type="stop"/>')).length;
+    assert.equal(written, struck, `round ${round}`);
+    joined += Object.values(voices).flat().filter((e) => e.joins).length;
+  }
+  assert.ok(joined > 10, `${joined}`);
 });

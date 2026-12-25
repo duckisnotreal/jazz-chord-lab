@@ -4,7 +4,9 @@
 import { dynamics } from '../arrange/dynamics.js';
 import { tempoMarks } from '../arrange/tempo-marks.js';
 import { octaveOf, pc, spellNote, spellRoot, usesFlats } from '../music/theory.js';
-import { DIVISIONS, engrave, pieces } from './engrave.js';
+import { DIVISIONS, engrave } from './engrave.js';
+import { graceStrikes } from './hand-voices.js';
+import { cuts } from './pieces.js';
 import { clefs, octaveShifts } from './range.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
@@ -171,25 +173,26 @@ function unsureXml(offset) {
 
 /**
  * One voice of one bar as written pieces: notes and the rests between them.
- * @returns {{pos:number,dur:number,notes:{midi:number}[],from:number,tieStop:boolean,tieStart:boolean}[]}
+ * @param {(import('./hand-voices.js').Event & {more?:import('./hand-voices.js').Event[]})[]} events more: what joins it while it is held
+ * @returns {{pos:number, dur:number, notes:{midi:number, from:number}[], from:number, tied:boolean}[]} tied to the next piece
  */
 function written(events, lo, measure) {
   const hi = lo + measure;
   const out = [];
   let pos = lo;
   const put = (start, end, event) => {
-    let at = start;
-    for (const dur of pieces(start - lo, end - start, measure)) {
+    for (const { at, dur } of cuts(start, end, measure)) {
+      // Each note since when: one may join a chord that is held.
+      const notes = [event, ...(event?.more ?? [])].filter((e) => e && e.startDiv <= at).flatMap((e) => e.notes.map((x) => ({ ...x, from: e.startDiv })));
       out.push({
         pos: at,
         dur,
-        notes: event?.notes ?? [],
+        notes: event?.more ? notes.sort((a, b) => a.midi - b.midi) : notes,
         grace: at === event?.startDiv ? (event.grace ?? []) : [],
+        rolled: at === event?.startDiv && event.roll !== undefined && event.notes.length > 1,
         from: event?.startDiv ?? at,
-        tieStop: Boolean(event) && event.startDiv < at,
-        tieStart: Boolean(event) && event.startDiv + event.durDiv > at + dur,
+        tied: Boolean(event) && event.startDiv + event.durDiv > at + dur,
       });
-      at += dur;
     }
   };
   for (const e of events) {
@@ -270,14 +273,22 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
         `${bracket ? `<notations>${bracket}</notations>` : ''}</note>`;
       return;
     }
-    p.grace.forEach((x) => {
-      out += `<note><grace slash="yes"/>${how.pitch(x.midi, p.from)}<voice>${voice}</voice><type>eighth</type>${stem ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff></note>`;
+    // One grace note is a small eighth with a slash, more of them are small sixteenths under one beam.
+    const small = graceStrikes(p.grace);
+    small.forEach((notes, i) => {
+      const at = small.length < 2 ? '' : i === 0 ? 'begin' : i === small.length - 1 ? 'end' : 'continue';
+      notes.forEach((x, k) => {
+        out +=
+          `<note><grace${at ? '' : ' slash="yes"'}/>${k ? '<chord/>' : ''}${how.pitch(x.midi, p.from)}<voice>${voice}</voice><type>${at ? '16th' : 'eighth'}</type>` +
+          `${stem ? `<stem>${stem}</stem>` : ''}<staff>${staff}</staff>${at && !k ? `<beam number="1">${at}</beam><beam number="2">${at}</beam>` : ''}</note>`;
+      });
     });
     p.notes.forEach((x, k) => {
-      const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
-      const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket);
+      const held = x.from < p.pos;
+      const ties = (held ? '<tie type="stop"/>' : '') + (p.tied ? '<tie type="start"/>' : '');
+      const marksHere = (held ? '<tied type="stop"/>' : '') + (p.tied ? '<tied type="start"/>' : '') + (k ? '' : bracket) + (p.rolled ? '<arpeggiate/>' : '');
       out +=
-        `<note>${k ? '<chord/>' : ''}${how.pitch(x.midi, p.from)}<duration>${p.dur}</duration>${ties}${how.instrument?.(x.midi) ?? ''}` +
+        `<note>${k ? '<chord/>' : ''}${how.pitch(x.midi, x.from)}<duration>${p.dur}</duration>${ties}${how.instrument?.(x.midi) ?? ''}` +
         `<voice>${voice}</voice>${valueXml(v)}${stem && v.type !== 'whole' ? `<stem>${stem}</stem>` : ''}${how.head?.(x.midi) ?? ''}<staff>${staff}</staff>${k ? '' : beam[i]}` +
         (marksHere ? `<notations>${marksHere}</notations>` : '') +
         '</note>';
@@ -367,11 +378,23 @@ export function toMusicXML(arr, meta = {}) {
   const inOrder = [...chords].sort((a, b) => a.div - b.div);
   const how = pitched((midi, div) => spellNote(midi, keyOf(div), inOrder.findLast((c) => c.div <= div)?.span.chord));
 
+  // Two voices as they are written, see `joins` in hand-voices.js.
+  const line = { ...voices };
+  for (const [first, second] of [[1, 2], [5, 6]]) {
+    const joined = new Set();
+    line[first] = voices[first].map((e) => {
+      const more = voices[second].filter((x) => x.joins && x.startDiv > e.startDiv && x.startDiv < e.startDiv + e.durDiv);
+      for (const x of more) joined.add(x);
+      return more.length ? { ...e, more } : e;
+    });
+    line[second] = voices[second].filter((e) => !joined.has(e));
+  }
+
   const bpm = Math.round(arr.bpm || 120);
   let body = '';
   for (let m = 0; m < measures; m++) {
     const [lo, hi] = [m * measure, (m + 1) * measure];
-    const has = (v) => voices[v].some((e) => e.startDiv < hi && e.startDiv + e.durDiv > lo);
+    const has = (v) => line[v].some((e) => e.startDiv < hi && e.startDiv + e.durDiv > lo);
     let xml = `<measure number="${m + 1}">`;
     if (m === 0) {
       xml +=
@@ -383,8 +406,8 @@ export function toMusicXML(arr, meta = {}) {
       const signs = (keys.some((k) => k.div === lo) ? keyXml(keyOf(lo)) : '') + staves.filter((s) => s.signs[m] !== s.signs[m - 1]).map((s) => clefXml(s.staff, s.signs[m])).join('');
       if (signs) xml += `<attributes>${signs}</attributes>`;
     }
-    const parts = [voiceXml(voices[1], lo, measure, 1, how, has(2) ? 'up' : '', inBar([...staves[0].shifts, ...marks], lo))];
-    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(voices[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : '', v === 5 ? inBar(staves[1].shifts, lo) : []));
+    const parts = [voiceXml(line[1], lo, measure, 1, how, has(2) ? 'up' : '', inBar([...staves[0].shifts, ...marks], lo))];
+    for (const v of [2, 5, 6]) if (v === 5 || has(v)) parts.push(voiceXml(line[v], lo, measure, v, how, v !== 5 ? 'down' : has(6) ? 'up' : '', v === 5 ? inBar(staves[1].shifts, lo) : []));
     xml += parts.join(`<backup><duration>${measure}</duration></backup>`);
     body += `${xml}${m === measures - 1 ? END : ''}</measure>`;
   }
