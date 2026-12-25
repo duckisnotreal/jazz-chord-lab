@@ -27,6 +27,13 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+/** Press a download and look at the file. For a PDF: how many pages, and whether it is whole. */
+async function saved(page, press) {
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), press()]);
+  const text = (await readFile(await file.path())).toString('latin1');
+  return { name: file.suggestedFilename(), text, pages: text.startsWith('%PDF-') && text.endsWith('%%EOF\n') ? text.match(/\/Type\/Page\//g).length : 0 };
+}
+
 function serve() {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
@@ -56,7 +63,7 @@ async function part(name, base, run) {
   const browsers = [];
   /** A page that sees no outside network. By default without the piano model: the quick ear is enough for most tests. */
   const open = async ({ args = [], context = {}, model = false } = {}) => {
-    const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
+    const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' }, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
     browsers.push(browser);
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...context })).newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -173,6 +180,32 @@ const PARTS = {
       const now = Number(await page.$eval('#tx-tempo', (el) => el.value));
       check(Math.abs(now - want) <= 1, `tempo buttons: ${button} gives ${now}`);
     }
+
+    // The sheet as a PDF, and with a name of its own.
+    check((await page.inputValue('#tx-name')) === 'ii-v-i', 'the sheet is called like the file');
+    const pdf = await saved(page, () => page.click('#tx-dl-pdf'));
+    check(pdf.name === 'ii-v-i.pdf' && pdf.pages === 1, `a PDF of one page (${pdf.text.length} bytes)`);
+    check((await page.locator('.score-pages').count()) === 0 && (await page.textContent('#tx-dl-pdf')) === 'Download PDF', 'nothing of it stays on the page');
+    await page.fill('#tx-name', '  Đêm   Đông: solo ');
+    await page.waitForFunction(() => document.querySelector('#tx-song-name').textContent === 'Đêm Đông: solo');
+    const named = await saved(page, () => page.click('#tx-dl-xml'));
+    check(named.name === 'Đêm Đông solo.musicxml' && Buffer.from(named.text, 'latin1').toString().includes('<work-title>Đêm Đông: solo</work-title>'), 'the new name is on the file and in it');
+    await page.fill('#tx-name', '');
+    await page.press('#tx-name', 'Tab');
+    check((await page.inputValue('#tx-name')) === 'Đêm Đông: solo', 'a name cannot be empty');
+    const pageTitle = await page.title();
+    const printed = await page.evaluate(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      const found = [document.title, document.querySelector('#tx-score svg text').ownerSVGElement.textContent.includes('Đêm Đông: solo')];
+      window.dispatchEvent(new Event('afterprint'));
+      return [...found, document.title];
+    });
+    check(printed.join() === `Đêm Đông solo,true,${pageTitle}`, `the printed sheet has the new name (${printed})`);
+    await page.click('#tx-half');
+    await page.waitForFunction((was) => document.querySelector('#tx-tempo').value !== was, String(tempo));
+    await page.click('#tx-double');
+    await page.waitForFunction((was) => Math.abs(document.querySelector('#tx-tempo').value - was) <= 1 && document.querySelector('#tx-status').hidden, tempo, { timeout: 30_000 });
+    check((await page.inputValue('#tx-name')) === 'Đêm Đông: solo' && (await saved(page, () => page.click('#tx-dl-midi'))).name === 'Đêm Đông solo.mid', 'the name stays when the sheet is written again');
 
     // A narrower window redraws the score to fit, once.
     const svgWidth = () => document.querySelector('#tx-score svg')?.getBoundingClientRect().width ?? 0;
@@ -357,6 +390,9 @@ const PARTS = {
     await page.click('#bd-styles label >> nth=3');
     await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
     check((await page.inputValue('#bd-tempo')) === '150', 'a new style brings its tempo and the band goes on');
+    await page.fill('#bd-name', 'For the club');
+    const pdf = await saved(page, () => page.click('#bd-dl-pdf'));
+    check(pdf.name === 'For the club.pdf' && pdf.pages >= 1, `a name typed while the score is written counts, also for the PDF (${pdf.name}, ${pdf.pages} pages)`);
     await page.click('.bd-bar >> nth=6');
     await page.waitForFunction(() => [...document.querySelectorAll('.bd-bar')][6].classList.contains('sounding'), null, { timeout: 10_000 });
     check(true, 'tapping a bar plays from there');
@@ -664,13 +700,14 @@ const PARTS = {
       const paper = document.createElement('div');
       paper.style.width = '1200px';
       document.body.append(paper);
-      const score = createScore(paper, { xml: document.createElement('a'), midi: document.createElement('a') });
+      const [xml, midi, pdf, name] = ['a', 'a', 'button', 'input'].map((tag) => document.createElement(tag));
+      const score = createScore(paper, { xml, midi, pdf, name });
       const out = [];
       for (const { quality, intervals } of CHORD_TYPES) {
-        for (const [root, name] of [[10, 'Bb'], [6, 'F#']]) {
+        for (const [root, letter] of [[10, 'Bb'], [6, 'F#']]) {
           const notes = [0, 2].flatMap((start) => intervals.map((x, i) => ({ midi: (i ? 60 : 36) + root + x, start, end: start + 1.9, amp: 0.7 })));
           const arr = arrange(notes, { bpm: 120 });
-          const symbol = name + quality;
+          const symbol = letter + quality;
           const chord = { ...arr.chords[0].chord, root, quality, bass: null, symbol, tones: intervals.map((x) => pc(root + x)) };
           await score.render({ ...arr, chords: [{ ...arr.chords[0], start: 0, end: 4, unsure: false, chord }] }, 'x');
           if (![...paper.querySelectorAll('svg text')].some((t) => t.textContent === prettySymbol(symbol))) out.push(symbol);
@@ -741,6 +778,14 @@ const PARTS = {
     check(onOne(await sheet()) < 3 && (await page.isHidden('#tx-status')), 'a press while the sheet is worked out again is not lost, and loses nothing');
     await page.tap('#tx-bars-done');
     check(await page.isHidden('#tx-bars'), 'Done puts the buttons away');
+    // A name, and the download pressed at once, with the keyboard still open.
+    await page.tap('#tx-tools summary');
+    await page.tap('#tx-name');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Nắng ấm');
+    const pdf = await saved(page, () => page.evaluate(() => document.querySelector('#tx-dl-pdf').click()));
+    check(pdf.name === 'Nắng ấm.pdf' && pdf.pages >= 1, 'phone: the PDF has the name that was typed just now');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll beside the downloads');
   },
 
   /** Ear training, at phone width: play, answer, feedback, shortcuts, any level, notes level. */

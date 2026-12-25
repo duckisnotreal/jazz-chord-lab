@@ -131,6 +131,10 @@
               <label class="field">Split
                 <select id="tx-split"></select>
               </label>
+              <label class="field sheet-name">Name
+                <input id="tx-name" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Name of the sheet" disabled>
+              </label>
+              <button id="tx-dl-pdf" class="btn" type="button" disabled>Download PDF</button>
               <a id="tx-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
               <a id="tx-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
               <button id="tx-print" class="btn" type="button" disabled>Print</button>
@@ -255,6 +259,10 @@
           <div id="bd-score" class="tx-score-paper"></div>
         </details>
         <div class="jz-play">
+          <label class="field sheet-name">Name
+            <input id="bd-name" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Name of the sheet" disabled>
+          </label>
+          <button id="bd-dl-pdf" class="btn" type="button" disabled>Download PDF</button>
           <a id="bd-dl-xml" class="btn" aria-disabled="true">Download MusicXML</a>
           <a id="bd-dl-midi" class="btn" aria-disabled="true">Download MIDI</a>
           <button id="bd-print" class="btn" type="button" disabled>Print</button>

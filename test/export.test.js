@@ -228,12 +228,15 @@ test('title is XML-escaped', () => {
   assertValidScore(xml);
 });
 
-test('fileName: a safe base name', () => {
-  assert.equal(fileName('My Song! (Live)'), 'my-song-live');
-  assert.equal(fileName(''), 'noctave-transcription');
-  assert.equal(fileName(), 'noctave-transcription');
-  assert.equal(fileName('***'), 'noctave-transcription');
-  assert.ok(fileName('x'.repeat(200)).length <= 60);
+test('fileName: the title, without what a disk does not allow', () => {
+  assert.equal(fileName('My Song! (Live)'), 'My Song! (Live)');
+  assert.equal(fileName('  Đừng Hỏi Em:  piano / solo? '), 'Đừng Hỏi Em piano solo');
+  assert.equal(fileName('Ro\u0302\u0300i Em Se\u0303'), 'Rồi Em Sẽ', 'letters and accents apart are put together');
+  assert.equal(fileName('夜に駆ける'), '夜に駆ける');
+  assert.equal(fileName('..\\..\\x\u0000\u202e.pdf.'), 'x .pdf');
+  for (const empty of ['', undefined, '***', ' . ']) assert.equal(fileName(empty), 'Noctave transcription');
+  assert.equal(fileName('x'.repeat(200)).length, 80);
+  assert.equal([...fileName('🎹'.repeat(200))].length, 80, 'no half signs');
 });
 
 // ---- MIDI ----

@@ -1,10 +1,12 @@
 // Score area (browser): render MusicXML with OpenSheetMusicDisplay (loaded
 // lazily, the first time a score renders) and keep the MusicXML / MIDI
-// download links fresh (old Blob URLs are revoked).
+// download links fresh (old Blob URLs are revoked). The PDF is made when it is
+// asked for.
 import { loadScript } from '../audio/load-script.js';
 import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
 import { prettySymbol } from '../music/theory.js';
+import { pdfOf } from './paper.js';
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -45,16 +47,27 @@ function nameChords(lib, rules) {
   for (const { name, kind, add, alter, subtract } of chordNames()) rules.addChordName(prettySymbol(name), kind.replace(/-/g, ''), signs(add), signs(alter), signs(subtract));
 }
 
+/** The title that a sheet is written with. */
+const titleIn = (xml) => new DOMParser().parseFromString(/<work-title>.*?<\/work-title>/s.exec(xml)?.[0] ?? '<x/>', 'text/xml').documentElement.textContent;
+
+/** Until the page has been painted: what comes next keeps it busy. */
+const painted = () => new Promise((resolve) => setTimeout(resolve, 50));
+const TYPED_MS = 400; // a new name counts this long after the last key
+const tidy = (text) => text.replace(/\s+/g, ' ').trim();
+
 /**
  * @template T
  * @param {HTMLElement} el where the score SVG goes
- * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement}} links download anchors
- * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void}} [opts]
- *   how the music is written (an Arrangement by default), whether players are named, and what a tap on a bar does
+ * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement, pdf:HTMLButtonElement, name:HTMLInputElement}} links the
+ *   downloads, and the name that the visitor gives the sheet
+ * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void}} [opts]
+ *   how the music is written (an Arrangement by default), whether players are named, what a tap on a bar does, and
+ *   who wants to know a new name
  */
-export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, names = false, onBar = null } = {}) {
+export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, names = false, onBar = null, onName = null } = {}) {
   let osmd = null;
   let urls = [];
+  let written = null; // {music, title, xml, pdf}: what the downloads hold; pdf: the URL of it once it is made
   let token = 0; // bumped by every render and clear: older renders stop drawing
   let inflight = Promise.resolve(); // one OSMD load/render at a time
 
@@ -141,26 +154,127 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     });
   }
 
+  const open = (lib, place) => {
+    const sheet = new lib.OpenSheetMusicDisplay(place, {
+      backend: 'svg',
+      autoResize: false,
+      drawTitle: false,
+      drawPartNames: names,
+      drawPartAbbreviations: false,
+      drawingParameters: names ? 'compact' : 'compacttight',
+    });
+    nameChords(lib, sheet.EngravingRules);
+    return sheet;
+  };
+
   // Paper gets a drawing of its own, in pages, with every system on one page.
+  const drawPages = (sheet, place) => {
+    place.style.width = `${PAPER}px`;
+    sheet.setPageFormat('A4_P');
+    sheet.EngravingRules.RenderTitle = true;
+    sheet.Zoom = names ? PAPER_BAND : PAPER_PIANO;
+    sheet.render();
+    // The question marks over unsure chords are for the screen, where the other names are one tap away.
+    for (const text of place.querySelectorAll('svg text')) if (text.textContent === '?') text.remove();
+  };
   const redraw = (paper) => {
     printing = paper;
-    el.style.width = paper ? `${PAPER}px` : '';
-    osmd.setPageFormat(paper ? 'A4_P' : 'Endless');
-    osmd.EngravingRules.RenderTitle = paper;
     if (paper) {
-      osmd.Zoom = names ? PAPER_BAND : PAPER_PIANO;
-      osmd.render();
-      // The question marks over unsure chords are for the screen, where the other names are one tap away.
-      for (const text of el.querySelectorAll('svg text')) if (text.textContent === '?') text.remove();
-    } else {
-      drawnWidth = 0;
-      draw();
+      osmd.Sheet.TitleString = titleIn(written.xml); // the name may be newer than this drawing
+      return drawPages(osmd, el);
+    }
+    el.style.width = '';
+    osmd.setPageFormat('Endless');
+    osmd.EngravingRules.RenderTitle = false;
+    drawnWidth = 0;
+    draw();
+  };
+  const pageTitle = document.title;
+  window.addEventListener('beforeprint', () => {
+    if (!loaded || !drawnWidth || !el.clientWidth || printing) return;
+    rename();
+    redraw(true);
+    if (written.title) document.title = fileName(written.title); // a printer that saves a PDF calls it so
+  });
+  window.addEventListener('afterprint', () => {
+    if (!printing) return;
+    redraw(false);
+    document.title = pageTitle;
+  });
+
+  /** The pages once more, out of sight: the sheet on the screen stays as it is. */
+  const pagesOf = async (xml) => {
+    const lib = await loadOsmd();
+    const place = document.createElement('div');
+    place.className = 'score-pages';
+    document.body.append(place);
+    try {
+      const sheet = open(lib, place);
+      await sheet.load(xml);
+      drawPages(sheet, place);
+      return [...place.querySelectorAll('svg')];
+    } finally {
+      place.remove();
     }
   };
-  window.addEventListener('beforeprint', () => {
-    if (loaded && drawnWidth && el.clientWidth && !printing) redraw(true);
+  let making = false; // a PDF was asked for and is on its way
+  const askForPdf = (label = making ? 'Making the PDF…' : 'Download PDF') => {
+    links.pdf.textContent = label;
+    links.pdf.disabled = !written;
+    if (making) links.pdf.setAttribute('aria-busy', 'true');
+    else links.pdf.removeAttribute('aria-busy');
+  };
+  const savePdf = async () => {
+    if (!written || making) return;
+    making = true;
+    let problem;
+    try {
+      while (written && !written.pdf) { // once more when the sheet has changed meanwhile
+        const mine = written;
+        askForPdf();
+        await painted();
+        const file = await pdfOf(await pagesOf(mine.xml), mine.title);
+        if (mine !== written) continue;
+        mine.pdf = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
+        urls.push(mine.pdf);
+      }
+    } catch (err) {
+      console.warn('No PDF:', err);
+      problem = 'No PDF this time. Try again';
+    }
+    making = false;
+    askForPdf(problem);
+    if (!written?.pdf) return;
+    const a = document.createElement('a');
+    a.href = written.pdf;
+    a.download = `${fileName(written.title)}.pdf`;
+    a.click();
+  };
+
+  /** The name in the box, on the sheet and on the files. */
+  let typing = 0; // a timer while there are letters that do not count yet
+  const settle = () => {
+    clearTimeout(typing);
+    typing = 0;
+  };
+  const rename = () => {
+    settle();
+    const name = tidy(links.name.value);
+    if (!written || !name || name === written.title) return;
+    fill(written.music, name);
+    onName?.(name);
+  };
+  links.name.addEventListener('input', () => {
+    settle();
+    typing = setTimeout(rename, TYPED_MS);
   });
-  window.addEventListener('afterprint', () => printing && redraw(false));
+  links.name.addEventListener('change', () => {
+    rename();
+    links.name.value = written?.title ?? ''; // it cannot be empty
+  });
+  // On a phone the box may still be open when a download is pressed: first the name, then the file.
+  for (const a of [links.xml, links.midi, links.pdf]) a.addEventListener('click', rename);
+  links.pdf.addEventListener('click', savePdf);
 
   const setLink = (a, blob, name) => {
     const url = URL.createObjectURL(blob);
@@ -179,6 +293,11 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
       a.removeAttribute('href');
       a.setAttribute('aria-disabled', 'true');
     }
+    written = null;
+    askForPdf();
+    settle();
+    links.name.value = '';
+    links.name.disabled = true;
     osmd?.clear();
     el.replaceChildren();
     osmd = null;
@@ -187,16 +306,27 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
     marked = null;
   };
 
-  /** Write the downloads only; returns the MusicXML. */
-  const write = (arr, title) => {
-    token++;
+  /** Fill the downloads. */
+  const fill = (arr, title = '') => {
     const xml = toXml(arr, { title });
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
     const base = fileName(title);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMid(arr)], { type: 'audio/midi' }), `${base}.mid`);
+    written = { music: arr, title, xml, pdf: '' };
+    askForPdf();
     return xml;
+  };
+  /** Write the downloads only; returns the MusicXML. A name typed a moment ago counts more than the title given. */
+  const write = (arr, title = '') => {
+    token++;
+    const typed = typing ? tidy(links.name.value) : '';
+    settle();
+    links.name.disabled = false;
+    if (typed && typed !== title) onName?.(typed);
+    else if (document.activeElement !== links.name) links.name.value = title;
+    return fill(arr, typed || title);
   };
 
   /**
@@ -222,15 +352,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, nam
       if (stale()) return false;
       if (!osmd) {
         el.replaceChildren();
-        osmd = new lib.OpenSheetMusicDisplay(el, {
-          backend: 'svg',
-          autoResize: false,
-          drawTitle: false,
-          drawPartNames: names,
-          drawPartAbbreviations: false,
-          drawingParameters: names ? 'compact' : 'compacttight',
-        });
-        nameChords(lib, osmd.EngravingRules);
+        osmd = open(lib, el);
       }
       loaded = false; // no resize redraw while the new score loads
       await osmd.load(xml);
