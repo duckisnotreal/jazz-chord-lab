@@ -139,6 +139,11 @@ const OFF = 0.012; // seconds; how exactly a beat lands on its strike
 const REACH = 4; // frames around a strike in which it can be the beat
 const SPREAD = 0.06; // how much a beat may differ from the one before (as a logarithm)
 const JUMP = 0.16; // and never by more than this
+// At the end of a piece players slow down much more, and the last chord waits.
+const ENDING = 5; // s before the last strike
+const SLOWER = 0.25; // SPREAD there, for a beat that is longer than the one before
+const WAIT = 0.5; // JUMP there, for the same
+const LONGER = 1.6; // so much longer than usual a beat may be there
 const CHANGE = 0.3; // what any change costs: without it the beat slides over to the notes between the beats
 
 /**
@@ -172,22 +177,28 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
     return s;
   });
   const shortest = Math.max(1, Math.round(short / FRAME));
-  const D = Math.max(1, Math.round(long / FRAME) - shortest + 1);
+  const usually = Math.max(1, Math.round(long / FRAME) - shortest + 1); // lengths of a beat
+  const D = Math.min(255, Math.max(usually, Math.round((long * LONGER) / FRAME) - shortest + 1)); // and at the end of the piece
+  const endFrom = Math.floor((t[N - 1] - ENDING - first) / FRAME);
   const step = Math.log(PERIODS[1] / PERIODS[0]);
   const at = Array.from({ length: D }, (_, k) => Math.max(0, Math.min(K - 1.001, Math.log(((k + shortest) * FRAME) / PERIODS[0]) / step)));
   // Which lengths may follow each other and what that costs. One frame more or less is no change of tempo.
-  const from0 = new Int32Array(D);
-  const cost = at.map((_, k) => {
-    const out = [];
-    for (let m = 0; m < D; m++) {
-      const [a, b] = [k + shortest, m + shortest];
-      const r = Math.abs(a - b) <= 1 ? 0 : Math.log(a > b ? (a - 1) / b : b / (a + 1));
-      if (r > JUMP) continue;
-      if (!out.length) from0[k] = m;
-      out.push((a === b ? 0 : CHANGE) + 0.5 * (r / SPREAD) ** 2);
-    }
-    return Float32Array.from(out);
-  });
+  const follow = (slower, wait) => {
+    const from0 = new Int32Array(D);
+    const cost = at.map((_, k) => {
+      const out = [];
+      for (let m = 0; m < D; m++) {
+        const [a, b] = [k + shortest, m + shortest];
+        const r = Math.abs(a - b) <= 1 ? 0 : Math.log(a > b ? (a - 1) / b : b / (a + 1));
+        if (r > (a > b ? wait : JUMP)) continue;
+        if (!out.length) from0[k] = m;
+        out.push((a === b ? 0 : CHANGE) + 0.5 * (r / (a > b ? slower : SPREAD)) ** 2);
+      }
+      return Float32Array.from(out);
+    });
+    return { from0, cost };
+  };
+  const [inside, atEnd] = [follow(SPREAD, JUMP), follow(SLOWER, WAIT)];
   const lower = Int32Array.from(at, Math.floor);
   const share = Float64Array.from(at, (x) => x - Math.floor(x));
   const during = (k, a, b) => {
@@ -198,6 +209,7 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
   const back = new Uint8Array(n * D);
   const now = new Float32Array(D);
   for (let f = 0; f < n; f++) {
+    const { from0, cost } = f >= endFrom ? atEnd : inside;
     for (let k = 0; k < D; k++) {
       const g = f - k - shortest;
       now[k] = seen[f] + during(k, Math.max(0, g), f) + (g < 0 ? 0 : best[g * D + k]);
@@ -214,7 +226,7 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
           which = m0 + q;
         }
       }
-      best[f * D + k] = top;
+      best[f * D + k] = k < usually || f >= endFrom ? top : -Infinity;
       back[f * D + k] = which;
     }
   }
@@ -247,6 +259,19 @@ const WITHIN = 1.2; // a given tempo is met this closely
 const SLOWING = 1.39;
 const SAME = 1.1; // so close to it
 const PART = 0.2; // of the beats
+const ROLL = 0.5; // s: a last chord may be rolled so slowly
+const FULL = 3; // notes
+const RINGS = 0.8; // s
+const ONE_BY_ONE = 0.12; // s between the notes of a rolled chord
+const LAST = 3; // log odds
+/** A full last chord that rings stands on a beat. */
+function lastChord({ t, beat }, notes) {
+  const end = notes.reduce((m, x) => Math.max(m, x.start), 0);
+  let from = t.length - 1;
+  while (from > 0 && end - t[from - 1] < ROLL && t[from] - t[from - 1] < ONE_BY_ONE) from--;
+  const chord = notes.filter((x) => x.start >= t[from] - NEAR);
+  if (chord.length >= FULL && chord.some((x) => x.end - x.start > RINGS)) beat[from] += LAST;
+}
 const said = new WeakMap(); // what the network said about a performance: arranging again asks again
 
 /** The usual length of a beat. */
@@ -279,6 +304,7 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
   let read = said.get(of);
   if (!read) {
     read = net.read(notes);
+    lastChord(read, notes);
     said.set(of, read);
   }
   if (read.t.length < FEWEST) return null;
