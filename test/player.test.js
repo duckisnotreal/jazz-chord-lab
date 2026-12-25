@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BLOCK } from '../src/audio/concert.js';
 import { createSheetPlayer } from '../src/audio/sheet-player.js';
 
+globalThis.navigator ??= {}; // Node has one from version 21 on
 const SR = 22050;
 let began = 0;
 
