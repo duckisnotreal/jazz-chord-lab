@@ -2,6 +2,7 @@
 // read it: each strike lasts until the next. Only where one line is really held
 // while the hand plays on under or over it does it get a second voice.
 import { DIVISIONS } from '../analysis/rhythm.js';
+import { crushedIn } from '../arrange/rolls.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number,same?:boolean}[], roll?:number}} Event grace: same = struck together with the one before; roll = a rolled chord, after so many notes in the other hand */
@@ -36,6 +37,9 @@ function oneChord(strikes) {
     grace.push(...main.filter(before));
     main = [...main.filter((x) => !before(x)), ...notes.map((x) => ({ ...x, t }))];
   }
+  const crushed = crushedIn(main);
+  grace.push(...crushed);
+  main = main.filter((x) => !crushed.includes(x));
   const by = new Map();
   for (const x of main) by.set(x.midi, { ...bare(x), amp: Math.max(x.amp ?? 1, by.get(x.midi)?.amp ?? 0), end: Math.max(x.end, by.get(x.midi)?.end ?? 0) });
   const all = [...by.values()].sort((a, b) => a.midi - b.midi);

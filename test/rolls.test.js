@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handsOf } from '../src/arrange/hands.js';
 import { parts } from '../src/arrange/parts.js';
-import { rolledChords, rollsIn } from '../src/arrange/rolls.js';
+import { crushedIn, rolledChords, rollsIn } from '../src/arrange/rolls.js';
 import { sheetNotes } from '../src/audio/sheet-player.js';
 import { engrave } from '../src/export/engrave.js';
 import { toMusicXML } from '../src/export/musicxml.js';
@@ -70,4 +70,20 @@ test('engrave: a chord that is only struck unevenly has no sign', () => {
     melody: [n(72, 0, 3)], voicing: notes.slice(1).map((x) => ({ ...x, hand: 'L' })), bass: [n(36, 0, 1.9), notes[0]],
   });
   assert.deepEqual(voices[5].at(-1), { startDiv: 24, durDiv: 24, notes: midis(notes).map((midi) => ({ midi, amp: notes[0].amp })) });
+});
+
+test('crushedIn: a semitone let go at once is no part of the chord', () => {
+  const [brush, stays] = [n(83, 1, 0.05), n(84, 1.01, 0.4)];
+  assert.deepEqual(crushedIn([n(76, 1, 0.4), brush, stays]), [brush]);
+  assert.deepEqual(crushedIn([n(57, 1, 0.06), n(58, 1, 0.08)]), [], 'a short chord');
+  assert.deepEqual(crushedIn([n(83, 1, 0.4), n(84, 1, 0.4)]), [], 'both are held');
+  assert.deepEqual(crushedIn([n(82, 1, 0.05), n(84, 1, 0.4)]), [], 'a whole tone');
+});
+
+test('a crushed note is a grace note, also when it is the higher one', () => {
+  const notes = [n(80, 1, 0.06), n(79, 1.005, 0.9), n(72, 2, 0.9), n(48, 1, 1.9)];
+  const { melody, voicing, bass } = parts(notes, 60);
+  assert.deepEqual(midis(melody), [79, 72]);
+  const { voices } = engrave({ bpm: 60, beats: [0, 1, 2, 3, 4], bar: { perBar: 4, first: 0 }, key: { tonic: 0, mode: 'major' }, chords: [], split: 60, melody, voicing, bass });
+  assert.deepEqual(voices[1].map((e) => [e.startDiv, midis(e.grace ?? []), midis(e.notes)]), [[12, [80], [79]], [24, [], [72]]]);
 });

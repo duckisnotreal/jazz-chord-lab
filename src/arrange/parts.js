@@ -4,7 +4,7 @@
 // added that was not played.
 import { handsOf, strikesOf } from './hands.js';
 import { withoutChordTops } from './outline.js';
-import { rolledChords } from './rolls.js';
+import { crushedIn, rolledChords } from './rolls.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -22,7 +22,8 @@ const BASS_RANGE = 2; // semitones above the last bass that still count as the b
 function tuneOf(strikes, rolls) {
   const line = [];
   for (const { notes } of strikes) {
-    const top = notes.at(-1);
+    const crushed = crushedIn(notes);
+    const top = notes.findLast((x) => !crushed.includes(x));
     if (rolls.get(top)?.notes.some((x) => x.midi > top.midi)) continue;
     const prev = line.at(-1);
     if (prev && prev.midi - top.midi > UNDER) {

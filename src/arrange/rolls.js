@@ -1,5 +1,6 @@
 // Rolled chords: the notes of one chord, struck one after the other from the bottom up and held. They belong together
-// in the hands, in the tune (only the top note can be part of it) and on paper.
+// in the hands, in the tune (only the top note can be part of it) and on paper. And crushed notes: struck with their
+// neighbour and let go at once.
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {{from:number, to:number, notes:Note[]}} Roll from, to = when its first and its last note are struck */
@@ -9,6 +10,8 @@ const NEXT = 0.07; // s from one finger to the next
 const NEXT_OF_MANY = 0.095; // s, when there are three or more
 const STEP = 3; // semitones between them on average; a run goes in smaller steps
 const HELD = 0.12; // s after the last note is struck all are still down
+const BRUSHED = 0.1; // s, a crushed note is shorter
+const STAYS = 0.2; // s, and its neighbour at least this long; when both are short, both belong to a short chord
 
 const lowest = (notes) => Math.min(...notes.map((x) => x.midi));
 const highest = (notes) => Math.max(...notes.map((x) => x.midi));
@@ -60,4 +63,10 @@ export function rolledChords(left, right) {
     if (roll.notes.every((x) => (out.get(x)?.notes ?? []).every((y) => roll.notes.includes(y)))) for (const x of roll.notes) out.set(x, roll);
   }
   return out;
+}
+
+/** The crushed notes among some that are struck together: a semitone from one that stays. @param {Note[]} notes */
+export function crushedIn(notes) {
+  const long = (x) => x.end - x.start;
+  return notes.filter((x) => long(x) < BRUSHED && notes.some((y) => Math.abs(y.midi - x.midi) === 1 && long(y) >= STAYS && Math.abs(y.start - x.start) <= TOGETHER));
 }
