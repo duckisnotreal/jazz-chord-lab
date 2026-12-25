@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanNotes } from '../src/analysis/clean.js';
 import { trackBeats, holdBass } from '../src/analysis/beats.js';
-import { offbeat, snapper } from '../src/analysis/rhythm.js';
+import { offbeat, snapper, together } from '../src/analysis/rhythm.js';
 import { estimateTempo } from '../src/analysis/tempo.js';
 import { engrave, pieces, MEASURE } from '../src/export/engrave.js';
 import { handVoices } from '../src/export/hand-voices.js';
-import { toMusicXML } from '../src/export/musicxml.js';
+import { fileXml, toMusicXML, voiceXml } from '../src/export/musicxml.js';
 import { toMidi } from '../src/export/midi.js';
 import { arrange } from '../src/arrange/arrange.js';
 import { verifyArrangement } from '../src/arrange/verify.js';
@@ -255,13 +255,26 @@ test('keyFromChords: a cadence to F decides for F over C', () => {
 // ---- cases found in review ----
 
 /** Measures' voice sums, ties, beams and tuplets of a score. */
+const WRITTEN = { whole: 4, half: 2, quarter: 1, eighth: 1 / 2, '16th': 1 / 4, '32nd': 1 / 8 }; // quarters
 function checkScore(xml) {
-  const bar = 12 * Number(/<beats>(\d)<\/beats>/.exec(xml)[1]);
+  const quarter = Number(/<divisions>(\d+)<\/divisions>/.exec(xml)[1]);
+  const bar = quarter * Number(/<beats>(\d)<\/beats>/.exec(xml)[1]);
   for (const [, m] of xml.matchAll(/<measure [^>]*>([\s\S]*?)<\/measure>/g)) {
     const sums = {};
+    const group = {};
     for (const [, x] of m.matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
       const v = /<voice>(\d)/.exec(x)[1];
-      if (!x.includes('<chord/>') && !/<grace[ \/]/.test(x)) sums[v] = (sums[v] ?? 0) + Number(/<duration>(\d+)/.exec(x)[1]);
+      if (/<grace[ \/]/.test(x)) continue;
+      const lasts = Number(/<duration>(\d+)</.exec(x)[1]);
+      // It lasts as long as it looks.
+      const looks = WRITTEN[/<type>(\w+)</.exec(x)[1]] * (x.includes('<dot/>') ? 1.5 : 1) * (x.includes('<time-modification>') ? 2 / 3 : 1);
+      if (!x.includes('measure="yes"')) assert.ok(Math.abs(lasts - looks * quarter) < 1e-9, x);
+      if (x.includes('<chord/>')) continue;
+      sums[v] = (sums[v] ?? 0) + lasts;
+      // A triplet is three of something: a beat, half of it or a quarter.
+      if (x.includes('<tuplet type="start"')) group[v] = 0;
+      if (x.includes('<time-modification>')) group[v] += lasts;
+      if (x.includes('<tuplet type="stop"')) assert.ok([1, 1 / 2, 1 / 4].includes(group[v] / quarter), m);
     }
     for (const s of Object.values(sums)) assert.equal(s, bar);
     const count = (re) => (m.match(re) ?? []).length;
@@ -353,6 +366,54 @@ test('cleanNotes keeps softer repeats of a whole chord', () => {
   const notes = [];
   for (let i = 0; i < 8; i++) notes.push(...chord([48, 52, 55], i * 0.5, 0.5, i % 2 ? 0.45 : 0.65));
   assert.equal(cleanNotes(notes).length, 24);
+});
+
+/** Beats of a second: one tune note for each place, over a bass note on each beat. */
+const row = (beats, bass = beats.map(() => [0])) => [
+  ...beats.flatMap((at, b) => at.map((p, i) => n(72 + ((b * 5 + i * 2) % 12), b + p, 0.95 * ((at[i + 1] ?? 1) - p), 0.8))),
+  ...bass.flatMap((at, b) => at.map((p, i) => n(43 + (i % 3) * 5, b + p, 0.95 * ((at[i + 1] ?? 1) - p), 0.6))),
+];
+const even = (k) => Array.from({ length: k }, (_, i) => i / k);
+const placesIn = (arr, voice, beat) => engrave(arr).voices[voice].filter((e) => Math.floor(e.startDiv / 12) === beat).map((e) => e.startDiv % 12);
+const inTime = (beats, bass) => ({ ...arrange(row(beats, bass), { bpm: 60 }), beats: beats.map((_, i) => i), bpm: 60, bar: { perBar: 4, first: 0 } });
+
+test('fast notes: six and eight to a beat, and two against three, are written as played', () => {
+  const four = Array(8).fill(even(4));
+  const eight = inTime([...four.slice(0, 5), even(8), ...four.slice(6)]);
+  assert.deepEqual(placesIn(eight, 1, 5), [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5]);
+  const xml = toMusicXML(eight);
+  assert.ok(xml.includes('<divisions>24</divisions>') && xml.includes('<duration>3</duration>') && xml.includes('<type>32nd</type>'));
+  checkScore(xml);
+  const six = inTime(Array(8).fill(even(6)));
+  assert.deepEqual(placesIn(six, 1, 5), [0, 2, 4, 6, 8, 10]);
+  checkScore(toMusicXML(six));
+  const against = inTime(Array(8).fill(even(3)), Array(8).fill(even(2)));
+  assert.deepEqual([placesIn(against, 1, 5), placesIn(against, 5, 5)], [[0, 4, 8], [0, 6]]);
+  checkScore(toMusicXML(against));
+});
+
+test('together: in a song of sixteenths uneven ones stay sixteenths, and a slide is not a rhythm', () => {
+  const at = Array.from({ length: 12 }, (_, b) => [0, 0.25, 0.5, 0.75].map((p) => b + p)).flat();
+  const late = at.map((p) => (p === 5.25 ? 5.3 : p === 5.75 ? 5.7 : p)); // hurried in the middle of the beat
+  const { snap } = together(late, 0.5, 72);
+  assert.deepEqual(late.map((p) => snap.get(p) / 12), at);
+  const slide = [...at.filter((p) => p !== 6.25), 6.25, 6.38, 6.44].sort((a, b) => a - b); // into the note on the half
+  const read = together(slide, 0.5, 56).snap;
+  assert.deepEqual([6, 6.25, 6.38, 6.44, 6.5, 6.75].map((p) => read.get(p) / 12), [6, 6.25, 6.5, 6.5, 6.5, 6.75]);
+});
+
+test('any places in a beat give whole bars and complete triplets', () => {
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const grids = [[0, 6], [0, 4, 8], [0, 3, 6, 9], [0, 2, 4, 6, 8, 10], [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]];
+  const how = { pitch: () => '<pitch><step>C</step><octave>4</octave></pitch>' };
+  for (let round = 0; round < 400; round++) {
+    const starts = Array.from({ length: 4 }, (_, b) => grids[Math.floor(rnd() * 6)].filter(() => rnd() < 0.55).map((p) => 12 * b + p)).flat();
+    if (!starts.length) continue;
+    const events = starts.map((s, i) => ({ startDiv: s, durDiv: (starts[i + 1] ?? 48) - s, notes: [{ midi: 60, amp: 1 }] })).filter((e) => e.durDiv > 0 && rnd() < 0.85);
+    const xml = fileXml('', '', `<part id="P1"><measure number="1"><attributes><divisions>12</divisions><time><beats>4</beats></time></attributes>${voiceXml(events, 0, 48, 1, how, '')}</measure></part>`);
+    checkScore(xml);
+  }
 });
 
 test('random pieces: valid scores, and a key is never struck while it is down', () => {

@@ -10,6 +10,7 @@ import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo, weighTempos } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
 import { barsSaid, hearBeats, settleTempo } from '../analysis/beat-net.js';
+import { clearBeats } from '../analysis/clear-beat.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { onTime } from '../analysis/laid-back.js';
 import { onTheBeat } from '../analysis/offbeat.js';
@@ -180,7 +181,8 @@ export function arrange(notes, opts = {}) {
   const hear = (at) => (opts.beatNet ? hearBeats(steady, opts.beatNet, { bpm: at, of: played }) : null);
   const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
   const { given } = opts; // somebody tapped along
-  const heardBeats = given ? null : hear(opts.bpm);
+  let heardBeats = given ? null : hear(opts.bpm);
+  if (heardBeats && !opts.bpm) heardBeats = clearBeats(heardBeats, steady, hear);
   if (given) ({ bpm, beats } = given);
   else if (heardBeats) {
     ({ bpm, beats } = heardBeats);

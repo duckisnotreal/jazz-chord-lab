@@ -50,7 +50,7 @@ function assertValidScore(xml) {
   assert.equal(xml.match(/<measure /g).length, xml.match(/<\/measure>/g).length);
   for (const { num, sums } of voiceSums(xml)) {
     assert.ok('1' in sums && '5' in sums, `measure ${num} has voices 1 and 5`);
-    for (const [v, d] of Object.entries(sums)) assert.equal(d, 48, `measure ${num} voice ${v}`);
+    for (const [v, d] of Object.entries(sums)) assert.equal(d, 4 * Number(/<divisions>(\d+)</.exec(xml)[1]), `measure ${num} voice ${v}`);
   }
   // Every <type> is a real note type; triplets carry 3:2.
   for (const [, note] of xml.matchAll(/<note(?: print-object="no")?>([\s\S]*?)<\/note>/g)) {
@@ -174,8 +174,8 @@ test('barline crossing: a note from beat 3 to beat 6 is tied over the bar', () =
 });
 
 test('durations with no single type are tied; triplets get 3:2', () => {
-  // 30 divisions (half + eighth) from 0, then a triplet eighth (4) at 32
-  const xml = toMusicXML(arrOf({ melody: [n(72, 0, 1.25), n(74, 32 / 24, 4 / 24)], beats: [0] }));
+  // 28 divisions (a half and a third of a beat) from 0, then the rest of that triplet
+  const xml = toMusicXML(arrOf({ melody: [n(72, 0, 28 / 24), n(74, 28 / 24, 4 / 24), n(76, 32 / 24, 4 / 24)], beats: [0] }));
   assert.ok(xml.includes('<tie type="start"/>'));
   assert.ok(xml.includes('<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>'));
   assertValidScore(xml);

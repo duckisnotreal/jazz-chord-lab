@@ -3,7 +3,7 @@
 // really stops. 12 divisions per quarter, in 4/4 or, for a waltz, 3/4.
 
 import { barlines } from '../analysis/bars.js';
-import { DIVISIONS, beatClock, beatTime, offbeat, snapper } from '../analysis/rhythm.js';
+import { DIVISIONS, beatClock, beatTime, offbeat, together } from '../analysis/rhythm.js';
 import { rolledChords } from '../arrange/rolls.js';
 import { keyAt } from '../music/key-changes.js';
 import { handVoices, toEvents } from './hand-voices.js';
@@ -78,7 +78,9 @@ export function engrave(arr) {
   }
   const positions = lined.map((g) => g.pos);
   const off = offbeat([...new Set(positions)]); // a strike of both hands is one strike
-  const { snap } = snapper(positions, off);
+  const hands = new Map();
+  for (const [hand, list] of [[1, groups.left], [2, groups.right]]) for (const g of list) hands.set(g.pos, (hands.get(g.pos) ?? 0) | hand);
+  const { snap } = together(positions, off, arr.bpm || 120, hands);
 
   // Bar 1 starts on beat 1; notes before it are a pickup in a bar of their own.
   const { perBar, first } = arr.bar ?? barlines(arr, clock);
