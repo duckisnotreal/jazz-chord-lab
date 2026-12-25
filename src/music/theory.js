@@ -50,19 +50,30 @@ const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
 const LEADING_QUALITIES = new Set(['dim', 'dim7', 'm7b5', 'm9b5']);
 
 /** Whether a pitch class is in the key's signature (a minor key counts as its relative major). */
-function inSignature(p, key) {
+export function inSignature(p, key) {
   return MAJOR_SCALE.includes(pc(p - (key.mode === 'minor' ? key.tonic + 3 : key.tonic)));
 }
+
+const FLATS = { 5: 1, 10: 2, 3: 3, 8: 4, 1: 5, [G_FLAT]: 6 }; // in the signature, by major tonic
+// Major chords on these are easier to read in keys with at least so many flats: Cb6 in Ab major has two accidentals,
+// B6 has four. With a minor third or a minor seventh the flat name would need double flats.
+const FLATTER = { 11: ['Cb', 2], 4: ['Fb', 3] };
+const MAJOR_CHORD = /^(6|69|add9|maj7|maj9|maj13|maj7#11)?$/;
 
 /**
  * Spell a chord root: notes of the key as the key has them, chromatic roots
  * flat (Eb and Bb in G, Ab7 as a tritone sub) except the raised 4th (F# in C,
  * C# in G). In a minor key a diminished chord on the leading tone keeps it
  * raised (G#dim7 in A minor).
+ * @param {number} p
+ * @param {Key} [key]
+ * @param {string} [quality] of the chord; left out for a single note
  */
-export function spellRoot(p, key, quality = '') {
+export function spellRoot(p, key, quality) {
   if (!key || inSignature(p, key)) return spellPc(p, key);
   const major = key.mode === 'minor' ? key.tonic + 3 : key.tonic;
+  const [flat, from] = FLATTER[pc(p)] ?? [];
+  if (flat && quality !== undefined && MAJOR_CHORD.test(quality) && usesFlats(key) && FLATS[pc(major)] >= from) return flat;
   const leading = key.mode === 'minor' && pc(p - key.tonic) === 11 && LEADING_QUALITIES.has(quality);
   if (leading || pc(p - major) === 6) return usesFlats(key) ? spellPc(p, key) : SHARP_NAMES[pc(p)];
   return FLAT_NAMES[pc(p)] === 'F#' ? 'Gb' : FLAT_NAMES[pc(p)];

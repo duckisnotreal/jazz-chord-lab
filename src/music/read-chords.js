@@ -1,6 +1,6 @@
 // The chords of a whole piece, read by the chord network (chord-net.js) and
 // written as chord symbols in the key.
-import { pc, spellNote, spellRoot } from './theory.js';
+import { inSignature, pc, spellNote, spellRoot } from './theory.js';
 import { CHORD_TYPES } from './chords.js';
 import { estimateKey, keyFromChords } from './key.js';
 import { bestLine, chordPicture, stepTimes } from './chord-net.js';
@@ -84,6 +84,20 @@ function withNinth(s, notes, types) {
   return held ? { ...s, chord: s.chord - (s.chord % types.length) + ninth } : s;
 }
 
+/** The beats with one more in the middle of each: a chord that lasts one beat looks like one that lasts two. */
+const halved = (beats) => beats.flatMap((b, i) => (i < beats.length - 1 ? [b, (b + beats[i + 1]) / 2] : [b]));
+
+/** What the network says about the steps of halved beats, two by two: as many steps as with the beats themselves. */
+function pooled({ chords, change }, steps, size) {
+  const out = { chords: new Float32Array(steps * size), change: new Float32Array(steps) };
+  for (let t = 0; t < steps; t++) {
+    const [a, b] = [2 * t, 2 * t + 1].map((i) => Math.min(change.length - 1, i));
+    for (let c = 0; c < size; c++) out.chords[t * size + c] = (chords[a * size + c] + chords[b * size + c]) / 2;
+    out.change[t] = 1 - (1 - change[a]) * (1 - change[b]);
+  }
+  return out;
+}
+
 /** What several looks at the same music say together: the mean, as chances that add up to 1 again. */
 function agreed(looks, size) {
   if (looks.length === 1) return looks[0];
@@ -98,6 +112,22 @@ function agreed(looks, size) {
 }
 
 /**
+ * A chord of which nothing is struck is the one before, still ringing. So is one that the network is unsure about
+ * when no more than one of its tones is struck: a few notes that lead to the next chord.
+ */
+function onlyStruck(spans, notes) {
+  return spans.reduce((out, s) => {
+    const struck = new Set(notes.filter((x) => x.start > s.start - EARLY && x.start < s.end - EARLY).map((x) => pc(x.midi)));
+    const own = [...struck].filter((p) => s.chord.tones.includes(p)).length;
+    if (out.length && (!struck.size || (s.unsure && own < 2))) {
+      const last = out.at(-1);
+      out[out.length - 1] = { ...last, end: s.end, notes: [...last.notes, ...s.notes] };
+    } else out.push(s);
+    return out;
+  }, []);
+}
+
+/**
  * @param {Note[]} notes
  * @param {number[]} beats
  * @param {{types:string[], read:(p:Uint8Array)=>{chords:Float32Array, change:Float32Array}}} net from createChordNet
@@ -108,7 +138,11 @@ export function readChords(notes, beats, net, others = []) {
   const end = Math.max(...notes.map((x) => x.end));
   const times = stepTimes(beats, end);
   const K = net.types.length;
-  const heard = agreed([notes, ...others].filter((x) => x.length).map((x) => net.read(chordPicture(x, times))), 12 * K);
+  const closer = stepTimes(halved(beats), end);
+  const heard = agreed([notes, ...others].filter((x) => x.length).flatMap((x) => [
+    net.read(chordPicture(x, times)),
+    pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K),
+  ]), 12 * K);
   const first = Math.min(...notes.map((x) => x.start));
   const spans = bestLine(heard, K)
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
@@ -116,7 +150,7 @@ export function readChords(notes, beats, net, others = []) {
   const line = underHeldNotes(spans, notes, net.types).map((s) => withNinth(s, notes, net.types));
   if (line.length) [line[0].start, line.at(-1).end] = [first, end];
 
-  const write = (key) => line.map(({ from, to, chord, start, end: stop }) => {
+  const write = (key) => onlyStruck(line.map(({ from, to, chord, start, end: stop }) => {
     const mean = new Float64Array(12 * K);
     for (let t = from; t < to; t++) for (let c = 0; c < 12 * K; c++) mean[c] += heard.chords[t * 12 * K + c] / (to - from);
     const root = Math.floor(chord / K);
@@ -126,6 +160,12 @@ export function readChords(notes, beats, net, others = []) {
       const r = Math.floor(c / K);
       return guess(r, net.types[c % K], r === root ? bass : null, key, Math.exp(mean[c]));
     });
+    // Ab, B and Eb over B in Ab major are Abm/Cb: a sixth chord has its fifth, or its root in the key.
+    const sixth = pc(root + 9);
+    if (net.types[chord % K] === '6' && bass === null && !inSignature(root, key) && inSignature(sixth, key)) {
+      const fifth = notes.some((x) => pc(x.midi - root) === 7 && x.start < stop - EARLY && x.end > start + EARLY);
+      if (!fifth) candidates.unshift(guess(sixth, 'm', root, key, candidates[0].score));
+    }
     // Sure of the root and the kind of chord; which colour note it has matters less.
     let share = 0;
     for (let q = 0; q < K; q++) share += Math.exp(mean[root * K + q]);
@@ -133,7 +173,7 @@ export function readChords(notes, beats, net, others = []) {
       start, end: stop, chord: candidates[0], candidates, unsure: share < SURE,
       notes: notes.filter((x) => x.start < stop && x.end > start).map((x) => ({ ...x, start: Math.max(x.start, start), end: Math.min(x.end, stop) })),
     };
-  });
+  }), notes);
   let key = estimateKey(notes);
   let chords = write(key);
   const told = keyFromChords(notes, chords); // the chords say more about the key than the notes
