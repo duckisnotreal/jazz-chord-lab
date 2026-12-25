@@ -4,6 +4,7 @@
 // added that was not played.
 import { handsOf, strikesOf } from './hands.js';
 import { withoutChordTops } from './outline.js';
+import { rolledChords } from './rolls.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -16,12 +17,13 @@ const BASS_RANGE = 2; // semitones above the last bass that still count as the b
 /**
  * The tune: the top note of each strike of the right hand. With the pedal down
  * every note rings on, so a lower note is part of the tune as well, unless it
- * is far under a note that is still held.
+ * is far under a note that is still held. Of a rolled chord only the last note can be.
  */
-function tuneOf(strikes) {
+function tuneOf(strikes, rolls) {
   const line = [];
   for (const { notes } of strikes) {
     const top = notes.at(-1);
+    if (rolls.get(top)?.notes.some((x) => x.midi > top.midi)) continue;
     const prev = line.at(-1);
     if (prev && prev.midi - top.midi > UNDER) {
       const over = prev.end - top.start;
@@ -52,9 +54,9 @@ function bassOf(strikes) {
  */
 export function parts(notes, split, handsNet = null) {
   const hands = handsOf(notes, split, handsNet);
-  const hand = (h) => strikesOf(notes.filter((x) => hands.get(x) === h));
-  const melody = withoutChordTops(tuneOf(hand('R')), notes);
-  const bass = bassOf(hand('L'));
+  const [left, right] = ['L', 'R'].map((h) => notes.filter((x) => hands.get(x) === h));
+  const melody = withoutChordTops(tuneOf(strikesOf(right), rolledChords(left, right)), notes);
+  const bass = bassOf(strikesOf(left));
   const used = new Set([...melody, ...bass]);
   const copy = ({ start, end, midi, amp }) => ({ start, end, midi, amp });
   return {

@@ -19,6 +19,7 @@ const LOUD = 0.075; // the recording is brought to the level of the sheet, a qui
 const PEAK = 0.95;
 const AFTER = 0.8; // s after the last sound
 const GRACE = 0.08; // s for each grace note
+const FINGER = 0.04; // s from one note of a rolled chord to the next
 const NOTHING_LEFT = 0.3; // s before the end: Play starts over
 const PEDAL_UP_FROM = 176; // beats a minute: too fast for the pedal
 
@@ -37,7 +38,7 @@ export function sheetNotes(arr) {
       const grace = e.grace ?? []; // quick notes just before
       return [
         ...grace.map((n, i) => ({ start: Math.max(0, at - GRACE * (grace.length - i)), end: at, midi: n.midi, amp: n.amp ?? 0.7, cls })),
-        ...e.notes.map((n) => ({ start: at, end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7, cls })),
+        ...e.notes.map((n, i) => ({ start: at + (e.roll === undefined ? 0 : (e.roll + i) * FINGER), end: seconds(e.startDiv + e.durDiv), midi: n.midi, amp: n.amp ?? 0.7, cls })),
       ];
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);

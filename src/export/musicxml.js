@@ -185,6 +185,7 @@ function written(events, lo, measure) {
         dur,
         notes: event?.notes ?? [],
         grace: at === event?.startDiv ? (event.grace ?? []) : [],
+        rolled: at === event?.startDiv && event.roll !== undefined && event.notes.length > 1,
         from: event?.startDiv ?? at,
         tieStop: Boolean(event) && event.startDiv < at,
         tieStart: Boolean(event) && event.startDiv + event.durDiv > at + dur,
@@ -275,7 +276,7 @@ export function voiceXml(events, lo, measure, voice, how, stem, marks = []) {
     });
     p.notes.forEach((x, k) => {
       const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
-      const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket);
+      const marksHere = (p.tieStop ? '<tied type="stop"/>' : '') + (p.tieStart ? '<tied type="start"/>' : '') + (k ? '' : bracket) + (p.rolled ? '<arpeggiate/>' : '');
       out +=
         `<note>${k ? '<chord/>' : ''}${how.pitch(x.midi, p.from)}<duration>${p.dur}</duration>${ties}${how.instrument?.(x.midi) ?? ''}` +
         `<voice>${voice}</voice>${valueXml(v)}${stem && v.type !== 'whole' ? `<stem>${stem}</stem>` : ''}${how.head?.(x.midi) ?? ''}<staff>${staff}</staff>${k ? '' : beam[i]}` +

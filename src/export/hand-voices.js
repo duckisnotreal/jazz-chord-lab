@@ -4,8 +4,8 @@
 import { DIVISIONS } from '../analysis/rhythm.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
-/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number}[]}} Event */
-/** @typedef {{t:number, div:number, lead?:Note, notes:Note[]}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
+/** @typedef {{startDiv:number, durDiv:number, notes:{midi:number,amp:number}[], grace?:{midi:number,amp:number}[], roll?:number}} Event roll = a rolled chord, after so many notes in the other hand */
+/** @typedef {{t:number, div:number, lead?:Note, notes:Note[], roll?:number}} Strike lead = its note of the tune (right hand) or the bass (left hand) */
 
 const HALF = 2 * DIVISIONS;
 const TOGETHER = 0.035; // s
@@ -63,7 +63,8 @@ export function toEvents(strikes, place, until = Infinity) {
     let end = beat > div ? beat : (Math.floor(div / DIVISIONS) + 1) * DIVISIONS;
     if (next - end <= DIVISIONS || end > next) end = next;
     if (end === Infinity) end = beat > div ? beat : div + DIVISIONS;
-    return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}) };
+    const roll = at.get(div).find((s) => s.roll !== undefined)?.roll;
+    return { startDiv: div, durDiv: end - div, notes, ...(grace.length ? { grace } : {}), ...(roll === undefined ? {} : { roll }) };
   });
 }
 
