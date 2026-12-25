@@ -33,8 +33,14 @@ Open [Google Cloud Shell](https://shell.cloud.google.com), paste this line and p
 curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | bash -s move
 ```
 
+On a phone, where pasting does not work there, type this instead:
+
+```bash
+npx github:duckisnotreal/jazz-chord-lab move
+```
+
 It asks for your admin address (the one that makes sheets without a limit) and for the new address from step 1. It also
-brings the rules for payments.
+brings the rules for payments and for "My sheets".
 
 ### 3. Say where the money goes
 
