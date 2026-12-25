@@ -577,7 +577,7 @@ const PARTS = {
   /** The model never arrives: the quick ear must not wait for it. */
   async slowline({ base, open, check }) {
     const page = await open({ model: true });
-    await page.route(/piano-model\/weights\.bin/, () => {}); // no answer, ever
+    await page.route(/piano-model\/weights-1\.bin/, () => {}); // no answer, ever
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
@@ -786,6 +786,102 @@ const PARTS = {
     const pdf = await saved(page, () => page.evaluate(() => document.querySelector('#tx-dl-pdf').click()));
     check(pdf.name === 'Nắng ấm.pdf' && pdf.pages >= 1, 'phone: the PDF has the name that was typed just now');
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll beside the downloads');
+  },
+
+  /** "My sheets", on a phone: every sheet is kept, and can be opened without its recording. */
+  async library({ base, open, check }) {
+    const page = await open({ context: devices['iPhone 13'] });
+    const ready = async () => {
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    };
+    const finished = () => page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    const names = () => page.locator('#tx-library .lib-name').allTextContents();
+    const tools = () => page.evaluate(() => { document.querySelector('#tx-tools').open = true; });
+    const sheet = () => page.evaluate(async () => (await fetch(document.querySelector('#tx-dl-xml').href)).text());
+    const file = join(FIXTURES, 'ii-v-i.wav');
+    await ready();
+    check(await page.isHidden('#tx-library'), 'no list while there is nothing in it');
+    await page.setInputFiles('#tx-file', file);
+    await finished();
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    check(await page.isHidden('#tx-library'), 'the sheet is kept by itself; the list stays out of the way');
+    await tools();
+    await page.fill('#tx-name', 'Rời Em');
+    await page.waitForFunction(() => document.querySelector('#tx-song-name').textContent === 'Rời Em');
+    const before = await sheet();
+    await page.tap('#tx-new');
+    check((await names()).join() === 'Rời Em' && (await page.isVisible('#tx-library')), 'on the start page: the list, with the new name');
+    check((await page.isHidden('#tx-compare')) && (await page.isHidden('#tx-score')), 'and nothing of the old sheet in its way');
+    check(/^0:0\d\s*\d+ bpm\s*\d+\/\d+\/20\d\d$/.test((await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')), `how long, how fast, and from when (${(await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')})`);
+    const size = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, high: document.querySelector('.lib-open').getBoundingClientRect().height }));
+    check(size.over <= 0 && size.high >= 44, 'it fits the phone and a thumb');
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'library') });
+
+    await ready();
+    await page.reload();
+    await page.waitForSelector('#tx-library:not([hidden]) .lib-open');
+    check((await names()).join() === 'Rời Em', 'still there on the next visit');
+    await page.tap('.lib-open');
+    await finished();
+    check((await sheet()) === before, 'opened: the same sheet, to the last sign');
+    check((await page.inputValue('#tx-name')) === 'Rời Em' && (await page.isHidden('#tx-cmp-hear')) && (await page.isVisible('#tx-cmp-play')), 'with its name; it can be played, but there is no recording to compare it with');
+    await page.tap('#tx-cmp-play');
+    await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 0.5, null, { timeout: 30_000 });
+    check(true, 'it plays');
+    await page.tap('#tx-cmp-play');
+    // Barlines put right by hand are kept, also when the hands are divided elsewhere after that.
+    const onOne = (xml) => xml.split('<measure ').slice(1).filter((m) => m.includes('<harmony') && m.indexOf('<harmony') < m.indexOf('<note')).length;
+    const changed = async (work) => {
+      const was = await page.getAttribute('#tx-dl-xml', 'href');
+      await work();
+      await page.waitForFunction((old) => document.querySelector('#tx-dl-xml').getAttribute('href') !== old && document.querySelector('#tx-status').hidden, was, { timeout: 30_000 });
+      await page.waitForTimeout(500);
+      return sheet();
+    };
+    await page.tap('#tx-bars-open');
+    const moved = await changed(() => page.tap('#tx-bars-later'));
+    await page.tap('#tx-new');
+    await page.tap('.lib-open');
+    await finished();
+    check((await sheet()) === moved && onOne(moved) !== onOne(before), 'moved barlines are kept');
+    const divided = await changed(() => page.$eval('#tx-split', (el) => { el.value = '72'; el.dispatchEvent(new Event('change', { bubbles: true })); }));
+    check(divided !== moved && onOne(divided) === onOne(moved), 'and stay when the hands are divided elsewhere');
+    // The tools work without the recording, too.
+    await tools();
+    const href = await page.getAttribute('#tx-dl-xml', 'href');
+    await page.tap('#tx-half');
+    await page.waitForFunction((old) => document.querySelector('#tx-dl-xml').getAttribute('href') !== old, href, { timeout: 30_000 });
+    const slower = await sheet();
+    const tempo = (xml) => Number(/<per-minute>([\d.]+)/.exec(xml)?.[1] ?? /tempo="([\d.]+)/.exec(xml)?.[1]);
+    check(Math.abs(2 * tempo(slower) - tempo(before)) <= 2, `half as fast (${tempo(before)} -> ${tempo(slower)})`);
+
+    // The same recording once more: no second entry, and it keeps its name.
+    await page.tap('#tx-new');
+    await page.setInputFiles('#tx-file', file);
+    await finished();
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    check((await page.textContent('#tx-song-name')) === 'Rời Em' && (await page.inputValue('#tx-name')) === 'Rời Em', 'the same recording again comes under its name');
+    check(/^Your earlier sheet/.test(await page.textContent('#tx-song-kept')) && (await sheet()) !== slower, 'and leaves the sheet from before alone');
+    await page.tap('#tx-new');
+    check((await names()).length === 1, 'it is not kept twice');
+    await page.tap('.lib-open');
+    await finished();
+    check((await sheet()) === slower, 'what was put right by hand is still there');
+    await page.tap('#tx-new');
+
+    await page.tap('#tx-library-edit');
+    await page.tap('#tx-library li .btn');
+    check(await page.isVisible('.lib-sure'), 'deleting asks first');
+    await page.locator('.lib-sure .btn').last().tap();
+    check((await names()).length === 1 && !(await page.isVisible('.lib-sure')), 'Keep it');
+    await page.tap('#tx-library li .btn');
+    await page.locator('.lib-sure .btn').first().tap();
+    await page.waitForSelector('#tx-library', { state: 'hidden' });
+    await page.reload();
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.waitForTimeout(500);
+    check(await page.isHidden('#tx-library'), 'deleted for good');
   },
 
   /** Ear training, at phone width: play, answer, feedback, shortcuts, any level, notes level. */

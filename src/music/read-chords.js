@@ -17,6 +17,9 @@ const BASS_HOLDS = 0.6; // share of a chord under which one bass note stays: an 
 const HELD = 3; // notes held over the bass: still the same chord
 const NINTH = { m7: 'm9', maj7: 'maj9', 7: '9' };
 const NINTH_HOLDS = 0.8; // share of the chord
+const HAND = 14; // semitones
+const CHORD_HOLDS = 0.5; // share of the time until the next chord
+const WITH_THE_HAND = 0.9; // share of what the notes around it hold
 const OTHERS = 5; // chords offered for each span
 const SURE = 0.5; // average chance under which a chord is marked unsure
 
@@ -58,13 +61,26 @@ function underHeldNotes(line, notes, types) {
   }, []);
 }
 
-/** A 9th that is struck with the chord and held through it belongs to its name. */
+/**
+ * A 9th that is struck with the chord and held through it belongs to its name. So does one inside the hand that is let go
+ * with the rest of the chord: a player does not always hold a chord until the next.
+ */
 function withNinth(s, notes, types) {
   const ninth = types.indexOf(NINTH[types[s.chord % types.length]]);
   if (ninth < 0) return s;
   const p = pc(Math.floor(s.chord / types.length) + 2);
-  const early = s.start + Math.max(EARLY, 0.1 * (s.end - s.start));
-  const held = notes.some((x) => pc(x.midi) === p && x.midi >= LEFT_HAND - 3 && x.start > s.start - 2 * EARLY && x.start < early && Math.min(x.end, s.end) - x.start >= NINTH_HOLDS * (s.end - s.start));
+  const length = s.end - s.start;
+  const early = s.start + Math.max(EARLY, 0.1 * length);
+  const holds = (x) => Math.min(x.end, s.end) - x.start;
+  const struck = notes.filter((x) => x.midi >= LEFT_HAND - 3 && x.start > s.start - 2 * EARLY && x.start < early);
+  const held = struck.some((x) => {
+    if (pc(x.midi) !== p) return false;
+    if (holds(x) >= NINTH_HOLDS * length) return true;
+    const hand = struck.filter((y) => y !== x && Math.abs(y.midi - x.midi) <= HAND && Math.abs(y.start - x.start) < EARLY);
+    if (hand.length < 2 || !hand.some((y) => y.midi > x.midi)) return false; // on top it may be the tune
+    const usual = hand.map(holds).sort((a, b) => a - b)[hand.length >> 1];
+    return usual >= CHORD_HOLDS * length && holds(x) >= WITH_THE_HAND * usual;
+  });
   return held ? { ...s, chord: s.chord - (s.chord % types.length) + ninth } : s;
 }
 

@@ -11,7 +11,7 @@ import { clock } from './clock.js';
  *   the slider was moved into the bar that starts at t
  */
 export function createCompare($, { score, onTime, onSeek }) {
-  const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help') };
+  const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help'), hear: $('tx-cmp-hear'), hint: $('tx-cmp-hint') };
   let bars = [];
   let notes = [];
   let dragging = false;
@@ -38,7 +38,8 @@ export function createCompare($, { score, onTime, onSeek }) {
     if (isOn()) return player.pause();
     player.play();
   });
-  for (const radio of ui.box.querySelectorAll('input[name="tx-cmp"]')) {
+  const radios = [...ui.box.querySelectorAll('input[name="tx-cmp"]')];
+  for (const radio of radios) {
     radio.addEventListener('change', () => {
       hear = radio.value;
       player.listenTo(hear);
@@ -62,6 +63,12 @@ export function createCompare($, { score, onTime, onSeek }) {
       ({ bars, notes } = sheet);
       ui.seek.max = String(Math.max(sheet.length, src.pcm.length / src.sr));
       ui.box.hidden = ui.help.hidden = !notes.length;
+      // A sheet from "My sheets" has no recording to compare it with.
+      ui.hear.hidden = ui.hint.hidden = !src.pcm.length;
+      if (!src.pcm.length && hear !== 'sheet') {
+        radios[0].checked = true;
+        player.listenTo((hear = 'sheet'));
+      }
       player.load(sheet, src);
       piano.prepare();
     },

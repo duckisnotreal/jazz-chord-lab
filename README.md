@@ -96,9 +96,23 @@ Nine levels, all open from the start:
 
 Your score, streak and stats are saved in your browser.
 
+## My sheets
+
+Every sheet you make is kept by itself. The list is under the upload button: tap a sheet to open it, on any phone or computer where you are logged in. It opens as you left it, with its name and the barlines you moved. You can play it, change its tempo and download it. Only the recording is not kept, so there is nothing to compare it with.
+
+- The same recording again does not make a second entry, and opening a sheet costs no song.
+- **Edit** shows the buttons that delete a sheet, everywhere.
+- Sheets that were opened on a device are there without internet, too.
+
+## Free songs, and more
+
+Four songs are free. To make a sheet you log in with Google or any mail address. The same recording again costs nothing, and Jazzier, Band and Ear training are free without an account.
+
+After that you can buy songs, when they are for sale: press the round button with your letter, then **Buy songs**. Scan the QR code with any bank app in Vietnam and leave the message as it is. The songs arrive by themselves.
+
 ## Privacy
 
-Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser.
+Everything runs in your browser. Your audio and files are never uploaded anywhere. Ear-training progress, the language you chose and the piano model are stored only in your own browser. Your account keeps your mail address, your sheets, how many songs you made and bought, and a mark of the device and its network.
 
 ## For developers
 
@@ -121,15 +135,17 @@ Folder map:
 - `src/export`: notation layout, MusicXML, MIDI, PDF
 - `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
 - `src/ear`: ear-training drills and progress
+- `src/library`: "My sheets", on the device and in the account
 - `src/ui`: on-screen keyboard, score, tab wiring
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
 - `src/account/`: who may make a sheet: the login and the free songs, off until [it is set up](docs/login-setup.md); the server's side is `firebase/firestore.rules`
+- `server/`: the small server at Cloudflare that hears from SePay that a payment came; [how to sell songs](docs/selling.md)
 - `vendor/`: libraries and the lighter note model, copied in by `scripts/vendor.mjs`; the piano model, converted by `scripts/convert-ear.py`; the pocket ear, packed by `scripts/pack-pocket-ear.mjs`; the letters in PDF files, made by `scripts/make-pdf-fonts.py`; single notes for the band
 - `test/`: unit tests and `test/e2e/smoke.mjs`
 - `docs/`: design spec
 
 Made by Liber.
 
-Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), [Liberation Serif](https://github.com/liberationfonts) (SIL OFL 1.1, cut down for the PDF files, see `vendor/pdf-fonts/LICENSE.md`), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
+Credits: [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan (MIT), [Basic Pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0), [Onsets and Frames](https://github.com/magenta/magenta-js) by Google Magenta (Apache 2.0; weights repacked by `scripts/pack-pocket-ear.mjs`), [TensorFlow.js](https://www.tensorflow.org/js) (Apache 2.0), [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD 3-Clause), [Firebase](https://github.com/firebase/firebase-js-sdk) (Apache 2.0), [uqr](https://github.com/unjs/uqr) (MIT) for the QR codes, [Liberation Serif](https://github.com/liberationfonts) (SIL OFL 1.1, cut down for the PDF files, see `vendor/pdf-fonts/LICENSE.md`), the FluidR3 soundfont by Frank Wen and the Salamander Grand Piano by Alexander Holm (CC BY 3.0, see `vendor/band/LICENSE.md` and `vendor/piano/LICENSE.md`), and the [POP909](https://github.com/music-x-lab/POP909-Dataset) dataset (MIT) used in training the chord network and the judge and in finding the tempo and the bars, and the [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) dataset (CC BY-NC-SA 4.0) used in training the judge.
 
 Pushing to `main` runs the tests and deploys the site files (`index.html`, `styles.css`, `manifest.webmanifest`, `icons/`, `src/`, `vendor/`) to GitHub Pages via `.github/workflows/pages.yml`. Pull requests run the tests only. The site goes live from `main`, and the repository's Pages source (Settings, Pages, Build and deployment) must be set to "GitHub Actions".

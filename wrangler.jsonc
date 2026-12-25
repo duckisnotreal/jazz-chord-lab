@@ -1,0 +1,11 @@
+{
+  // Cloudflare: the site's files, and the small server that hears from SePay. See docs/selling.md
+  "name": "noctave",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Everything that .assetsignore does not name is handed out without the program.
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/sepay"] },
+  "observability": { "enabled": true }
+}

@@ -38,9 +38,13 @@ for name, x in tensors.items():
     index.append({'name': name, 'shape': list(x.shape), 'at': len(blob)})
     blob += (x.half() if kind == 'f16' else x).numpy().tobytes()
     blob += b'\0' * (-len(blob) % 4)
+PART = 20 * 1024 * 1024  # Cloudflare takes no file above 25 MB
+files = []
+for at in range(0, len(blob), PART):
+    files.append(f'weights-{at // PART + 1}.bin')
+    with open(os.path.join(out, files[-1]), 'wb') as f:
+        f.write(blob[at:at + PART])
 with open(os.path.join(out, 'weights.json'), 'w') as f:
     # version: a new model gets a new address, so no browser mixes old and new
-    json.dump({'type': kind, 'bytes': len(blob), 'version': hashlib.sha256(blob).hexdigest()[:12], 'weights': index}, f)
-with open(os.path.join(out, 'weights.bin'), 'wb') as f:
-    f.write(blob)
+    json.dump({'type': kind, 'bytes': len(blob), 'version': hashlib.sha256(blob).hexdigest()[:12], 'files': files, 'weights': index}, f)
 print(len(index), 'tensors', len(blob) / 1e6, 'MB')

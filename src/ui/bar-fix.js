@@ -4,6 +4,7 @@
 import { barAt, moveBars, startOf } from '../analysis/move-bars.js';
 
 const SETTLE = 300; // ms: several presses are drawn once
+const CLOSE = 1e-4; // s: the times of a sheet that was kept are rounded
 
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
@@ -55,20 +56,25 @@ export function createBarFix($, { onMove, onPick, numberAt }) {
   ui.earlier.addEventListener('click', () => move(-1));
   ui.later.addEventListener('click', () => move(1));
 
-  const same = (a, b) => a.bar?.perBar === b.bar?.perBar && a.bar?.first === b.bar?.first && a.beats.length === b.beats.length && a.beats.every((t, i) => t === b.beats[i]);
+  const same = (a, b) => a.bar?.perBar === b.bar?.perBar && a.bar?.first === b.bar?.first && a.beats.length === b.beats.length && a.beats.every((t, i) => Math.abs(t - b.beats[i]) < CLOSE);
 
   return {
     get on() {
       return isOn();
     },
+    /** What brings this sheet back: the arrangement as it was found, and the moves. */
+    get made() {
+      return { arr: found, moves: [...moves] };
+    },
     /**
      * A new arrangement: with the moves made so far, when it has the same beats.
      * @param {Arrangement} arr
+     * @param {[number, number][]} [made] the moves of a sheet that is opened again
      */
-    take(arr) {
+    take(arr, made) {
       clearTimeout(timer);
-      if (!found || !same(found, arr)) {
-        moves = new Map();
+      if (made || !found || !same(found, arr)) {
+        moves = new Map(made);
         toggle(false);
       }
       found = arr;

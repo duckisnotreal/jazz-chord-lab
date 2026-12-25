@@ -129,4 +129,160 @@ const newcomer = (email = `${randomUUID()}@example.com`, verified = true) => {
   }
   check(!(await commit(admin.who, [put('admin/me', { x: 1 })])), 'and nobody writes there');
 }
+// Songs that are paid for
+const PACK = { songs: 2, price: 10000 };
+const code = () => `NOC${Array.from({ length: 5 }, () => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 31)]).join('')}`;
+/** What a person's first order writes. */
+const order = (p, own, more = {}) => [put(`codes/${own}`, { uid: p.uid }, []), put(`orders/${p.uid}`, { code: own, email: p.email, ...PACK, state: 'open', ...more })];
+const buyer = (email = `${randomUUID()}@example.com`) => ({ ...newcomer(email), email });
+/** What the admin's page writes when the money is there. */
+const give = (p, n = 2) => ({
+  update: { name: `${ROOT}/bought/${p.uid}`, fields: {} }, updateMask: { fieldPaths: [] },
+  updateTransforms: [{ fieldPath: 'songs', increment: { integerValue: String(n) } }],
+});
+const spend = (p, used, id = hash(randomUUID()), more = {}) => [
+  { ...put(`bought/${p.uid}`, { used, song: id, ...more }), updateMask: { fieldPaths: ['used', 'song', ...Object.keys(more)] } },
+  put(`people/${p.uid}/songs/${id}`, {}),
+];
+{
+  const admin = newcomer('admin@example.com');
+  const a = buyer();
+  const own = code();
+  const shop = (on, who = admin.who, more = {}) => commit(who, [put('shop/open', { bank: '970422', account: '0123456789', ...PACK, ...more }), { update: { name: `${ROOT}/shop/open`, fields: { on: { booleanValue: on } } }, updateMask: { fieldPaths: ['on'] } }]);
+  check(!(await commit(a.who, order(a, own))), 'nothing can be ordered before the shop is open');
+  check(!(await shop(true, a.who)), 'only the admin opens the shop');
+  check(await shop(false), 'the admin prepares it');
+  check(!(await read(a.who, 'shop/open')).ok, 'a closed shop shows no bank account');
+  check((await read(admin.who, 'shop/open')).ok, 'but the admin sees it');
+  check(!(await commit(a.who, order(a, own))), 'and sells nothing');
+  check(await shop(true), 'the admin opens it');
+  check((await read(a.who, 'shop/open')).ok, 'then everyone with an account sees it');
+  check(!(await read(newcomer(undefined, false).who, 'shop/open')).ok, 'but not before the address is confirmed');
+  check(!(await read(null, 'shop/open')).ok, 'and no stranger');
+  // The order
+  for (const [more, what] of [[{ price: 1 }, 'a price of one\u2019s own'], [{ songs: 200 }, 'more songs for the same money'], [{ songs: 3, price: 15000 }, 'half a pack'], [{ songs: 0, price: 0 }, 'nothing'], [{ songs: -2, price: -10000 }, 'less than nothing'],
+    [{ songs: 202, price: 1010000 }, 'more than a hundred packs'], [{ state: 'paid' }, 'an order that is paid already'], [{ email: 'someone@example.com' }, 'the address of someone else'], [{ code: 'NOC00000' }, 'a code with signs that look alike'], [{ x: 1 }, 'something else in it']]) {
+    check(!(await commit(a.who, more.code ? order(a, more.code) : order(a, own, more))), `no order with ${what}`);
+  }
+  check(!(await commit(a.who, order(a, own).slice(1))), 'no order without its code');
+  check(!(await commit(a.who, order(a, own).slice(0, 1))), 'no code without its order');
+  check(await commit(a.who, order(a, own)), 'a fair order');
+  check(await commit(a.who, [put(`orders/${a.uid}`, { code: own, email: a.email, songs: 20, price: 100000, state: 'sent' })]), 'more songs in the same order');
+  check(await commit(a.who, order(a, own).slice(1)), 'and fewer again');
+  check(!(await commit(a.who, [put(`orders/${a.uid}`, { code: code(), email: a.email, ...PACK, state: 'open' })])), 'the code stays the same');
+  check(!(await commit(a.who, order(a, code()))), 'nobody takes a second code');
+  check((await read(a.who, `orders/${a.uid}`)).ok, 'the buyer sees the order');
+  const b = buyer();
+  check(!(await commit(b.who, order(b, own))), 'nobody takes the code of someone else');
+  check(!(await commit(b.who, [put(`orders/${b.uid}`, { code: own, email: b.email, ...PACK, state: 'open' })])), 'also not without asking for it');
+  check(!(await read(b.who, `orders/${a.uid}`)).ok && !(await read(b.who, `codes/${own}`)).ok, 'others see nothing of it');
+  check(!(await read(a.who, 'orders')).ok && (await read(admin.who, 'orders')).ok, 'only the admin sees all orders');
+  // The songs
+  check(!(await commit(a.who, [give(a)])), 'nobody gives songs to oneself');
+  check(!(await commit(a.who, [put(`bought/${a.uid}`, { songs: 2, used: 0 }, [])])), 'also not in another way');
+  check(!(await commit(a.who, spend(a, 1))), 'nothing to use yet');
+  check(await commit(admin.who, [give(a)]), 'the admin gives two songs');
+  check(!(await commit(a.who, [give(a)])), 'the buyer cannot add to them');
+  check(!(await commit(a.who, spend(a, 1, undefined, { songs: 99 }))), 'nor while using one');
+  check(!(await commit(a.who, spend(a, 1).slice(0, 1))), 'a song is used together with its mark');
+  check(!(await commit(a.who, spend(a, 1).slice(1))), 'and marked together with its use');
+  check(!(await commit(a.who, spend(a, 2))) && !(await commit(a.who, spend(a, 0))), 'one at a time');
+  check(!(await commit(b.who, spend(a, 1))), 'not by someone else');
+  const first = hash(randomUUID());
+  check(await commit(a.who, spend(a, 1, first)), 'the first paid song, without a device or a network');
+  check(!(await commit(a.who, spend(a, 2, first))), 'the same song is not paid twice');
+  check(await commit(a.who, spend(a, 2)), 'the second');
+  check(!(await commit(a.who, spend(a, 3))), 'and no third');
+  check(await commit(admin.who, [give(a, 4)]) && (await commit(a.who, spend(a, 3))), 'more songs are added to the old ones');
+  check((await read(a.who, `bought/${a.uid}`)).ok && !(await read(b.who, `bought/${a.uid}`)).ok, 'only the buyer sees them');
+  // Free songs beside them, for someone who has bought first
+  check(await commit(a.who, song({ uid: a.uid, device: randomUUID() })), 'the free songs are still there');
+  check(!(await commit(a.who, [put('payments/x', { price: 1 })])) && !(await read(a.who, 'payments')).ok, 'the books are the admin\u2019s');
+  check(await commit(admin.who, [put('payments/x', { price: 1 }), { ...put(`orders/${a.uid}`, { state: 'paid' }, []), updateMask: { fieldPaths: ['state'] } }]), 'the admin writes down a payment and closes the order');
+  check(await commit(a.who, order(a, own).slice(1)), 'the buyer can order again');
+  check(await shop(false) && !(await commit(a.who, order(a, own).slice(1))), 'a shop that is closed again sells nothing');
+}
+// The cashier: the small server that hears from SePay. Even with its key nobody gets further than this.
+{
+  const admin = newcomer('admin@example.com');
+  const a = buyer();
+  const own = code();
+  const cashier = { uid: randomUUID() };
+  cashier.who = token(cashier.uid, 'cashier-1@demo-noctave.firebaseapp.com', false);
+  const connect = (who, uid = cashier.uid) => commit(who, [put('shop/hook', { uid, mark: hash('key') })]);
+  check(await commit(admin.who, [{ update: { name: `${ROOT}/shop/open`, fields: { on: { booleanValue: true } } }, updateMask: { fieldPaths: ['on'] } }]), 'the shop is open again');
+  check(await commit(a.who, order(a, own)), 'an order');
+  /** What the server writes for one payment. */
+  const pay = (id, songs, { uid = a.uid, slipSongs = songs, slipUid = uid, price = 10000, orders = true, slip = true } = {}) => [
+    ...(slip ? [put(`payments/${id}`, { uid: slipUid, code: own, songs: slipSongs, price })] : []),
+    { update: { name: `${ROOT}/bought/${uid}`, fields: { last: { stringValue: id } } }, updateMask: { fieldPaths: ['last'] }, updateTransforms: [{ fieldPath: 'songs', increment: { integerValue: String(songs) } }] },
+    ...(orders ? [{ ...put(`orders/${uid}`, { state: 'paid', came: price, got: songs }, ['paid']), updateMask: { fieldPaths: ['state', 'came', 'got'] } }] : []),
+  ];
+  check(!(await commit(cashier.who, pay('sepay-1-A', 2))), 'before SePay is connected its account can do nothing');
+  check(!(await connect(a.who, a.uid)), 'nobody makes oneself the cashier');
+  check(await connect(admin.who), 'the admin connects SePay');
+  check((await read(null, 'shop/hook')).ok, 'the server can see who the cashier is');
+  check((await read(cashier.who, `codes/${own}`)).ok && (await read(cashier.who, `orders/${a.uid}`)).ok && (await read(cashier.who, 'shop/open')).ok, 'and the cashier who has a code, what was ordered, and the price');
+  check(await commit(cashier.who, pay('sepay-1-A', 2)), 'a payment gives two songs');
+  const have = async () => Number((await read(a.who, `bought/${a.uid}`)).body.fields.songs.integerValue);
+  check((await have()) === 2, 'two');
+  check((await read(a.who, `orders/${a.uid}`)).body.fields.state.stringValue === 'paid', 'the order is closed');
+  check(!(await commit(cashier.who, pay('sepay-1-A', 2))), 'the same payment does not count twice');
+  check(!(await commit(cashier.who, pay('sepay-1-A', 2, { slip: false }))), 'also not without writing it down');
+  check(!(await commit(cashier.who, pay('sepay-2-A', 2, { slip: false }))), 'no songs without a payment');
+  check(!(await commit(cashier.who, pay('sepay-2-A', 9, { slipSongs: 2 }))), 'not more than the payment says');
+  check(!(await commit(cashier.who, pay('sepay-2-A', 2, { slipUid: 'someone' }))), 'not to someone else than it says');
+  check(!(await commit(cashier.who, pay('other-2-A', 2))) && !(await commit(cashier.who, pay('sepay-2-A', 2, { price: 0 }))), 'a payment has its own form');
+  check(await commit(a.who, spend(a, 1)), 'the buyer uses one song');
+  check(await commit(cashier.who, pay('sepay-2-A', 4)) && (await have()) === 6, 'the next payment adds to them, without touching what was used');
+  check((await read(a.who, `bought/${a.uid}`)).body.fields.used.integerValue === '1', 'one is used');
+  check(!(await commit(cashier.who, [put(`bought/${a.uid}`, { songs: 99, last: 'sepay-3-A' }, [])])), 'no other way to change them');
+  check(!(await commit(cashier.who, [{ ...put(`orders/${a.uid}`, { state: 'paid', songs: 50 }, ['paid']), updateMask: { fieldPaths: ['state', 'songs'] } }])), 'an order is not rewritten');
+  check(await commit(cashier.who, [put('payments/sepay-4-A', { uid: '', code: 'NOC22222', songs: 0, price: 10000 })]), 'a payment for nobody is written down');
+  // "I have paid"
+  const say = (state, more = {}) => commit(a.who, [put(`orders/${a.uid}`, { code: own, email: a.email, ...PACK, state, ...more })]);
+  const sell = (on, price) => commit(admin.who, [{ update: { name: `${ROOT}/shop/open`, fields: { on: { booleanValue: on }, price: field(price) } }, updateMask: { fieldPaths: ['on', 'price'] } }]);
+  const refuse = () => commit(admin.who, [{ ...put(`orders/${a.uid}`, { state: 'open' }, []), updateMask: { fieldPaths: ['state'] } }]);
+  check(!(await say('sent')), 'what was counted is not looked for again');
+  check(await say('open') && await say('sent'), 'a new order, and it is paid');
+  check(await refuse(), 'the admin finds no money');
+  check(await sell(true, 20000) && await say('sent'), 'it can be said when the shop has another price by now');
+  check(!(await say('open')), 'but nothing is ordered at the old price');
+  check(await refuse() && !(await say('sent', { songs: 200 })) && !(await say('sent', { price: 1000 })), 'and the order stays as it was');
+  check(await sell(false, 10000) && await say('sent'), 'also when the shop has closed');
+  check(await sell(true, 10000), 'the shop opens again');
+  // The first songs of a person
+  const c = buyer();
+  const its = code();
+  check(await commit(c.who, order(c, its)), 'another order');
+  const first = (more) => commit(cashier.who, [put('payments/sepay-9-A', { uid: c.uid, code: its, songs: 2, price: 10000 }), put(`bought/${c.uid}`, { songs: 2, last: 'sepay-9-A', ...more }, [])]);
+  check(!(await first({ used: -1000 })) && !(await first({ x: 1 })) && await first({}), 'come alone, without a word about how many were used');
+  for (const path of ['orders', 'payments', 'people', 'bought', 'codes', `people/${a.uid}`, `bought/${a.uid}`, 'admin/me']) check(!(await read(cashier.who, path)).ok, `the cashier does not see ${path.replace(a.uid, '<someone>')}`);
+  check(!(await commit(cashier.who, [put('shop/open', { price: 1 })])) && !(await commit(cashier.who, [put('shop/hook', { uid: 'x' })])), 'nor changes the price or the key');
+  check(!(await commit(a.who, pay('sepay-5-A', 2))), 'and nobody else can do what the cashier does');
+  check(await connect(admin.who, randomUUID()) && !(await commit(cashier.who, pay('sepay-6-A', 2))), 'with a new key the old one is worth nothing');
+}
+// Saved sheets
+{
+  const a = newcomer();
+  const b = newcomer();
+  const id = hash(randomUUID());
+  const card = (p, song = id, name = 'Đêm Đông', more = {}) => put(`people/${p.uid}/cards/${song}`, { name, ...more });
+  const sheet = (p, size = 50) => ({ update: { name: `${ROOT}/people/${p.uid}/sheets/${id}`, fields: { data: { bytesValue: Buffer.alloc(size, 7).toString('base64') } } } });
+  check(!(await commit(a.who, [card(a)])), 'no card for a song that was not counted');
+  check(await commit(a.who, song({ uid: a.uid, device: randomUUID(), id })), 'a song');
+  check(await commit(a.who, [card(a), sheet(a, 900_000)]), 'its card and its sheet are kept');
+  check((await read(a.who, `people/${a.uid}/cards`)).ok && (await read(a.who, `people/${a.uid}/sheets/${id}`)).ok, 'and can be read again');
+  check(!(await read(b.who, `people/${a.uid}/cards`)).ok && !(await read(b.who, `people/${a.uid}/sheets/${id}`)).ok, 'not by others');
+  check(!(await commit(b.who, [card(a)])) && !(await commit(b.who, [{ delete: `${ROOT}/people/${a.uid}/cards/${id}` }])), 'who cannot change or delete it either');
+  check(!(await commit(a.who, [card(a, id, 'x'.repeat(201))])) && !(await commit(a.who, [card(a, id, 5)])), 'a name is a short text');
+  check(await commit(a.who, [card(a, id, 'Nắng ấm', { named: 5, seconds: 240, bpm: 96, ear: 'close', made: 1, changed: 5, paper: 1 })]), 'a whole card');
+  for (const [more, what] of [[{ diary: 'x' }, 'nothing else'], [{ ear: 'x'.repeat(900) }, 'no long text'], [{ bpm: 'x'.repeat(900) }, 'no text for a number'], [{ gone: 'x'.repeat(900) }, 'or for a yes']]) {
+    check(!(await commit(a.who, [card(a, id, 'Nắng ấm', more)])), `a card holds ${what}`);
+  }
+  check(!(await commit(a.who, [put(`people/${a.uid}/sheets/${id}`, { data: 'text' })])), 'a sheet is packed');
+  check(await commit(a.who, [{ delete: `${ROOT}/people/${a.uid}/cards/${id}` }, { delete: `${ROOT}/people/${a.uid}/sheets/${id}` }]), 'its owner can delete it');
+  const admin = newcomer('admin@example.com');
+  check(await commit(admin.who, [card(admin), sheet(admin)]), 'the admin keeps sheets without counting');
+}
 console.log(`the rules hold: ${checks} checks`);

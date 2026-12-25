@@ -150,6 +150,19 @@ test('readChords: a 9th held with the chord is in its name, one passed by in the
   assert.equal(name(n(77, 0, 0.5), n(76, 0.5, 0.5), n(74, 1, 1)), 'Dm7');
 });
 
+test('readChords: a 9th inside the hand counts when the whole chord is let go early', () => {
+  // What the piano model hears in a recording of Dm9, G13 and Cmaj9 under a tune: every chord sounds for three quarters of its time.
+  const heard = [
+    [64, 0.30, 1.81], [77, 0.31, 1.35], [50, 0.31, 1.76], [69, 0.31, 1.81], [60, 0.31, 1.81], [57, 0.31, 1.81], [53, 0.31, 1.86],
+    [76, 1.30, 2.42], [64, 2.30, 3.71], [69, 2.31, 2.55], [55, 2.31, 3.76], [59, 2.31, 3.81], [74, 2.31, 3.34], [65, 2.31, 3.76],
+    [71, 3.30, 3.79], [64, 4.30, 5.76], [48, 4.30, 5.76], [72, 4.30, 5.36], [62, 4.30, 5.85], [55, 4.30, 5.85], [59, 4.30, 5.85],
+    [74, 5.30, 6.36], [76, 6.30, 7.11], [64, 6.30, 7.99], [62, 6.30, 7.96], [48, 6.31, 7.80], [59, 6.31, 7.99], [55, 6.31, 7.36],
+  ];
+  const first = (dm9) => readChords(heard.map(([midi, start, end], i) => n(midi, start, (i ? end : dm9) - start, 0.6)), beats(60, 9), net).chords[0].chord.symbol;
+  assert.equal(first(1.81), 'Dm9');
+  assert.equal(first(0.6), 'Dm7', 'an E that is only touched is not in the name');
+});
+
 test('keyFromChords: a blues is in the key of its first chord', () => {
   const blues = [[0, 'C7'], [5, 'F7'], [0, 'C7'], [7, 'G7'], [5, 'F7'], [0, 'C7'], [7, 'G7']];
   for (const up of [0, 3, 5, 10]) {

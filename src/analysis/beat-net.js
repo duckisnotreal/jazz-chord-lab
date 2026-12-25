@@ -288,6 +288,10 @@ export function beatPath({ t, beat, period }, { short = SHORT, long = LONG } = {
 }
 
 const FEWEST = 24; // strikes; less is too little to hear a beat in
+const EVEN = 1.07; // how much longer or shorter than usual a beat may be in an even row
+const IN_TIME = 1.04; // playing in time: beats that are this close to the usual length
+const MOST = 0.85; // for this share of the song
+const ONE_SLIP = 5; // how much worse the even row may fit then
 const WITHIN = 1.2; // a given tempo is met this closely
 // Players slow down much more than they hurry. Where the given tempo is one the network hears itself in a part of
 // the song, or half or twice it, a beat may get this much longer. For any other tempo that would open the door to
@@ -301,6 +305,17 @@ const said = new WeakMap(); // what the network said about a performance: arrang
 function usualGap(beats) {
   const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
   return gaps[gaps.length >> 1];
+}
+
+/**
+ * Someone who plays in time: a nearly even row of beats is right when it fits the strikes about as well. The freest row
+ * sometimes slides over to the notes between the beats, above all in swing. Where the time is free, it is the better one.
+ */
+function evenly(read, beats, score) {
+  const usual = usualGap(beats);
+  const inTime = beats.filter((t, i) => i && Math.abs(Math.log((t - beats[i - 1]) / usual)) < Math.log(IN_TIME)).length > MOST * (beats.length - 1);
+  const even = beatPath(read, { short: usual / EVEN, long: usual * EVEN });
+  return even.beats.length > 3 && even.score > score - (inTime ? ONE_SLIP : 0) ? even.beats : beats;
 }
 
 /**
@@ -327,7 +342,7 @@ export function hearBeats(notes, net, { bpm, of = notes } = {}) {
     ({ beats, score } = beatPath(read, { short: 60 / bpm / WITHIN, long: (60 / bpm) * (related ? SLOWING : WITHIN) }));
   }
   if (beats.length < 4) return null;
-  beats = [...beats];
+  beats = [...evenly(read, beats, score)];
   const usual = usualGap(beats);
   const [first, last] = [notes.reduce((s, x) => Math.min(s, x.start), Infinity), notes.reduce((s, x) => Math.max(s, x.end), 0)];
   while (beats[0] - first > NEAR) beats.unshift(beats[0] - usual);

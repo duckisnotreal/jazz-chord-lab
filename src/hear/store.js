@@ -9,7 +9,8 @@ const STALLED = 20_000; // ms without a byte: the download has died
 export const vendor = (path) => new URL(`../../vendor/${path}`, import.meta.url).href;
 
 /**
- * The weights of vendor/<folder>: weights.json tells what is in weights.bin.
+ * The weights of vendor/<folder>: weights.json tells what is in weights.bin, or in the files it was cut into (some
+ * servers take no file above 25 MB).
  * @param {string} folder
  * @param {(f:number)=>void} report 0..1
  * @returns {Promise<Record<string, {data:Float32Array, shape:number[]}>>}
@@ -41,19 +42,21 @@ async function load(folder, report, signal, alive) {
     const buffer = await kept.arrayBuffer();
     if (buffer.byteLength === index.bytes) return unpackWeights(index, buffer);
   }
-  alive();
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`The piano model did not load (${response.status})`);
   const bytes = new Uint8Array(index.bytes);
   let n = 0;
-  for (const reader = response.body.getReader(); ; ) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  for (const file of index.files ?? ['weights.bin']) {
     alive();
-    if (n + value.length > index.bytes) throw new Error('The piano model is not the expected one');
-    bytes.set(value, n);
-    n += value.length;
-    report(n / index.bytes);
+    const response = await fetch(`${vendor(`${folder}/${file}`)}?v=${index.version}`, { signal });
+    if (!response.ok) throw new Error(`The piano model did not load (${response.status})`);
+    for (const reader = response.body.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      alive();
+      if (n + value.length > index.bytes) throw new Error('The piano model is not the expected one');
+      bytes.set(value, n);
+      n += value.length;
+      report(n / index.bytes);
+    }
   }
   if (n !== index.bytes) throw new Error('The piano model did not load completely');
   await store?.put(url, new Response(bytes)).catch(() => {}); // no room: load it again next time
