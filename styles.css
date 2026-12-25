@@ -193,23 +193,17 @@ h3 { font-size: 1.15rem; }
   -webkit-tap-highlight-color: transparent;
   transition: translate var(--up), box-shadow var(--up), border-color var(--fade), background-color var(--fade), opacity var(--fade), --lit 320ms ease-out;
 }
-/* What can be pressed stays where it is while the key moves, or a press at its edge would be lost. */
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):not(.ac-me) { position: relative; }
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):not(.ac-me)::after { content: ""; position: absolute; inset: -3px 0 0; }
-.btn:not(.ac-me)::after { inset: -4px 0; }
-.btn:not(.ac-me):active::after { inset: -8px 0 -5px; }
 
 .btn { --edge: #0c0a11; --gleam: rgb(255 255 255 / 0.09); box-shadow: var(--ringed, 0 0 #0000), inset 0 1px 0 var(--gleam), 0 var(--deep, 3px) 0 var(--edge), 0 0.9rem 1.6rem -0.9rem var(--glow, transparent); }
 @media (hover: hover) {
   :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):hover:where(:not(:disabled, [aria-disabled="true"])) { --lit: 1; border-color: var(--accent); }
-  .btn:hover:where(:not(:disabled, [aria-disabled="true"])) { --deep: 4px; --gleam: rgb(255 255 255 / 0.14); --glow: rgb(227 197 143 / 0.45); translate: 0 -1px; }
-  .btn:not(.ac-me):hover:where(:not(:active))::after { inset: -3px 0 -5px; }
+  .btn:hover:where(:not(:disabled, [aria-disabled="true"])) { --deep: 4px; --gleam: rgb(255 255 255 / 0.14); --glow: rgb(227 197 143 / 0.45); }
 }
 .btn.primary { --face: var(--metal); --lamp: 255 255 255; --bright: 0.75; --edge: #8a6a36; border-color: #f1dcb2; color: var(--on-accent); }
 .btn.danger { --face: linear-gradient(#a52a3f 0 0); --lamp: 255 190 190; --bright: 0.2; --edge: #5d1422; border-color: #cf5266; color: #fff; }
 .btn:is(:disabled, [aria-disabled="true"]) { --edge: transparent; }
-.btn:active:where(:not(:disabled, [aria-disabled="true"])) { --deep: 0px; translate: 0 3px; }
-:is(.language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active:where(:not(:disabled)) { translate: 0 2px; }
+.btn:active:where(:not(:disabled, [aria-disabled="true"])) { --deep: 0px; translate: 0 min(var(--sink, 3px), 3px); } /* --sink: less at the upper edge, or the key would leave the finger */
+:is(.language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active:where(:not(:disabled)) { translate: 0 min(var(--sink, 2px), 2px); }
 :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level):active { transition: translate var(--down), box-shadow var(--down), border-color var(--down); }
 .ring { position: fixed; z-index: 60; overflow: hidden; pointer-events: none; mix-blend-mode: screen; --wave: rgb(69 195 245 / 0.75); }
 .ring[data-on="brass"] { mix-blend-mode: overlay; --wave: #fff; }

@@ -21,6 +21,9 @@ export function spot(box, x, y) {
   return { x: px, y: py, size: 2 * Math.hypot(Math.max(px, box.width - px), Math.max(py, box.height - py)) };
 }
 
+/** How far a key may sink, px: pressed at its upper edge it would move away from under the pointer, and the press be lost. */
+export const sinkOf = (box, y) => Math.max(0, Math.min(3, y - box.top - 1));
+
 function light(key, e) {
   const at = spot(key.getBoundingClientRect(), e.clientX, e.clientY);
   key.style.setProperty('--px', `${at.x.toFixed(1)}px`);
@@ -81,6 +84,10 @@ export function initPress(doc) {
       if (key?.isConnected) light(key, e);
     });
   }, { passive: true });
+  doc.addEventListener('pointerdown', (e) => {
+    const key = keyOf(e.target);
+    key?.style.setProperty('--sink', `${sinkOf(key.getBoundingClientRect(), e.clientY)}px`);
+  }, { capture: true, passive: true });
   // At the click, not at the touch: a finger that only scrolls past plays nothing.
   doc.addEventListener('click', (e) => {
     const key = keyOf(e.target);
