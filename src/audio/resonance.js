@@ -42,7 +42,7 @@ export function strings(rate, { seconds = 6.5, ring = 17, tilt = 0.6, high = 1.1
       const strong = (k ** -high * (f / 500) ** tone * f) / (f + 40);
       const side = 0.5 + 0.3 * (place - 0.5) + 0.25 * (random() - 0.5);
       const turn = 2 * Math.PI * random();
-      const apart = 1.6 * (random() - 0.5); // the two sides do not hear quite the same
+      const apart = (6 * (random() - 0.5) * f) / (f + 900); // the two sides do not hear quite the same, high tones least
       const [aL, aR] = [strong * Math.cos((side * Math.PI) / 2), strong * Math.sin((side * Math.PI) / 2)];
       const step = Math.exp(-6.908 / (fade * LOW_RATE));
       const w = (2 * Math.PI * f) / LOW_RATE;
@@ -102,8 +102,9 @@ const PIANO = [6, 5, 1.3];
 const EARS = [[10.5, 5.9, 1.8], [10.5, 6.5, 1.8]]; // left, right
 const WALL = 0.8; // of the sound comes back from a wall
 const SOUND = 343; // m/s
-/** The late echo in bands: Hz, s until it has lost 60 dB, strength. Low tones are kept out: they would make mud. */
-const LATE = [[110, 1.9, 0.35], [220, 2, 0.75], [440, 1.95, 1], [880, 1.8, 1], [1760, 1.5, 0.85], [3520, 1.1, 0.6], [7040, 0.7, 0.32]];
+/** The late echo in bands: Hz, s until it has lost 60 dB, strength (low tones would make mud), and how much both ears hear
+ * the same: long waves are the same on both sides of a head. */
+const LATE = [[110, 1.9, 0.35, 0.95], [220, 2, 0.75, 0.8], [440, 1.95, 1, 0.45], [880, 1.8, 1, 0.15], [1760, 1.5, 0.85, 0], [3520, 1.1, 0.6, 0], [7040, 0.7, 0.32, 0]];
 const LATE_FROM = 0.03; // s
 const LATE_FULL = 0.09;
 const LATE_PART = 0.55; // of the energy
@@ -145,27 +146,31 @@ export function hall(rate, { seconds = 2.3, seed = 17 } = {}) {
     });
     return level1(out, 1 - LATE_PART);
   });
-  sides.forEach((out) => {
-    const late = new Float32Array(n);
-    for (const [hz, fade, strong] of LATE) {
-      const w = (2 * Math.PI * hz) / rate; // a band one octave wide
-      const a = Math.sin(w) * 0.35;
-      const [b0, a1, a2] = [a / (1 + a), (-2 * Math.cos(w)) / (1 + a), (1 - a) / (1 + a)];
-      const step = Math.exp(-6.908 / (fade * rate));
-      const norm = strong / Math.sqrt(Math.max(w, 1e-6)); // as strong in every band
-      let [x1, x2, y1, y2, g] = [0, 0, 0, 0, norm];
+  const late = [new Float32Array(n), new Float32Array(n)];
+  for (const [hz, fade, strong, same] of LATE) {
+    const w = (2 * Math.PI * hz) / rate; // a band one octave wide
+    const a = Math.sin(w) * 0.35;
+    const [b0, a1, a2] = [a / (1 + a), (-2 * Math.cos(w)) / (1 + a), (1 - a) / (1 + a)];
+    const step = Math.exp(-6.908 / (fade * rate));
+    // Three noises: one for both sides, one for each.
+    [[Math.sqrt(same), Math.sqrt(same)], [Math.sqrt(1 - same), 0], [0, Math.sqrt(1 - same)]].forEach(([toLeft, toRight]) => {
+      if (!toLeft && !toRight) return;
+      let [x1, x2, y1, y2, g] = [0, 0, 0, 0, strong / Math.sqrt(w)]; // as strong in every band
       for (let t = 0; t < n; t++) {
         const x = random() * 2 - 1;
         const y = b0 * (x - x2) - a1 * y1 - a2 * y2;
         [x2, x1, y2, y1] = [x1, x, y1, y];
-        late[t] += g * y;
+        late[0][t] += toLeft * g * y;
+        late[1][t] += toRight * g * y;
         g *= step;
       }
-    }
-    const [from, full, end] = [LATE_FROM * rate, LATE_FULL * rate, 0.25 * n];
-    for (let t = 0; t < n; t++) late[t] *= Math.min(1, Math.max(0, (t - from) / (full - from))) ** 2 * Math.min(1, (n - t) / end);
-    level1(late, LATE_PART);
-    for (let t = 0; t < n; t++) out[t] += late[t];
+    });
+  }
+  const [from, full, end] = [LATE_FROM * rate, LATE_FULL * rate, 0.25 * n];
+  late.forEach((side, c) => {
+    for (let t = 0; t < n; t++) side[t] *= Math.min(1, Math.max(0, (t - from) / (full - from))) ** 2 * Math.min(1, (n - t) / end);
+    level1(side, LATE_PART);
+    for (let t = 0; t < n; t++) sides[c][t] += side[t];
   });
   return level(sides);
 }

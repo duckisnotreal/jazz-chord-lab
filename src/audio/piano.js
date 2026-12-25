@@ -1,7 +1,7 @@
-// Piano sound (browser): a recorded grand from the site itself, each note in four
+// Single chords on the piano (browser): a recorded grand from the site itself, each note in eight
 // strengths. A tap always gives a sound: when the recordings take too long to
 // arrive, the nearest one that is here plays, or a simple tone.
-import { LAYERS, USUAL, brightnessOf, dampingOf, fileOf, layerFor, levelOf, recordedFor } from './grand.js';
+import { LAYERS, USUAL, brightnessOf, dampingOf, fileOf, layerFor, levelOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
 import { createLimiter, createStage, firstSound } from './room.js';
 import { wakeSound } from './sound.js';
@@ -16,9 +16,7 @@ const FADE_IN = 0.02; // s, for a string that rings already
 const TONE = 0.16; // loudness of the simple tone
 const BRIGHT_FROM = 2500; // Hz
 const HEARABLE = 0.7; // dB
-/** The piano in its room, for a whole song. */
-export const STAGE = { level: 0.6, wet: 0.2, seconds: 1.9 };
-const ALONE = 0.9; // the level of a chord by itself
+const STAGE = { level: 0.9, wet: 0.2, seconds: 1.9 }; // the piano in its room
 
 const sounds = new Map(); // file -> {buffer, begins}
 const loading = new Map(); // file -> Promise
@@ -57,7 +55,7 @@ function output(ctx) {
   if (out?.context !== ctx) {
     const limiter = createLimiter(ctx);
     limiter.connect(ctx.destination);
-    out = createStage(ctx, limiter, { ...STAGE, level: ALONE });
+    out = createStage(ctx, limiter, STAGE);
   }
   return out;
 }
@@ -82,7 +80,7 @@ function note(ctx, into, { midi, at, dur, touch = TOUCH, since = 0 }) {
     const { buffer, begins } = sounds.get(fileOf(from, layer));
     source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = 2 ** ((midi - from) / 12);
+    source.playbackRate.value = ratioOf(from, midi);
     const level = levelOf(from, layer, touch);
     if (since) {
       gain.gain.value = 0; // it begins at 1, and the first sample of a string that rings is not silent: a click
@@ -125,14 +123,6 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The recordings that these notes need, beginning with the usual touch. @param {{midi:number, touch?:number}[]} notes */
 const needed = (notes, layerOf) => [...new Set(notes.map((x) => fileOf(recordedFor(x.midi), layerOf(x.touch ?? TOUCH))))].filter((f) => !sounds.has(f));
 
-/** Have the browser get what a song will need, so that Play need not wait. It takes no memory until then. */
-async function fetchSoon(notes) {
-  for (const file of [...needed(notes, () => USUAL), ...needed(notes, layerFor)]) {
-    if (loading.has(file)) continue;
-    const ok = await fetch(new URL(file, SOUNDS)).then((answer) => answer.blob()).catch(() => null);
-    if (!ok) return; // no connection now
-  }
-}
 /**
  * Wait until these notes can sound, but not for long. Their right touch may come a little later.
  * @param {{midi:number, touch?:number}[]} notes
@@ -193,4 +183,4 @@ async function playSequence(chords, beatSec = 0.9) {
   return true;
 }
 
-export const piano = { prepare, fetchSoon, playChord, playSequence, stop, arrived, note };
+export const piano = { prepare, playChord, playSequence, stop, arrived, note };

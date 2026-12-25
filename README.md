@@ -68,7 +68,7 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - A piano score of what was played: every note that was heard, shared between the hands as a player would, with nothing added. The hands meet around middle C by default, and you can move that point.
 - It is written like printed music: loudness marks (p, mf, f) from how hard the keys were struck, "con Ped." where the pedal was used, "8va" and other clefs where notes would need many ledger lines.
 - The arrangement is checked twice: it is played back and compared with the recording section by section, and anything that still does not match is marked.
-- **Play** above the sheet plays what is written on a recorded grand piano, as hard as the keys were struck and with the pedal of the recording. Switch to **Recording** while it plays and you hear the original at the same place, so you can judge how close the sheet is. Tap a bar to start there.
+- **Play** above the sheet plays what is written on a recorded concert grand, as hard as the keys were struck and with the pedal of the recording: while it is down, the other strings ring along. Switch to **As played** and you hear every note the site heard, exactly when and how it was played, or to **Recording** for the original. All three stay at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
 - **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
@@ -133,7 +133,7 @@ Folder map:
 - `src/analysis`: note clean-up, the beat network, tempo and barlines, rhythm grid, chord spans, chroma
 - `src/arrange`: arrangement, the network that shares the notes between the hands, and the check-twice verification
 - `src/export`: notation layout, MusicXML, MIDI, PDF
-- `src/audio`, `src/input`: note detection, piano sound, tab capture and file loading
+- `src/audio`, `src/input`: note detection, piano sound (`concert.js` works it out ahead of time, in a worker), tab capture and file loading
 - `src/ear`: ear-training drills and progress
 - `src/library`: "My sheets", on the device and in the account
 - `src/ui`: on-screen keyboard, score, tab wiring

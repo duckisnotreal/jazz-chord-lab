@@ -1,8 +1,7 @@
 // Makes the piano of the site (vendor/piano, src/audio/grand-levels.js) from the lossless Salamander Grand Piano V3:
 //   node scripts/make-piano.mjs [folder that keeps the originals]
 // Needs ffmpeg. Every third half tone from A0 to C8, eight of the sixteen loudness layers. Each note starts at its first
-// sound, dies away early where it would be cut, and is as loud as an even keyboard has it. Then the sounds beside the
-// notes: strings that ring on for a moment after the damper fell (after/), the damper itself (key/) and the pedal (foot/).
+// sound, dies away early where it would be cut, and is as loud as an even keyboard has it.
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -36,7 +35,9 @@ for (let octave = 0; octave <= 8; octave++) {
   }
 }
 /** Seconds of each note that are kept: low strings ring longer. */
-const secondsFor = (midi) => (midi < 45 ? 16 : midi < 57 ? 13 : midi < 69 ? 10 : midi < 81 ? 7 : midi < 93 ? 4 : 2.2);
+const secondsFor = (midi) => (midi < 45 ? 12 : midi < 57 ? 11 : midi < 69 ? 9 : midi < 81 ? 7 : midi < 93 ? 4 : 2.2);
+/** Cents that each string of the original is above the even steps, A0 to C8 (from its partials, without their stiffness). */
+const HIGH = [-25, -25, -17, -11, -6, -9, -6, -4, -2, -8, -2, -5, -1, -1, 0, -3, 1, 4, 3, 4, 7, 7, 10, 12, 9, 20, 17, 24, 35, 74];
 
 const keep = process.argv[2] ?? (await mkdtemp(join(tmpdir(), 'piano-')));
 await mkdir(keep, { recursive: true });
@@ -133,6 +134,8 @@ const row = ([touch, list]) => `  ${touch}: [${list.join(', ')}],`;
 await writeFile(TABLE, `// Made by scripts/make-piano.mjs. The recorded notes of the piano, and for each touch (1 to 127) they were struck with:
 // how much louder (dB) the file of each note is than that note on an even keyboard, struck with touch ${USUAL}.
 export const RECORDED = [${notes.map((n) => n.midi).join(', ')}];
+/** Cents that each recorded string is above the even steps. */
+export const HIGH = [${HIGH.join(', ')}];
 export const LOUDER = {
 ${Object.entries(levels).map(row).join('\n')}
 };
@@ -142,6 +145,6 @@ await writeFile(join(OUT, 'LICENSE.md'), await readFile(join(OUT, 'LICENSE.md'))
 Single notes of the Salamander Grand Piano V3 (Yamaha C5) by Alexander Holm, from
 https://github.com/sfzinstruments/SalamanderGrandPiano. Creative Commons Attribution 3.0,
 https://creativecommons.org/licenses/by/3.0/. Changed: shortened, evened out in loudness and made into MP3 files
-(\`scripts/make-piano.mjs\`). A folder for each touch (40 soft to 108 loud), files with flat note names.
+(\`scripts/make-piano.mjs\`). A folder for each touch (30 soft to 124 loud), files with flat note names.
 `));
 console.log(`${done.length} files, ${(bytes / 1e6).toFixed(1)} MB`);

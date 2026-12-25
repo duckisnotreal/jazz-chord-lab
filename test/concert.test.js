@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createEcho, prepareAnswer } from '../src/audio/echo.js';
 import { dice, hall, strings } from '../src/audio/resonance.js';
 import { BLOCK, createConcert } from '../src/audio/concert.js';
-import { choose, createDesk } from '../src/audio/concert-desk.js';
+import { blockFor, choose, createDesk, createWidener } from '../src/audio/concert-desk.js';
 import { fileOf } from '../src/audio/grand.js';
 
 const RATE = 32000;
@@ -113,6 +113,9 @@ test('desk: the nearest recording plays until the right one is here; an old perf
   assert.equal(choose({ midi: 72, touch: 90 }, () => false), null);
   const answers = [];
   const desk = createDesk((message, give) => answers.push({ ...message, give }));
+  desk({ do: 'open', id: 0, rate: RATE, strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0 });
+  desk({ do: 'more', id: 0 });
+  assert.ok(dB(power(answers.pop().left, 0, 0.5), 1) > -40, 'a simple tone when there is no recording at all');
   desk({ do: 'sound', file: fileOf(57, 61), ...recordingOf(220) });
   const song = { strikes: [{ midi: 57, start: 0, until: 1, touch: 61 }], feet: [], from: 0, rate: RATE };
   desk({ do: 'open', id: 1, ...song });
@@ -124,4 +127,14 @@ test('desk: the nearest recording plays until the right one is here; an old perf
   assert.equal(answers[0].left.length, BLOCK);
   assert.equal(answers[0].give.length, 2);
   assert.ok(Math.abs(dB(power(answers[0].left, 0, 0.5), power(answers[1].left, 0, 0.5)) - 6) < 0.1);
+});
+
+test('desk: speakers with a very high rate get points between, without edges', () => {
+  assert.deepEqual([44100, 48000, 96000, 192000].map((rate) => blockFor(rate) / BLOCK), [1, 1, 2, 4]);
+  const widen = createWidener(2);
+  const wave = (i) => Math.sin(i / 9);
+  const parts = [0, 1].map((b) => widen([0, 1].map(() => Float32Array.from({ length: 500 }, (_, i) => wave(b * 500 + i))))[0]);
+  const all = [...parts[0], ...parts[1]];
+  assert.equal(all.length, 2000);
+  for (let i = 10; i < 2000; i++) assert.ok(Math.abs(all[i] - wave(i / 2 - 2)) < 1e-3, `at ${i}`);
 });

@@ -1,7 +1,7 @@
 // The desk of the concert grand: it keeps the recordings that arrived and works out the sound of a performance, one
 // block after the other. It works beside the page (concert-worker.js); where that is not possible, in the page.
-import { bodyFor, createConcert } from './concert.js';
-import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, ratioOf, recordedFor } from './grand.js';
+import { BLOCK, bodyFor, createConcert } from './concert.js';
+import { LAYERS, brightnessOf, dampingOf, fileOf, layerFor, levelOf, loudnessOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
 
 /**
@@ -23,6 +23,49 @@ export function choose({ midi, touch }, has) {
   return best;
 }
 
+const ENOUGH = 60000; // samples a second: more is only work
+const fewer = (rate) => (rate > 2 * ENOUGH ? 4 : rate > ENOUGH ? 2 : 1);
+
+/** How many samples a block has at this rate. @param {number} rate */
+export const blockFor = (rate) => BLOCK * fewer(rate);
+
+/** Twice or four times as many samples: a smooth curve through the ones there are. It goes on from block to block. */
+export function createWidener(by) {
+  const last = [new Float32Array(3), new Float32Array(3)];
+  return (sides) => sides.map((x, c) => {
+    const n = x.length;
+    const out = new Float32Array(n * by);
+    const before = last[c];
+    const at = (i) => (i < 0 ? before[i + 3] : x[i]);
+    for (let i = 0; i < n; i++) {
+      const [p, q, r, s] = [at(i - 3), at(i - 2), at(i - 1), x[i]];
+      for (let k = 0; k < by; k++) {
+        const t = k / by;
+        out[i * by + k] = q + 0.5 * t * (r - p + t * (2 * p - 5 * q + 4 * r - s + t * (3 * (q - r) + s - p)));
+      }
+    }
+    before.set(x.subarray(n - 3));
+    return out;
+  });
+}
+
+const TONE = { midi: 60, rate: 16000, seconds: 5, partials: [1, 0.45, 0.3, 0.14, 0.1, 0.05] };
+let tone = null;
+/** A simple string, for when no recording arrives: better than silence. @returns {import('./concert.js').Recording} */
+function simple() {
+  if (tone) return tone;
+  const n = TONE.rate * TONE.seconds;
+  const left = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / TONE.rate;
+    const w = 2 * Math.PI * 440 * 2 ** ((TONE.midi - 69) / 12) * t;
+    let sum = 0;
+    TONE.partials.forEach((strong, k) => (sum += strong * Math.exp(-t * (0.9 + 0.7 * k)) * Math.sin(w * (k + 1))));
+    left[i] = 2600 * sum * Math.min(1, t / 0.003) * Math.min(1, TONE.seconds - t);
+  }
+  return (tone = { left, right: left, rate: TONE.rate, begins: 0 });
+}
+
 /**
  * What it understands: {do:'warm', rate} get ready; {do:'sound', file, left, right, rate, begins} a recording; {do:'forget', files};
  * {do:'open', id, rate, strikes, feet, from, level, tune} a performance; {do:'more', id} its next block; {do:'close'}.
@@ -33,13 +76,13 @@ export function createDesk(answer) {
   const sounds = new Map(); // file -> recording
   let open = null;
   const work = {
-    warm: ({ rate }) => bodyFor(rate),
+    warm: ({ rate }) => bodyFor(rate / fewer(rate)),
     sound: ({ file, left, right, rate, begins }) => sounds.set(file, { left, right, rate, begins }),
     forget: ({ files }) => files.forEach((file) => sounds.delete(file)),
     open({ id, rate, strikes, feet, from, level = 1, tune = 1 }) {
       const voiceFor = (x) => {
         const found = choose(x, (file) => sounds.has(file));
-        if (!found) return null;
+        if (!found) return { recording: simple(), ratio: tune * 2 ** ((x.midi - TONE.midi) / 12), gain: level * 10 ** (loudnessOf(x.touch) / 20), bright: 0 };
         return {
           recording: sounds.get(fileOf(found.from, found.layer)),
           ratio: tune * ratioOf(found.from, x.midi),
@@ -47,11 +90,12 @@ export function createDesk(answer) {
           bright: brightnessOf(found.layer, x.touch),
         };
       };
-      open = { id, concert: createConcert({ rate, strikes, feet, from, voiceFor, dampingOf }) };
+      const by = fewer(rate);
+      open = { id, concert: createConcert({ rate: rate / by, strikes, feet, from, voiceFor, dampingOf }), widen: by > 1 ? createWidener(by) : (x) => x };
     },
     more({ id }) {
       if (open?.id !== id) return;
-      const [left, right] = open.concert.next();
+      const [left, right] = open.widen(open.concert.next());
       answer({ id, left, right }, [left.buffer, right.buffer]);
     },
     close() {

@@ -1,7 +1,6 @@
 // Plays a performance on the concert grand (browser): fetches the recordings it needs in the order they are heard, has
 // the sound worked out beside the page, and gives it to the speakers block by block, always a little ahead.
-import { BLOCK } from './concert.js';
-import { createDesk } from './concert-desk.js';
+import { blockFor, createDesk } from './concert-desk.js';
 import { dampingOf, fileOf, layerFor, ratioOf, recordedFor } from './grand.js';
 import { firstSound } from './room.js';
 
@@ -21,7 +20,7 @@ const MOST = 64e6; // bytes of recordings that are kept
 const RINGS_ON = 6; // times the damping: then nothing is left of a string
 const END = 0.03; // s to fade a recording that is cut
 const FAST = 0.012; // s to fade in and out
-const LOST = 5000; // ms without an answer
+const LOST = 2000; // ms without an answer, the first time
 
 /** Where the sound is worked out: beside the page, or in it when the browser cannot do that. */
 function createLine(onAnswer) {
@@ -71,6 +70,7 @@ export function createPianist() {
   let line = null;
   let lane = null; // the performance the desk works on
   let ids = 0;
+  let patience = LOST;
   const here = new Map(); // file -> {seconds, bytes} the desk has
   let queue = []; // {file, seconds} still to be fetched, the most urgent first
   const coming = new Map(); // file -> seconds
@@ -160,14 +160,15 @@ export function createPianist() {
     const opened = Date.now();
     let first;
     const ready = new Promise((resolve) => (first = resolve));
-    const seconds = BLOCK / rate;
+    const size = blockFor(rate);
+    const seconds = size / rate;
     const ends = Math.max(0, ...strikes.map((x) => x.until)) + 3; // the hall is quiet
 
     const give = (k, left, right) => {
-      const at = zero + (k * BLOCK) / rate;
+      const at = zero + (k * size) / rate;
       const late = Math.max(0, ctx.currentTime + 0.005 - at);
       if (late >= seconds) return;
-      const buffer = ctx.createBuffer(2, BLOCK, rate);
+      const buffer = ctx.createBuffer(2, size, rate);
       buffer.copyToChannel(left, 0);
       buffer.copyToChannel(right, 1);
       const source = ctx.createBufferSource();
@@ -191,7 +192,7 @@ export function createPianist() {
       /** Ask for sound as far ahead as it is needed. */
       pump() {
         if (over || lane !== mine) return;
-        if (asked > taken && Date.now() - since > LOST) return lost();
+        if (asked > taken && Date.now() - since > patience) return lost();
         const played = zero === null ? 0 : ctx.currentTime - zero;
         const ahead = globalThis.document?.hidden ? AHEAD_HIDDEN : AHEAD;
         while (asked - taken < ASKED && asked * seconds - played < ahead && from + asked * seconds < ends) {
@@ -231,6 +232,7 @@ export function createPianist() {
     };
     /** The desk is gone (a phone took its memory): a new one goes on where the music is. */
     const lost = () => {
+      patience *= 2; // or it is only slow
       line.end();
       line = null;
       here.clear();

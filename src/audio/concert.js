@@ -17,8 +17,8 @@ const HIGHS_SOONER = 2.6; // times: a damper takes the high tones first
 const FADE_IN = 0.02; // s, for a string that rings already
 const SILENT = 3e-5; // of full loudness
 const FOOT = 0.012; // s until the pedal is down
-/** How loud the strings that ring along and the hall are, in dB against the notes. */
-const MIX = { strings: -21, hall: -14 };
+/** How loud the strings that ring along and the hall are, in dB against the notes: as in recordings of concert grands. */
+const MIX = { strings: -24, hall: -20 };
 
 /** Between the samples: a sinc cut to eight points (Kaiser window), for 512 places from one sample to the next. */
 const between = (() => {
