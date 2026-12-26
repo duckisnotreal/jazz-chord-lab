@@ -8,7 +8,7 @@ import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
 import { createSingerCheck, heardTwice } from '../hear/singing.js';
-import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
+import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -34,12 +34,16 @@ import { newSongMark, songMark } from '../account/marks.js';
 import { NO_LIBRARY } from '../library/library.js';
 import { asKept } from '../library/pack.js';
 import { initLibrary } from './library.js';
-import { playedMidi } from '../export/midi.js';
+import { playedMidi, toMidi } from '../export/midi.js';
+import { toMusicXML } from '../export/musicxml.js';
+import { BASS_PROGRAM, bassToMidi, bassToMusicXML } from '../export/bass-sheet.js';
+import { bassPart, moveBass } from '../arrange/bass-part.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
 /** @typedef {import('../music/theory.js').Arrangement} Arrangement */
 
+const FEW_NOTES = 8; // of a bass: then nobody plays one
 const LIVE_HOP = 2; // s of new audio between live analyses
 const LIVE_WINDOW = 4; // s analysed each time (the newest)
 const LIVE_MEMORY = 2; // s of earlier notes that help to name the chord
@@ -152,8 +156,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       strings.highlight(notes);
     },
   };
+  const isBass = (arr) => arr.part === 'bass';
   const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi'), played: $('tx-dl-played'), pdf: $('tx-dl-pdf'), name: $('tx-name') }, {
-    toPlayed: () => playedMidi(heard(), state.cache?.pedal),
+    toXml: (arr, meta) => (isBass(arr) ? bassToMusicXML : toMusicXML)(arr, meta),
+    toMid: (arr) => (isBass(arr) ? bassToMidi : toMidi)(arr),
+    toPlayed: () => (version() === 'bass' ? playedMidi(heard(), [], { name: 'Bass', program: BASS_PROGRAM }) : playedMidi(heard(), state.cache?.pedal)),
     onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
@@ -342,6 +349,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.runId++;
     state.working = false;
     state.arrangeId++;
+    state.bassRun = 0;
+    if (versions.querySelector(':checked').value === 'bass') choose('full');
     state.cache = null;
     state.file = null; // the recording, when it was uploaded
     state.arr = state.own = null;
@@ -469,18 +478,75 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     }
   };
 
-  /** The version of an arrangement that is shown: all that was played, or the tune with simple chords. */
-  const easyOnes = new WeakMap();
-  const shown = (arr) => {
-    if ($('tx-version').querySelector(':checked').value !== 'easy') return arr;
-    if (!easyOnes.has(arr)) easyOnes.set(arr, easyVersion(arr));
-    return easyOnes.get(arr);
+  /** What was chosen: 'full', 'easy' or 'bass'. The bass only once it was heard. */
+  const versions = $('tx-version');
+  const version = () => {
+    const { value } = versions.querySelector(':checked');
+    return value === 'bass' && !state.cache?.bass ? 'full' : value;
   };
-  $('tx-version').addEventListener('change', () => state.arr && !state.arranging && write(state.arrangeId));
+  const choose = (value) => (versions.querySelector(`[value="${value}"]`).checked = true);
+  /** The version of an arrangement that is shown: all that was played, the tune with simple chords, or the part of the bass player. */
+  const made = new WeakMap();
+  const shown = (arr) => {
+    const which = version();
+    if (which === 'full') return arr;
+    if (!made.has(arr)) made.set(arr, {});
+    return (made.get(arr)[which] ??= which === 'easy' ? easyVersion(arr) : bassPart(arr, moveBass(state.cache.bass, state.by)));
+  };
+  versions.addEventListener('change', () => {
+    if (!state.arr) return;
+    const waits = versions.querySelector(':checked').value === 'bass' && !state.cache.bass;
+    if (waits) return listenToBass();
+    if (state.bassRun) stopBass();
+    if (!state.arranging) write(state.arrangeId);
+  });
 
-  /** Full or easy, and in which key: where there is a sheet. */
+  /** The bass is only listened to when somebody asks for it: that takes a while, and most pianists play alone. */
+  const stopBass = () => {
+    state.bassRun = 0;
+    setStatus('');
+    stayAwake();
+  };
+  const listenToBass = async () => {
+    const { cache } = state;
+    const run = (state.bassRun = ++bassRuns);
+    const stale = () => run !== state.bassRun || cache !== state.cache;
+    stayAwake();
+    let notes = null;
+    try {
+      setStatus('Taking the bass out 0%', { progress: 0 });
+      notes = await hearBass(cache.src.pcm, cache.src.tune ?? 1, {
+        exclusive,
+        shouldStop: stale,
+        onFinding: (f) => !stale() && setStatus(`Taking the bass out ${Math.round(f * 100)}%`, { progress: f * 70 }),
+        onNotes: (f) => !stale() && setStatus(`Writing down the bass ${Math.round(f * 100)}%`, { progress: 70 + f * 30 }),
+      });
+    } catch {
+      if (stale()) return;
+      stopBass();
+      choose('full');
+      return setStatus("The bass can't be heard this time. Check your connection and try again.", { error: true, retry: () => (choose('bass'), listenToBass()) });
+    }
+    if (stale()) return;
+    stopBass();
+    if (notes.length < FEW_NOTES) {
+      choose('full');
+      return setStatus('Nobody plays a bass in this recording.');
+    }
+    cache.bass = asKept(notes);
+    if (await write(state.arrangeId)) keepAgain();
+  };
+  let bassRuns = 0;
+
+  /** Full, easy or bass, and in which key: where there is a sheet. */
   const offerVersions = (on) => {
-    $('tx-version').hidden = $('tx-key-field').hidden = !on;
+    versions.hidden = $('tx-key-field').hidden = !on;
+    if (on) offerBass();
+  };
+  /** The bass needs the recording, and an ear that has nothing else to do. */
+  const offerBass = () => {
+    $('tx-bass').hidden = !(state.cache?.bass || state.cache?.src.pcm.length);
+    $('tx-bass').querySelector('input').disabled = state.working && !state.cache?.bass;
   };
   /** Every key; the one without a number is the key of the recording. */
   const offerKeys = (own) => {
@@ -499,10 +565,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     await write(run);
   });
   const heardIn = { of: null, by: 0, notes: [] };
-  /** What was heard, in the key of the sheet. */
+  /** What was heard, in the key of the sheet: of the piano, or of the bass. */
   const heard = () => {
-    const of = state.cache?.notes ?? [];
-    if (heardIn.of !== of || heardIn.by !== state.by) Object.assign(heardIn, { of, by: state.by, notes: moveNotes(of, state.by) });
+    const bass = version() === 'bass';
+    const of = (bass ? state.cache.bass : state.cache?.notes) ?? [];
+    if (heardIn.of !== of || heardIn.by !== state.by) Object.assign(heardIn, { of, by: state.by, notes: (bass ? moveBass : moveNotes)(of, state.by) });
     return heardIn.notes;
   };
 
@@ -518,7 +585,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(sheet, cache.src, { notes: cache.notes, moved: heard(), pedal: cache.pedal }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
+    const mine = isBass(sheet) ? { notes: cache.bass, by: 'bass' } : { notes: cache.notes, pedal: cache.pedal };
+    $('tx-score-heading').textContent = isBass(sheet) ? 'Bass score' : 'Piano score';
+    compare.show(sheet, cache.src, { ...mine, moved: heard() }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
     offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
@@ -537,7 +606,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   );
 
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = async (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
+  const keep = async (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, bass, src, owner, before, example }, ear) => {
     state.kept = arr;
     if (example || owner !== library.owner) return; // someone else has logged in since
     // The same recording again: the sheet from before gives way to a better ear, but never to a worse one. By the same
@@ -551,7 +620,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     const about = { name: title, seconds, bpm: Math.round(arr.bpm), ear };
-    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, given, pedal, tune: src.tune, split: state.split, bpm: state.bpm, by: state.by || undefined }).then(
+    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, given, pedal, bass, tune: src.tune, split: state.split, bpm: state.bpm, by: state.by || undefined }).then(
       () => {
         if (state.kept !== arr) return;
         ui.songKept.textContent = 'Kept in My sheets.';
@@ -560,6 +629,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       () => {},
     );
   };
+
+  /** The same sheet with something new in it. */
+  const keepAgain = () => keep(state.arr, state.cache, $('tx-score-area').dataset.ear);
 
   /** Show a sheet from "My sheets": as it was, without the recording. */
   const openKept = async (card) => {
@@ -580,8 +652,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     if (run !== state.runId) return;
-    const { arr, moves = [], notes, close, second, cleaned, given, pedal, tune, split, bpm, by = 0 } = sheet;
-    state.cache = { notes, close, second, cleaned, given, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
+    const { arr, moves = [], notes, close, second, cleaned, given, pedal, bass, tune, split, bpm, by = 0 } = sheet;
+    state.cache = { notes, close, second, cleaned, given, pedal, bass, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
     state.by = by;
     state.split = split;
     ui.split.value = String(split);
@@ -664,6 +736,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.working = false;
     stayAwake();
     setStage('done');
+    offerBass();
   };
 
   const work = async (pcm, sr, title, mark) => {
@@ -973,6 +1046,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     stayAwake();
     setStatus('');
     if (state.arr) {
+      offerBass();
       ui.songEar.textContent = state.cache?.second ? 'Good version.' : 'First version.';
       return setStage('done');
     }
@@ -1155,7 +1229,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   // Keeps the screen on: a sleeping phone stops listening, and stops working.
   let awake = null;
   const stayAwake = async () => {
-    const wanted = () => state.working || Boolean(state.mic && state.capture);
+    const wanted = () => state.working || Boolean(state.bassRun) || Boolean(state.mic && state.capture);
     if (!wanted()) {
       awake?.release().catch(() => {});
       awake = null;

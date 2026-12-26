@@ -100,6 +100,7 @@ const FULL = 255;
 const WAYS = {
   instruments: ['voice-model'], // all but the singer
   piano: ['parts/rest'], // no singer, no bass and no drums
+  bass: ['parts/bass'],
   'only piano': ['parts/rest', 'parts/voice', 'parts/drums', 'parts/bass'], // cleaner, and four times as long
 };
 

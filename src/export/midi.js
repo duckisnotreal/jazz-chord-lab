@@ -101,9 +101,10 @@ const PEDAL = 64;
  * What was heard as a MIDI file: every note at its own time and as hard as it was struck, with the pedal. A quarter is
  * half a second, so nothing is moved to a beat. Where no pedal was heard, notes last as long as their strings rang.
  * @param {{start:number, end:number, midi:number, amp:number, rings?:number}[]} notes @param {{start:number, end:number}[]} [pedal]
+ * @param {{name?:string, program?:number}} [who] plays it, a piano when nothing is said
  * @returns {Uint8Array}
  */
-export function playedMidi(notes, pedal = []) {
+export function playedMidi(notes, pedal = [], { name: player = 'Piano', program = 0 } = {}) {
   const tick = (s) => Math.max(0, Math.round(s * 2 * TICKS));
   const events = [];
   const sounding = new Map(); // key -> {on, off} of its last note: a key goes up before it is struck again
@@ -121,8 +122,8 @@ export function playedMidi(notes, pedal = []) {
   }
   events.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const conductor = track([{ tick: 0, bytes: [0xff, 0x51, 0x03, 0x07, 0xa1, 0x20] }]); // 120 quarters a minute
-  const name = text('Piano');
-  const piano = track([{ tick: 0, bytes: [0xff, 0x03, name.length, ...name] }, { tick: 0, bytes: [0xc0, 0] }, ...events]);
+  const name = text(player);
+  const piano = track([{ tick: 0, bytes: [0xff, 0x03, name.length, ...name] }, { tick: 0, bytes: [0xc0, program] }, ...events]);
   return new Uint8Array([...chunk('MThd', [0, 1, 0, 2, (TICKS >> 8) & 0xff, TICKS & 0xff]), ...conductor, ...piano]);
 }
 

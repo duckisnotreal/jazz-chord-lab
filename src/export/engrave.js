@@ -129,7 +129,7 @@ function write(arr) {
   const off = arr.grid?.off ?? swung([...new Set(positions)]); // a strike of both hands is one strike
   const hands = new Map();
   for (const [hand, list] of [[1, groups.left], [2, groups.right]]) for (const g of list) hands.set(g.pos, (hands.get(g.pos) ?? 0) | hand);
-  const snap = arr.grid ? onGrid(positions, off) : together(positions, off, arr.bpm || 120, hands).snap;
+  const snap = arr.grid && !arr.grid.bars ? onGrid(positions, off) : together(positions, off, arr.bpm || 120, hands).snap;
 
   const compound = arr.grid?.compound ?? (off === 0.5 && inThirds([...snap.values()]));
 
@@ -138,7 +138,9 @@ function write(arr) {
   const measure = perBar * DIVISIONS;
   const k = first * DIVISIONS;
   const firstDiv = Math.min(...positions.map((p) => snap.get(p)), ...named.map((s) => Math.round(clock(s.start)) * DIVISIONS));
-  const shift = -(k + Math.floor((firstDiv - k) / measure) * measure);
+  // Another part of the same song has the bars of its sheet, and more before them when it begins earlier.
+  const more = arr.grid?.bars ? Math.max(0, Math.ceil(-(firstDiv + arr.grid.shift) / measure)) : 0;
+  const shift = arr.grid?.bars ? arr.grid.shift + more * measure : -(k + Math.floor((firstDiv - k) / measure) * measure);
   const place = (t) => clock(t) * DIVISIONS + shift;
   const under = (g) => g.roll.notes.filter((x) => x.start < g.t && !g.notes.includes(x)).length; // notes of its chord that the other hand plays first
   const placed = (list) =>
@@ -159,7 +161,7 @@ function write(arr) {
     if (prev && prev.div === div) prev.span = s;
     else if (prev?.span.chord.symbol !== s.chord.symbol || prev.span.unsure !== s.unsure) chords.push({ div, span: s });
   }
-  const measures = Math.max(1, Math.ceil(Math.max(0, ...ends, ...chords.map((c) => c.div + 1)) / measure));
+  const measures = Math.max((arr.grid?.bars ?? 1) + more, Math.ceil(Math.max(0, ...ends, ...chords.map((c) => c.div + 1)) / measure));
 
   const tune = toEvents(upper.filter((g) => g.lead).map((g) => ({ ...g, notes: [g.lead] })), place);
   const time = beatTime(arr.beats, arr.bpm || 120, Math.min(...starts));
@@ -178,5 +180,5 @@ function write(arr) {
       keys.push({ div, key: k.key });
     }
   }
-  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, swing: off > 0.5, off, compound, seconds };
+  return { keys, voices: { 1: v1, 2: v2, 5: v5, 6: v6 }, tune, chords, measures, measure, shift, swing: off > 0.5, off, compound, seconds };
 }

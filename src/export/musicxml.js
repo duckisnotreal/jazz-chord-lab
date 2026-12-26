@@ -181,7 +181,7 @@ const pedalXml = (offset) =>
   '<direction placement="below"><direction-type><words font-style="italic">con Ped.</words></direction-type>' +
   `${offset ? `<offset>${offset}</offset>` : ''}<staff>2</staff></direction>`;
 
-function unsureXml(offset) {
+export function unsureXml(offset) {
   return (
     '<direction placement="above"><direction-type><words>?</words></direction-type>' +
     (offset ? `<offset>${offset}</offset>` : '') +
