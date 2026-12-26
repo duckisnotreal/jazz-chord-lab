@@ -7,6 +7,7 @@ import { within } from './download.js';
 import { graphicsRest, loadModel, useNewGraphics, useProcessor, vendor } from './store.js';
 import { createLive } from './live.js';
 import { loadChordNet } from '../music/chord-model.js';
+import { networksFor, separate } from './voice.js';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
@@ -160,6 +161,15 @@ const jobs = {
       listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
     took.sort((a, b) => a - b);
     return { notes: null, ...all, seconds: took[took.length >> 1] ?? 0 };
+  },
+  /** What is left of a recording, see voice.js: a graphics chip does it many times faster than the pocket ear's worker. */
+  async separate({ id, pcm, way, engine, phone: small }, post) {
+    phone ||= Boolean(small);
+    // What goes wrong here says nothing about how well the engine listens.
+    const { left: rest, err } = await withEngine(post, engine, () =>
+      separate(globalThis.tf, pcm, networksFor(way, loadModel), { onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }).then((left) => ({ left }), (err) => ({ err })));
+    if (err) throw err;
+    return { pcm: rest };
   },
   async live({ session, pcm, from, now, tune, engine, phone: small }, post) {
     phone ||= Boolean(small);

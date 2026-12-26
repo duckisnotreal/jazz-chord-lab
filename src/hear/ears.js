@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -16,6 +16,7 @@ const SAMPLE = 30; // s heard by both ears, to see that they agree
 const SLACK = 0.1; // s
 const ELSEWHERE = [0.15, 0.85]; // of a longer song: is there a singer?
 const SHORTLY = 12; // s
+const FEWEST = 0.4; // of the notes are heard again
 const POCKET_AGREES = 0.4; // the pocket ear on its own; it still helps with an organ, a guitar or a band (0.5 or more)
 const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the music
 export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
@@ -156,12 +157,14 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   const heard = { notes: close, pedal: pedal.map(inTime), sung };
   if (!sung && !singer.sings) return heard;
   // Once more without the singer and the band: what is heard both times is the piano.
-  const left = await onlyInstruments(pcm, { way: 'only piano', onProgress: onVoice, shouldStop }).catch(() => null);
+  const left = await onlyPiano(pcm, { onProgress: onVoice, shouldStop }).catch(() => null);
   if (isPhone()) pocketRests();
   if (!left || shouldStop()) return heard;
   const again = await listen(left, onAgain).catch(() => ({ notes: null }));
   if (!again.notes) return heard;
-  return { notes: heardTwice(close, again.notes.map(inTime)), pedal: again.pedal.map(inTime), sung: true };
+  const twice = heardTwice(close, again.notes.map(inTime));
+  if (twice.length < FEWEST * close.length) return heard; // that was not the piano
+  return { notes: twice, pedal: again.pedal.map(inTime), sung: true };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
@@ -194,6 +197,18 @@ export async function onlyInstruments(pcm, { way = 'instruments', ...on }) {
   if (guards.pocket.tooMuch(Date.now())) return null; // it runs in the same worker
   const { pcm: left } = await guards.pocket.run(() => leave(pcm, way, on));
   return left && voiceWasThere(pcm, left) ? left : null;
+}
+
+/** Only the piano, as clean as it gets: on the graphics chip, or else as above. */
+async function onlyPiano(pcm, on) {
+  const way = 'only piano';
+  if (speed?.engine === 'wasm') return onlyInstruments(pcm, { way, ...on });
+  try {
+    const { pcm: left } = await guarded(() => leaveFast(pcm, way, { phone: isPhone(), patience: patience(), ...on }));
+    return left && voiceWasThere(pcm, left) ? left : null;
+  } catch {
+    return onlyInstruments(pcm, { way, ...on });
+  }
 }
 
 /**

@@ -111,13 +111,19 @@ export function pocketHear(pcm, tune, on) {
 /**
  * What is left of a recording without a singer, or without the band as well.
  * @param {Float32Array} pcm mono at 22050 Hz; it is copied
- * @param {'instruments'|'piano'|'only piano'} way see WAYS in pocket-worker.js
+ * @param {'instruments'|'piano'|'only piano'} way see WAYS in voice.js
  * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on
  * @returns {Promise<{pcm:Float32Array|null}>} null when stopped
  */
 export function leave(pcm, way, on) {
   const copy = pcm.slice();
   return askPocket({ type: 'separate', pcm: copy, way }, [copy.buffer], on);
+}
+
+/** The same by the engine of the piano model. */
+export function leaveFast(pcm, way, { engine, phone, ...on }) {
+  const copy = pcm.slice();
+  return ask({ type: 'separate', pcm: copy, way, engine, phone }, [copy.buffer], on);
 }
 
 /** Close the worker of the pocket ear, if it has nothing to do: a phone needs its memory for the full model. */

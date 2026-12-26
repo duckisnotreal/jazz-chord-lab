@@ -7,7 +7,7 @@ import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
-import { separate } from './voice.js';
+import { networksFor, separate } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
 const JUDGE = 3; // version of judge.json: a browser may still keep an older one
@@ -52,13 +52,6 @@ const breathe = () => new Promise((resolve) => setTimeout(resolve));
 let stopped = 0; // jobs up to this id are no longer wanted
 let last = null; // {id, heard, tune}: only the newest recording is kept
 
-/** The networks for what is wanted: that one first, then those for everything else there is. */
-const WAYS = {
-  instruments: ['voice-model'], // all but the singer
-  piano: ['parts/rest'], // no singer, no bass and no drums
-  'only piano': ['parts/rest', 'parts/voice', 'parts/drums', 'parts/bass'], // cleaner, and four times as long
-};
-
 const jobs = {
   async ready(_, post) {
     await getModel((f) => post({ loading: f }));
@@ -80,7 +73,7 @@ const jobs = {
   },
   /** What is left of a recording. @param {{way:keyof typeof WAYS}} job */
   async separate({ id, pcm, way }, post) {
-    const left = await separate(await getEngine(), pcm, WAYS[way].map((folder) => ({ load: (report) => loadModel(folder, report), smooth: folder.startsWith('parts/') })), {
+    const left = await separate(await getEngine(), pcm, networksFor(way, loadModel), {
       onProgress: (f) => post({ progress: f }),
       shouldStop: async () => {
         await breathe();
