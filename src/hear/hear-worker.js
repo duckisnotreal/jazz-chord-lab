@@ -1,6 +1,8 @@
 // Module worker: loads the piano model and listens, so the page stays smooth.
 // A whole recording ('listen'), or the newest seconds while it plays ('live').
 // It runs on the graphics chip (WebGPU or WebGL), or else on the processor.
+import { settleTwice } from './decode.js';
+import { HOP } from './features.js';
 import { PIECE, createListener } from './hear.js';
 import { hearsRight, tuneSound } from './check.js';
 import { within } from './download.js';
@@ -101,6 +103,7 @@ const PAUSE = 1000; // ms before that, longer each time
 let left = null; // engines not tried yet
 let stopped = 0; // jobs up to this id are no longer wanted
 let live = null; // {session, chart}
+let before = null; // {samples, heard}: the last recording, for a second round
 
 /** Do `work` with the best engine that can do it. */
 async function withEngine(post, engine, work, got = () => 0) {
@@ -158,14 +161,19 @@ const jobs = {
     });
     return { seconds };
   },
-  async listen({ id, pcm, engine, phone: small }, post) {
+  /** again: this is the last recording once more, without its singer; then the notes are those of both rounds. {clean}: see settleTwice */
+  async listen({ id, pcm, again, engine, phone: small }, post) {
     phone ||= Boolean(small);
     const took = [];
     const heard = []; // kept when an engine has to start again
+    const first = again && before?.samples === pcm.length ? before.heard : null;
+    before = null;
     const all = await withEngine(post, engine, (listener) =>
       listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
     took.sort((a, b) => a - b);
-    return { notes: null, ...all, seconds: took[took.length >> 1] ?? 0 };
+    if (all && !again) before = { samples: pcm.length, heard };
+    const both = all && first ? { notes: settleTwice(...[first, heard].map((pieces) => pieces.filter(Boolean)), PIECE, pcm.length / HOP, again.clean), both: true } : {};
+    return { notes: null, ...all, ...both, seconds: took[took.length >> 1] ?? 0 };
   },
   /** One part of a recording, see PARTS in parts.js. Too much for a processor. */
   async part({ id, pcm, part, engine, phone: small }, post) {

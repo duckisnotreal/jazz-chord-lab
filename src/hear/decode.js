@@ -178,9 +178,27 @@ export function createTouch(w) {
 
 /** @typedef {{first:number, last:number, amp:number, start:number, end:number, inside:number}} Touch first, last: frames of the recording; inside: frames from the edge of its piece */
 
+/** The note on a key from one frame to another, as it was played. */
+function noteOf(key, [first, last], touches) {
+  let touch = null;
+  let best = -Infinity;
+  for (const t of touches) {
+    if (Math.abs(t.first - first) > SAME) continue;
+    const worth = t.inside - 20 * Math.abs(t.first - first) - (Math.abs(t.last - last) > SAME ? 10 : 0);
+    if (worth > best) [best, touch] = [worth, t];
+  }
+  const start = touch ? touch.first + touch.start : first;
+  const stop = touch && Math.abs(touch.last - last) <= SAME ? touch.last + touch.end : last;
+  return { start: Math.max(0, start * FRAME), end: Math.max(stop, start + 1) * FRAME, midi: LOW_KEY + key, amp: touch?.amp ?? 0.5 };
+}
+const inTime = (notes) => notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+const averaged = (pieces, key, size, end) => averageScores(pieces.map((p) => ({ at: p.at, scores: p.possible[key] })), size, end);
+
+/** @typedef {{at:number, possible:Scores[], touches:Touch[][]}} Piece */
+
 /**
  * The notes of the whole recording.
- * @param {{at:number, possible:Scores[], touches:Touch[][]}[]} pieces
+ * @param {Piece[]} pieces every piece counts, also one that heard nothing on a key
  * @param {number} size
  * @param {number} end last frame of the recording
  * @returns {import('../music/theory.js').Note[]} in time order, in seconds
@@ -188,25 +206,61 @@ export function createTouch(w) {
 export function settle(pieces, size, end) {
   const out = [];
   for (let key = 0; key < KEYS; key++) {
-    const heard = pieces.map((p) => ({ at: p.at, scores: p.possible[key] })).filter((p) => p.scores.b.length);
-    if (!heard.length) continue;
     const touches = pieces.flatMap((p) => p.touches[key]);
-    // Every piece counts, also one that heard nothing on this key.
-    const all = pieces.map((p) => ({ at: p.at, scores: p.possible[key] }));
-    for (const [first, last] of bestNotes(averageScores(all, size, end), BIAS)) {
-      let touch = null;
-      let best = -Infinity;
-      for (const t of touches) {
-        if (Math.abs(t.first - first) > SAME) continue;
-        const worth = t.inside - 20 * Math.abs(t.first - first) - (Math.abs(t.last - last) > SAME ? 10 : 0);
-        if (worth > best) [best, touch] = [worth, t];
-      }
-      const start = touch ? touch.first + touch.start : first;
-      const stop = touch && Math.abs(touch.last - last) <= SAME ? touch.last + touch.end : last;
-      out.push({ start: Math.max(0, start * FRAME), end: Math.max(stop, start + 1) * FRAME, midi: LOW_KEY + key, amp: touch?.amp ?? 0.5 });
-    }
+    for (const found of bestNotes(averaged(pieces, key, size, end), BIAS)) out.push(noteOf(key, found, touches));
   }
-  return out.sort((a, b) => a.start - b.start || a.midi - b.midi);
+  return inTime(out);
+}
+
+const CLEAN = 1.5; // how much more the second round counts: nobody sings there
+const BIAS_TWICE = 0.8;
+const FAR = 2 ** 20; // more frames than any recording has
+const NOTHING = -9; // the score where a round has heard nothing at all
+const AGREES = 0; // when some singing was left in the second round: what it must say of a note by itself
+const KNOWS = -4; // and the first one
+const DEEP = 48; // C3: below it hardly anybody sings, and the second round lacks notes that were taken for a bass
+const EARLY = 2 ** 10; // the first piece begins so many frames before it, at most
+
+/**
+ * The notes of a recording with a singer, from two rounds of listening: to all of it, and to the piano alone. For each
+ * possible note both say how sure they are. The voice may cover a note in the first round, and taking the voice out may
+ * damage it in the second; singing is heard well in the first and hardly at all in the second.
+ * @param {Piece[]} first
+ * @param {Piece[]} again
+ * @param {number} size
+ * @param {number} end last frame of the recording
+ * @param {boolean} [clean] nobody sings in the second round any more; else both rounds must hear the note
+ * @returns {import('../music/theory.js').Note[]} in time order, in seconds
+ */
+export function settleTwice(first, again, size, end, clean = true) {
+  const out = [];
+  for (let key = 0; key < KEYS; key++) {
+    const sums = new Map(); // first and last frame -> both scores
+    [first, again].forEach((pieces, round) => {
+      const { b, e, s } = averaged(pieces, key, size, end);
+      for (let i = 0; i < b.length; i++) {
+        const id = (b[i] + EARLY) * FAR + e[i] + EARLY;
+        if (!sums.has(id)) sums.set(id, [KEEP, KEEP]);
+        sums.get(id)[round] = s[i];
+      }
+    });
+    const all = [...sums].sort(([a], [b]) => a - b);
+    const scores = {
+      b: all.map(([id]) => Math.floor(id / FAR) - EARLY),
+      e: all.map(([id]) => (id % FAR) - EARLY),
+      s: all.map(([, [one, two]]) => (one + CLEAN * two) / (1 + CLEAN)),
+    };
+    const touches = [...first, ...again].flatMap((p) => p.touches[key]);
+    /** How sure a round is that a note begins here. */
+    const sure = (round, frame) => all.reduce((best, [, both], i) => (Math.abs(scores.b[i] - frame) <= SAME ? Math.max(best, both[round]) : best), NOTHING);
+    const mine = bestNotes(scores, BIAS_TWICE).filter(([frame]) => clean || (sure(0, frame) > KNOWS && sure(1, frame) > AGREES));
+    if (LOW_KEY + key < DEEP) {
+      const known = mine.map(([frame]) => frame);
+      mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)));
+    }
+    for (const found of mine) out.push(noteOf(key, found, touches));
+  }
+  return inTime(out);
 }
 
 /** When the pedal is down, as one piece hears it. @param {Scores} possible @returns {[number, number][]} first and last frame */
