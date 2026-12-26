@@ -7,7 +7,8 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady } from './listen.js';
+import { hearLive, hearPiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, withoutVoice } from './listen.js';
+import { hearsSinging, voiceWasThere } from './singing.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -162,6 +163,23 @@ export function warmPocket(onLoading = () => {}) {
   pocket.catch(() => (pocket = null)).finally(() => pocketLoading.clear());
   return pocket;
 }
+
+/**
+ * For the small ears, which write singing down like any other tone: the recording without the singer, when somebody sings.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {number} tune
+ * @param {{exclusive:(fn:()=>Promise<any>)=>Promise<any>, onSinging?:(f:number)=>void, shouldStop?:()=>boolean}} on onSinging: a
+ *   singer was heard, and so far (0..1) the voice is out
+ * @returns {Promise<Float32Array|null>} null when nobody sings, or when it was stopped
+ */
+export async function onlyInstruments(pcm, tune, { exclusive, onSinging = () => {}, shouldStop = () => false }) {
+  if (guards.pocket.tooMuch(Date.now())) return null; // it runs in the same worker
+  if (!(await exclusive(() => hearsSinging(pcm, { tune, shouldStop }))) || shouldStop()) return null;
+  onSinging(0);
+  const { pcm: left } = await guards.pocket.run(() => withoutVoice(pcm, { onLoading: (f) => onSinging(f * LOADING), onProgress: (f) => onSinging(LOADING + f * (1 - LOADING)), shouldStop }));
+  return left && voiceWasThere(pcm, left) ? left : null;
+}
+const LOADING = 0.3; // of the way, the first time
 
 /**
  * The pocket ear on a whole recording.

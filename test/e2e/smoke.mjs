@@ -727,6 +727,40 @@ const PARTS = {
     check(await ended(page, 'Heard as any instrument'), 'no piano and no pocket ear: the page says so and is done');
   },
 
+  /** Somebody sings to the piano, and only the small ears can listen: they get the recording without the voice. */
+  async singing({ base, open, check }) {
+    const song = async (file, before = async () => {}) => {
+      const page = await open({ context: { ...devices['Pixel 7'] } });
+      await before(page);
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+      await page.evaluate(() => {
+        window.said = new Set();
+        const status = document.querySelector('#tx-status-text');
+        new MutationObserver(() => window.said.add(status.textContent.replace(/ \d+%$/, ''))).observe(status, { childList: true, characterData: true, subtree: true });
+      });
+      await page.setInputFiles('#tx-file', join(FIXTURES, file));
+      await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score-area').dataset.ear === 'pocket' && document.querySelector('#tx-status').hidden, null, { timeout: TIMEOUT });
+      const xml = await page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
+      return {
+        ear: await page.textContent('#tx-song-ear'),
+        chords: await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' ')),
+        strikes: (xml.match(/<note>(?:(?!<\/note>).)*<pitch>(?:(?!<\/note>).)*/gs) ?? []).filter((x) => !x.includes('<tie type="stop"')).length,
+        out: await page.evaluate(() => window.said.has('Taking the singing out')),
+      };
+    };
+    const [without, played, failed] = await Promise.all([
+      song('sung.wav'),
+      song('ii-v-i.wav'),
+      song('sung.wav', (page) => page.route(/voice-model\/weights\.bin/, (r) => r.fulfill({ status: 404, body: '' }))),
+    ]);
+    check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
+    check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
+    check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
+    check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');
+    check(failed.ear.startsWith('Good version. ') && failed.strikes > without.strikes, `when the voice cannot be taken out there is a sheet all the same (${failed.strikes} notes)`);
+  },
+
   /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */
   async silentphone({ base, open, check }) {
     const page = await open({ model: true, context: { ...devices['Pixel 7'] } });

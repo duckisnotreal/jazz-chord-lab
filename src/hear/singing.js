@@ -40,7 +40,20 @@ export async function hearsSinging(pcm, { tune = 1, engine, shouldStop = () => f
   return (await singing(pcm, { tune, engine, shouldStop })) > SINGS;
 }
 
-/** The same as a number. */
+const LITTLE = 0.02; // of the sound
+
+/** Whether what was taken out of a recording was a voice at all: of a piano alone next to nothing is missing. @param {Float32Array} pcm @param {Float32Array} left */
+export function voiceWasThere(pcm, left) {
+  let all = 0;
+  let gone = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    all += pcm[i] * pcm[i];
+    gone += (pcm[i] - left[i]) ** 2;
+  }
+  return gone > LITTLE * all;
+}
+
+/** The same as hearsSinging, as a number. */
 export async function singing(pcm, { tune = 1, engine, shouldStop = () => false } = {}) {
   const { bp, tf } = engine ?? (await loadEngine());
   const size = Math.min(pcm.length, LONG * BP_SR);

@@ -7,7 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
+import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -692,11 +692,23 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         state.cache = { ...asKept({ notes, close, second, pedal }), src, given: state.cache?.given, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR, owner: library.owner, before: before?.ear };
         await rearrange();
       };
+      // The small ears would write singing down as well: they get the recording without it.
+      let sound = pcm22;
+      let voiceOut = null;
+      const takeVoiceOut = () => (voiceOut ??= onlyInstruments(pcm22, tune, {
+        exclusive,
+        shouldStop: stale,
+        onSinging: (f) => !stale() && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 }),
+      }).then((left) => {
+        if (left) sound = left;
+      }, () => {})); // then with it
       let light = null; // what the quick ear heard
       const listenQuickly = async () => {
+        await takeVoiceOut();
+        if (stale()) return;
         light = await exclusive(() =>
           detectNotes(
-            pcm22,
+            sound,
             (f) => {
               if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
             },
@@ -721,6 +733,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
        */
       let corrected = false; // by the pocket ear
       const together = async () => {
+        await takeVoiceOut();
+        if (stale()) return;
         let done = null; // 0..1
         let began = 0;
         let starts;
@@ -730,7 +744,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           if (done === null) loading();
           else onItsWay(done, done ? ((performance.now() - began) * (1 - done)) / done / 60_000 : 1);
         };
-        const pocket = hearInPocket(pcm22, tune, {
+        const pocket = hearInPocket(sound, tune, {
           shouldStop: stale,
           onLoading: (f) => {
             loaded = f;
@@ -804,7 +818,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       }
       const finish = () => state.retry || setStatus(''); // an error of the first version stays
       const heardBy = (text) => (ui.songEar.textContent = state.cache?.notes.length ? text : '');
-      const needsMore = () => heardBy(corrected ? 'Good version. A computer can make an even more exact one.' : 'First version. A computer can make a more exact one.');
+      const needsMore = () => {
+        if (sound === pcm22) heardBy(corrected ? 'Good version. A computer can make an even more exact one.' : 'First version. A computer can make a more exact one.');
+        else heardBy(corrected ? 'Good version without the singing. A computer can make an even more exact one.' : 'First version without the singing. A computer can make a more exact one.');
+      };
       if (wait > TOO_LONG) {
         finish();
         needsMore();
@@ -841,7 +858,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       }
       if (stale()) return run;
       if (failed) needsMore();
-      else heardBy(close?.sung ? 'Exact version of the piano. The singing is not on the sheet.' : close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
+      else heardBy(close?.sung ? 'Exact version of the piano. The singing is not on the sheet.' : close ? 'Exact version.' : sound !== pcm22 ? (corrected ? 'Good version without the singing.' : 'Heard as any instrument, without the singing.') : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title, mark) });
     }
