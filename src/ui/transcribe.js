@@ -841,7 +841,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       }
       if (stale()) return run;
       if (failed) needsMore();
-      else heardBy(close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
+      else heardBy(close?.sung ? 'Exact version of the piano. The singing is not on the sheet.' : close ? 'Exact version.' : corrected ? 'Good version.' : "Heard as any instrument, because it doesn't sound like a piano alone.");
     } catch (err) {
       if (!stale()) setStatus(`Couldn't analyse the recording: ${err.message}`, { error: true, retry: () => runPipeline(pcm, sr, title, mark) });
     }
