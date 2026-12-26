@@ -35,7 +35,7 @@ function patiently(load) {
  */
 export function createSteps() {
   const nets = Object.entries(LOADERS).map(([name, load]) => [name, patiently(load)]);
-  let clean = null; // {id, notes, others}
+  let clean = null; // {id, notes, others, snare}
   let live = null; // {session, chart}
   return {
     /**
@@ -53,14 +53,15 @@ export function createSteps() {
         clean = { id: notesId, ...asKept(cleaned ?? { notes: close ? undefined : cleanNotes(heard, src), others: others() }) };
         clean.notes ??= heard;
       }
-      const { notes, others } = clean;
+      const { notes, others, snare: known } = clean;
       const { chords: net, beat: beatNet, hands: handsNet } = Object.fromEntries(await Promise.all(nets.map(async ([name, get]) => [name, await get()])));
-      const arr = arrange(notes, { split, bpm, given, heard, net, beatNet, handsNet, others });
+      const { snare = known, ...arr } = arrange(notes, { split, bpm, given, heard, net, beatNet, handsNet, others, sound: src.pcm.length ? src : undefined, snare: known }); // are there drums?
+      clean.snare = snare; // of the drums, for when the recording is gone
       onCheck();
       const missing = [...(net ? [] : ['chords']), ...(beatNet ? [] : ['beat']), ...(handsNet ? [] : ['hands'])];
       // A sheet from "My sheets" has no recording any more to check it against.
       const checked = src.pcm.length ? verifyArrangement(arr, src.pcm, src.sr, notes, src.tune, { rename: !net }) : arr;
-      return asKept({ ...checked, missing, touched: Boolean(close), cleaned: { notes: close ? undefined : notes, others } });
+      return asKept({ ...checked, missing, touched: Boolean(close), cleaned: { notes: close ? undefined : notes, others, snare } });
     },
     /** Load a network. @param {'chords'|'beat'|'hands'} name */
     ready: (name) => LOADERS[name]().then(() => true),

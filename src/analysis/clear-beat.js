@@ -81,6 +81,7 @@ const WEIGHTS = [-2.28, -0.0355, -0.426, -0.406, -11.6, 0.156, -0.303, -0.936, -
 const STAY = 0.613; // for the row that the network hears by itself
 const WORSE = 0.5; // a tempo whose beats are so much worse is no choice any more
 const OCTAVE = 1.2; // the same for the same beats twice or half as fast
+const NEAR_TEMPO = 1.06; // times faster or slower is still the same tempo
 // How sure the site can be of the beats it took, fitted to whether 85 % of the steps from note to note came out right.
 const TRUST = [-3.36, -0.385, -0.569, -0.424, 6.93, 0.061, -0.00904, -1.26, 0.256, 3.32, -2.39, 0.965, -3.61, 0.258, -0.609, -0.278];
 const ENOUGH = -2.85; // as likely wrong as right
@@ -116,6 +117,13 @@ function everyOther({ bpm, beats }, like) {
   return { bpm: bpm / 2, beats: halves[met[1] > met[0] ? 1 : 0] };
 }
 
+/** The row at a tempo, if there is one. @param {Heard[]} rows @param {number} bpm */
+export function atTempo(rows, bpm) {
+  const off = (row) => Math.abs(Math.log(row.bpm / bpm));
+  const near = rows.reduce((a, b) => (!a || off(b) < off(a) ? b : a), null);
+  return near && off(near) < Math.log(NEAR_TEMPO) ? near : null;
+}
+
 /** The tempos that are tried. */
 export const TEMPOS = Array.from({ length: Math.ceil(Math.log(FASTEST / SLOWEST) / Math.log(NEXT)) }, (_, i) => SLOWEST * NEXT ** i);
 
@@ -138,10 +146,11 @@ function partsOf(notes) {
  * @param {Heard} heard without a given tempo
  * @param {{start:number, midi:number}[]} notes
  * @param {(bpm?:number, part?:[number, number])=>Heard|null} at the beats at a given tempo, in a part of the song
+ * @param {Heard[]} [even] rows of a click, when the recording was made to one (clickRows)
  * @returns {{heard:Heard, at:(bpm:number)=>Heard|null, doubt:boolean}} at: the same without tempos that fit clearly worse;
  *   doubt: it may well be wrong
  */
-export function clearBeats(heard, notes, at) {
+export function clearBeats(heard, notes, at, even = []) {
   if (heard.fit >= SURE) return { heard, at, doubt: false };
   const parts = partsOf(notes)
     .map((part) => ({ part, strikes: strikesOf(part ? notes.filter((x) => x.start >= part[0] && x.start <= part[1]) : notes) }))
@@ -166,6 +175,11 @@ export function clearBeats(heard, notes, at) {
     const beats = part ? x.beats.filter((t) => t > part[0] - 60 / x.bpm && t < part[1] + 60 / x.bpm) : x.beats;
     return sum + (beats.length > 3 ? weigh(WEIGHTS, clues({ ...x, beats }, strikes)) / parts.length : -Infinity);
   }, 0);
+  if (even.length) {
+    const worth = even.map(goodRow);
+    const top = Math.max(...worth);
+    if (top > good(best)) return { heard: even[worth.indexOf(top)], at: (bpm) => atTempo(even.filter((_, i) => worth[i] > top - OCTAVE), bpm), doubt: false };
+  }
   const moves = Boolean(other) && !sameRow(heard, other); // fast or slow is another question
   const row = moves ? other : heard;
   const all = strikesOf(notes);
