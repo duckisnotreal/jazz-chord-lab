@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, jazzier, keyName, keyOfChords, readChords, voiceChords } from '../src/music/jazzier.js';
+import { explain, jazzier, keyOfChords, readChords, voiceChords } from '../src/music/jazzier.js';
 import { CHORD_TYPES, chordTones, parseSymbol } from '../src/music/chords.js';
-import { pc } from '../src/music/theory.js';
+import { keyName, pc } from '../src/music/theory.js';
 
 const make = (text, opts) => jazzier(readChords(text).chords, opts).map((s) => s.to).join(' ');
 

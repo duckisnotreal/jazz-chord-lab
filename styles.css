@@ -549,7 +549,7 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .tx-score-head h3 { margin: 0; }
 #tx-dl-pdf { flex: none; min-height: 44px; margin-inline-start: auto; }
 .tx-version { flex: none; }
-.tx-version[hidden] { display: none; }
+.tx-version[hidden], .tx-key[hidden] { display: none; }
 .tx-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-tools summary { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; cursor: pointer; font-weight: 600; color: var(--accent-text); }
 .tx-tools summary::after { content: ""; width: 0.6rem; height: 0.4rem; background: currentcolor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
@@ -634,7 +634,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   .site-footer { padding: 1rem; }
   .tx-row .btn { flex: 1 1 auto; }
   .tx-controls { width: 100%; }
-  .tx-version { order: 1; }
+  .tx-version, .tx-key { order: 1; }
   .tx-tools { order: 2; }
   .tx-piano { --kb-high: 6rem; margin-top: 1rem; }
   .tx-hero { padding: 1.25rem 0 1.5rem; }
@@ -777,6 +777,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   .tx-bars-from { flex-basis: 100%; }
   .tx-bars .btn { flex: 1 1 auto; padding-inline: 0.5rem; }
   .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
+  .tx-score-head .tx-version { flex: 1 1 8rem; width: auto; }
   body:has(#transcribe:not([hidden]) > .tx-compare:not([hidden])) { padding-bottom: 8rem; }
   body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 14rem; }
 @media (max-width: 23.5rem) { /* the smallest phones: three choices beside Play */

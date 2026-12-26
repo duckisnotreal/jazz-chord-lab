@@ -7,7 +7,7 @@
 /** @typedef {{start:number,end:number,notes:Note[],chord:ChordGuess,candidates:ChordGuess[],unsure:boolean}} ChordSpan */
 /** bar = how many beats a bar has and which beat is the first beat 1.
  * keys = where the song moves to another key, from the start on; key is the one it is in most.
- * @typedef {{bpm:number,beats:number[],bar?:{perBar:number,first:number},key:Key,keys?:{start:number,key:Key}[],chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number,touched?:boolean,followed?:boolean,pedal?:{start:number,end:number}[],doubt?:boolean,easy?:boolean,grid?:{off:number,compound:boolean}}} Arrangement   // doubt: the beat was hard to hear; easy: made by easy.js; grid: its notes stand exactly on places of the sheet; touched: amp is how hard each key was struck, not only how sure the ear is; followed: the beats keep to the player, so a longer one means that they slow down; pedal: when the right pedal is down, s */
+ * @typedef {{bpm:number,beats:number[],bar?:{perBar:number,first:number},key:Key,keys?:{start:number,key:Key}[],chords:ChordSpan[],melody:Note[],voicing:Note[],bass:Note[],split:number,touched?:boolean,followed?:boolean,pedal?:{start:number,end:number}[],doubt?:boolean,easy?:boolean,grid?:{off:number,compound:boolean},by?:number}} Arrangement   // doubt: the beat was hard to hear; easy: made by easy.js; grid: its notes stand exactly on places of the sheet; touched: amp is how hard each key was struck, not only how sure the ear is; followed: the beats keep to the player, so a longer one means that they slow down; pedal: when the right pedal is down, s */
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -111,6 +111,16 @@ export function spellNote(p, key, chord) {
   if (Math.abs(alter) > 1) return FLAT_NAMES[pc(p)]; // a double accidental: its plain name
   return LETTERS[letter] + (alter === 1 ? '#' : alter === -1 ? 'b' : '');
 }
+
+/** 'C major', 'F# minor'. @param {{tonic:number, mode:string, sharps?:boolean}} key */
+export function keyName(key) {
+  const major = { tonic: pc(key.tonic + (key.mode === 'minor' ? 3 : 0)), mode: 'major', sharps: key.sharps };
+  const name = key.mode === 'minor' && !usesFlats(major) && major.tonic !== 0 ? spellNote(key.tonic, major) : spellRoot(key.tonic, key);
+  return `${name} ${key.mode}`;
+}
+
+/** 'C', 'F#m': as musicians write it. */
+export const shortKey = (key) => keyName(key).replace(' major', '').replace(' minor', 'm');
 
 /** Octave of a MIDI note as spelled: Cb belongs to the octave above, B# to the one below. */
 export function octaveOf(midi, name) {

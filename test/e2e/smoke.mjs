@@ -361,6 +361,30 @@ const PARTS = {
     await choose('full', 'Canon in D.musicxml');
     await page.waitForFunction((n) => document.querySelectorAll('#tx-score .vf-notehead').length === n, drawn, { timeout: TIMEOUT });
     check((await file()).notes === full.notes, 'and back');
+    // Another key: the sheet, the chart, the keyboard and the files follow, the recording stays.
+    const lit = async (t) => {
+      await page.$eval('#tx-cmp-seek', (el, at) => { el.value = String(at); for (const e of ['input', 'change']) el.dispatchEvent(new Event(e, { bubbles: true })); }, t);
+      return page.$$eval('#tx-keyboard .key.on', (els) => els.map((e) => Number(e.dataset.midi)).sort((a, b) => a - b).join());
+    };
+    const fifths = () => page.$eval('#tx-dl-xml', async (link) => Number(/<fifths>(-?\d+)/.exec(await (await fetch(link.href)).text())[1]));
+    const inKey = async (by, name) => {
+      await page.selectOption('#tx-key', String(by));
+      await page.waitForFunction((n) => document.querySelector('#tx-dl-xml').download === n, name, { timeout: TIMEOUT });
+      return page.$$eval('#tx-chart .chart-chord', (els) => els.slice(0, 5).map((e) => e.dataset.symbol).join(' '));
+    };
+    await page.click('#tx-cmp-hear label:has([value="recording"])');
+    const own = await lit(9);
+    const up = await inKey(2, 'Canon in D (in E major).musicxml');
+    check(up === 'E B C#m G#m A' && (await fifths()) === 4 && (await file()).notes === full.notes, `two semitones up: ${up}`);
+    check((await lit(9)) === own.split(',').map((m) => Number(m) + 2).join() && own.length > 0, 'the keyboard shows what was heard in this key');
+    check((await page.textContent('#tx-cmp-hint')) === 'The recording stays in its own key, D.', 'and the page says that the recording stays');
+    const down = await inKey(-2, 'Canon in D (in C major).musicxml');
+    check(down === 'C G Am Em F' && (await fifths()) === 0, `two down: ${down}`);
+    await choose('easy', 'Canon in D (easy, in C major).musicxml');
+    check((await fifths()) === 0 && (await file()).notes < full.notes, 'the easy version too');
+    await choose('full', 'Canon in D (in C major).musicxml');
+    check((await inKey(0, 'Canon in D.musicxml')) === 'D A Bm F#m G' && (await lit(9)) === own, 'and back in its own key');
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the keys fit on a phone');
     await page.click('#tx-new');
     check((await page.isVisible('#tx-example')) && (await page.isVisible('#tx-pick')), 'New song goes back to the start');
     // It cannot be fetched: said, and tried again.
@@ -1000,6 +1024,13 @@ const PARTS = {
     check((await sheet()) === moved && onOne(moved) !== onOne(before), 'moved barlines are kept');
     const divided = await changed(() => page.$eval('#tx-split', (el) => { el.value = '72'; el.dispatchEvent(new Event('change', { bubbles: true })); }));
     check(divided !== moved && onOne(divided) === onOne(moved), 'and stay when the hands are divided elsewhere');
+    const own = await page.textContent('#tx-key option:checked');
+    const inKey = await changed(() => page.selectOption('#tx-key', '-3'));
+    await page.tap('#tx-new');
+    await page.tap('.lib-open');
+    await finished();
+    check(inKey !== divided && (await sheet()) === inKey && (await page.inputValue('#tx-key')) === '-3', 'a sheet in another key is kept in it');
+    check((await page.textContent('#tx-key option:nth-child(7)')) === own, 'and still knows its own');
     // The tools work without the recording, too.
     await tools();
     const href = await page.getAttribute('#tx-dl-xml', 'href');

@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { ENTRIES } from '../src/i18n-vi.js';
 import { vietnamese } from '../src/i18n.js';
 import { LEVELS, INVERSIONS, makeQuestion, qualityLabel } from '../src/ear/drills.js';
-import { LEVELS as JAZZ, explain, jazzier, keyName, keyOfChords, readChords } from '../src/music/jazzier.js';
+import { LEVELS as JAZZ, explain, jazzier, keyOfChords, readChords } from '../src/music/jazzier.js';
 import { PLAYERS, STYLES } from '../src/band/parts.js';
 import { suggestVoicings } from '../src/music/voicings.js';
 import { CHORD_TYPES } from '../src/music/chords.js';
-import { prettySymbol } from '../src/music/theory.js';
+import { keyName, prettySymbol } from '../src/music/theory.js';
 import { describeCaptureFailure, describeMicFailure } from '../src/input/capture.js';
 
 const missing = (texts) => [...new Set(texts)].filter((t) => vietnamese(t) === null);

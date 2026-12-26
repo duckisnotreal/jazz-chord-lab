@@ -14,7 +14,7 @@ import { tapTempo } from '../analysis/tempo.js';
 import { currentChord, withMemory } from '../analysis/live.js';
 import { estimateKey } from '../music/key.js';
 import { keyAt } from '../music/key-changes.js';
-import { noteName, prettySymbol } from '../music/theory.js';
+import { noteName, prettySymbol, shortKey } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 import { createStrings } from './strings.js';
 import { tappedBeats } from '../analysis/tapped.js';
@@ -25,6 +25,7 @@ import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { easyVersion } from '../arrange/easy.js';
+import { moveKey, moveNotes, SHIFTS, transpose } from '../arrange/transpose.js';
 import { arrangeAndCheck, networkReady, readLive } from './arrange-client.js';
 import { download, within } from '../hear/download.js';
 import { OPEN } from '../account/account.js';
@@ -133,7 +134,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
     record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
-    tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), print: $('tx-print'),
+    tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), key: $('tx-key'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
   };
 
@@ -151,7 +152,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     },
   };
   const score = createScore($('tx-score'), { xml: $('tx-dl-xml'), midi: $('tx-dl-midi'), played: $('tx-dl-played'), pdf: $('tx-dl-pdf'), name: $('tx-name') }, {
-    toPlayed: () => playedMidi(state.cache?.notes ?? [], state.cache?.pedal),
+    toPlayed: () => playedMidi(heard(), state.cache?.pedal),
     onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
@@ -173,7 +174,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     captured: 0, /** listening through the microphone, not to a tab */ mic: false, /** when music was last heard */ loudAt: 0, liveBusy: false, liveDone: 0, liveHop: LIVE_HOP, closeEar: true, /** who follows the music, and its part of the chart */ follower: { ear: '', session: 0, chart: [] }, /** @type {ChordSpan[]} what was heard before that */ earlyChart: [], liveNotes: [], liveChart: [],
     runId: 0, arrangeId: 0, /** the run whose arrangement is on its way */ arranging: 0, /** the quick ear is loaded */ ready: false, slowLine: false, /** something was worked out in this session */ following: false,
     /** @type {{notes:Note[], src:{pcm:Float32Array, sr:number}, title:string, song:string, seconds:number, owner:string, before?:string, cleaned?:any}|null} song: its mark; owner: whose it is; before: which ear wrote the sheet of an earlier time */ cache: null,
-    /** @type {Arrangement|null} */ arr: null, /** the arrangement that is in "My sheets" */ kept: null, /** the visitor has changed the sheet */ byHand: false, /** @type {ChordSpan[]} */ entries: [],
+    /** @type {Arrangement|null} the song in the key that was chosen */ arr: null, /** @type {Arrangement|null} the same in its own key */ own: null, /** semitones from there to the chosen one */ by: 0, /** the arrangement that is in "My sheets" */ kept: null, /** the visitor has changed the sheet */ byHand: false, /** @type {ChordSpan[]} */ entries: [],
     /** @type {ChordSpan|null} */ heroSpan: null, selected: null,
     retry: null, /** a recording is being worked on */ working: false,
     split: DEFAULT_SPLIT, bpm: /** @type {number|undefined} */ (undefined), taps: [], tapTimer: 0,
@@ -254,7 +255,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     start: () => compare.along(),
     stop: () => compare.pause(),
     heardAt: (e) => compare.heardAt(e),
-    onTaps: (taps) => withBeat(tappedBeats(taps, state.cache.notes, state.arr) ?? state.cache.given),
+    onTaps: (taps) => withBeat(tappedBeats(taps, state.cache.notes, state.own) ?? state.cache.given),
     onAutomatic: () => withBeat(undefined),
   });
 
@@ -342,7 +343,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.arrangeId++;
     state.cache = null;
     state.file = null; // the recording, when it was uploaded
-    state.arr = null;
+    state.arr = state.own = null;
+    state.by = 0;
     state.byHand = false;
     state.entries = [];
     state.selected = null;
@@ -354,7 +356,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     barFix.clear();
     tapAlong.clear();
     score.clear();
-    $('tx-version').hidden = true;
+    offerVersions(false);
     ui.print.disabled = true;
     // The tempo set for one song means nothing for the next.
     state.bpm = undefined;
@@ -399,14 +401,14 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     if (!cache) return;
     const run = ++state.arrangeId;
     if (!cache.notes.length) {
-      state.arr = null;
+      state.arr = state.own = null;
       state.entries = [];
       renderChart([]);
       compare.clear();
       barFix.clear();
       tapAlong.clear();
       score.clear();
-      $('tx-version').hidden = true;
+      offerVersions(false);
       ui.print.disabled = true;
       offerTempos(0);
       ui.unsureNote.hidden = true;
@@ -443,8 +445,14 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
 
   /** Everything around the score for a new arrangement. moves: of its barlines, when it is opened again. */
   const present = (found, moves) => {
-    const arr = barFix.take(found, moves);
+    state.own = barFix.take(found, moves);
+    showInKey();
+  };
+  /** The same for another key. */
+  const showInKey = () => {
+    const arr = transpose(state.own, state.by);
     state.arr = arr;
+    offerKeys(state.own.key);
     state.entries = chartEntries(arr.chords);
     showResults(true);
     setStage(root.dataset.stage);
@@ -469,6 +477,34 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
   $('tx-version').addEventListener('change', () => state.arr && !state.arranging && write(state.arrangeId));
 
+  /** Full or easy, and in which key: where there is a sheet. */
+  const offerVersions = (on) => {
+    $('tx-version').hidden = $('tx-key-field').hidden = !on;
+  };
+  /** Every key; the one without a number is the key of the recording. */
+  const offerKeys = (own) => {
+    const name = (by) => prettySymbol(shortKey(moveKey(own, by))) + (by ? ` (${by > 0 ? '+' : '\u2212'}${Math.abs(by)})` : '');
+    const names = SHIFTS.map(name);
+    if (names.join() !== [...ui.key.options].map((o) => o.text).join()) ui.key.replaceChildren(...SHIFTS.map((by, i) => new Option(names[i], String(by), by === 0)));
+    ui.key.value = String(state.by);
+  };
+  ui.key.addEventListener('change', async () => {
+    state.by = Number(ui.key.value);
+    state.byHand = true;
+    if (!state.arr || state.arranging) return; // what is on its way will be in this key
+    const run = state.arrangeId;
+    showInKey();
+    await nextFrame(); // the new key is seen at once, the sheet takes a moment
+    await write(run);
+  });
+  const heardIn = { of: null, by: 0, notes: [] };
+  /** What was heard, in the key of the sheet. */
+  const heard = () => {
+    const of = state.cache?.notes ?? [];
+    if (heardIn.of !== of || heardIn.by !== state.by) Object.assign(heardIn, { of, by: state.by, notes: moveNotes(of, state.by) });
+    return heardIn.notes;
+  };
+
   /** Draw the arrangement there is; false when a newer one is on its way. */
   const write = async (run) => {
     const { arr, cache } = state;
@@ -481,8 +517,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return false;
     }
     if (run !== state.arrangeId) return false;
-    compare.show(sheet, cache.src, cache, state.file);
-    $('tx-version').hidden = false;
+    compare.show(sheet, cache.src, { notes: cache.notes, moved: heard(), pedal: cache.pedal }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
+    offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
     $('tx-score-area').dataset.ear = ear;
@@ -506,7 +542,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     const about = { name: title, seconds, bpm: Math.round(arr.bpm), ear };
-    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, given, pedal, tune: src.tune, split: state.split, bpm: state.bpm }).then(
+    library.keep(song, about, { v: SHEET, ...barFix.made, notes, close, second: second && [], cleaned, given, pedal, tune: src.tune, split: state.split, bpm: state.bpm, by: state.by || undefined }).then(
       () => {
         if (state.kept !== arr) return;
         ui.songKept.textContent = 'Kept in My sheets.';
@@ -535,8 +571,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       return;
     }
     if (run !== state.runId) return;
-    const { arr, moves = [], notes, close, second, cleaned, given, pedal, tune, split, bpm } = sheet;
+    const { arr, moves = [], notes, close, second, cleaned, given, pedal, tune, split, bpm, by = 0 } = sheet;
     state.cache = { notes, close, second, cleaned, given, pedal, src: { pcm: new Float32Array(0), sr: BP_SR, tune }, title: card.name, song: card.id, seconds: card.seconds, owner: library.owner };
+    state.by = by;
     state.split = split;
     ui.split.value = String(split);
     state.bpm = bpm;
@@ -592,7 +629,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   const redraw = async (arr, t) => {
     if (state.arranging) return;
     const run = ++state.arrangeId;
-    state.arr = arr;
+    state.own = arr;
+    state.arr = transpose(arr, state.by);
     state.byHand = true;
     if ((await write(run)) && t !== null) compare.seek(t);
   };
@@ -818,7 +856,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     const span = spanAt(t);
     if (span !== state.heroSpan) setHero(span, { showNotes: false });
     markSounding(span);
-    keyboard.highlight(written ?? state.cache.notes.filter((x) => x.start <= t && t < x.end));
+    keyboard.highlight(written ?? heard().filter((x) => x.start <= t && t < x.end));
   }
 
   // Only with a mouse: iPhones grey out MP3 files when asked for audio and video.

@@ -1,8 +1,8 @@
 // Jazzier tab (browser): type chords, get a jazzier version of each, hear both.
 import { piano } from '../audio/piano.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
-import { explain, jazzier, keyName, keyOfChords, LEVELS, readChords, voiceChords } from '../music/jazzier.js';
-import { noteName, pc, prettySymbol } from '../music/theory.js';
+import { explain, jazzier, keyOfChords, LEVELS, readChords, voiceChords } from '../music/jazzier.js';
+import { keyName, noteName, pc, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
 
 const KB_LOW = 36; // C2
