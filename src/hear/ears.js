@@ -6,13 +6,13 @@ import { cleanNotes } from '../analysis/clean.js';
 import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
-import { agreement } from './agree.js';
+import { hearsPiano } from './agree.js';
 import { hearLive, hearPiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady } from './listen.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
 const SAMPLE = 30; // s heard by both ears, to see that they agree
-const AGREE = 0.6; // share the close ear must have too; on piano it has 0.87 or more
+const SLACK = 0.1; // s
 const POCKET_AGREES = 0.4; // the pocket ear on its own; it still helps with an organ, a guitar or a band (0.5 or more)
 const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the music
 export const LIVE_SECONDS = (PIECE * HOP) / BP_SR;
@@ -123,8 +123,9 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
 
 /**
  * The close ear on a whole recording.
- * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[]}|null>} null when stopped, or when this does not sound
- *   like a piano to it (then the quick ear is better); pedal: when the right pedal is down
+ * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[], sung:boolean}|null>} null when stopped, or when this does not
+ *   sound like a piano to it (then the quick ear is better); pedal: when the right pedal is down; sung: somebody sings to it,
+ *   which is not in the notes
  */
 export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive }) {
   await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
@@ -138,7 +139,9 @@ export async function hearClosely(pcm, tune, { onProgress, shouldStop, exclusive
   const quick = await exclusive(() => detectNotes(part, undefined, { shouldStop, tune }));
   const at = from / BP_SR;
   const sure = cleanNotes(quick, { pcm: part, sr: BP_SR, tune }).map((x) => ({ ...x, start: x.start + at }));
-  return agreement(sure, close) < AGREE ? null : { notes: close, pedal: pedal.map(inTime) };
+  const near = close.filter((x) => x.start > at - SLACK && x.start < at + part.length / BP_SR + SLACK);
+  const { piano, sung } = hearsPiano(sure, near);
+  return piano ? { notes: close, pedal: pedal.map(inTime), sung } : null;
 }
 
 /** The close ear on the newest seconds; see hearLive. */

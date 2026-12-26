@@ -179,6 +179,7 @@ export const ENTRIES = [
   ['Current chord', 'Hợp âm hiện tại'],
   ['unsure', 'chưa chắc'],
   ['Exact version.', 'Bản chính xác.'],
+  ['Exact version of the piano. The singing is not on the sheet.', 'Bản chính xác của phần piano. Phần hát không có trên bản nhạc.'],
   ['First version.', 'Bản đầu tiên.'],
   ['Good version.', 'Bản tốt.'],
   ['Good version. A computer can make an even more exact one.', 'Bản tốt. Máy tính có thể làm bản chính xác hơn nữa.'],

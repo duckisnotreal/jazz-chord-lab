@@ -6,7 +6,7 @@ import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
 import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
-import { agreement } from '../src/hear/agree.js';
+import { agreement, hearsPiano } from '../src/hear/agree.js';
 import { createGuard, noticeCrash, tooMuch } from '../src/hear/ears.js';
 import { estimateTuning } from '../src/analysis/chroma.js';
 import { retune } from '../src/audio/detect.js';
@@ -115,6 +115,27 @@ test('agreement: what the quick ear is sure of, the close one should have', () =
   assert.equal(agreement(quick.map((x) => ({ ...x, amp: 0.1 })), []), 1, 'nothing sure to compare with');
   assert.equal(agreement(quick.slice(0, 3), []), 0, 'a short clip that is no piano keeps its first sheet');
   assert.equal(agreement(quick.slice(0, 3), quick.slice(4, 6)), 1, 'too few to tell');
+});
+
+test('hearsPiano: a singer is one line that the close ear leaves out; another instrument is more, or nothing else', () => {
+  const at = (midi, start, length = 0.4) => ({ midi, start, end: start + length, amp: 0.7 });
+  // a chord on every beat, and the notes in between that only the close ear hears
+  const beats = Array.from({ length: 24 }, (_, i) => i / 2);
+  const chords = beats.flatMap((t) => [at(48, t), at(55, t), at(64, t)]);
+  const inner = beats.map((t) => at(60, t + 0.25, 0.2));
+  const voice = beats.flatMap((t, i) => [at(70 + (i % 5), t + 0.1, 0.2), at(72 + (i % 4), t + 0.35, 0.15)]);
+  const piano = [...chords, ...inner];
+  assert.deepEqual(hearsPiano(chords, piano), { piano: true, sung: false });
+  assert.deepEqual(hearsPiano([...chords, ...voice], piano), { piano: true, sung: true });
+  // The singer is so loud that the quick ear hears hardly anything else.
+  assert.deepEqual(hearsPiano([...chords.slice(0, 12), ...voice], piano), { piano: true, sung: true });
+  // An organ: of each chord only one note is recognised.
+  assert.deepEqual(hearsPiano(chords, chords.filter((x) => x.midi === 48)), { piano: false, sung: false });
+  // A singer alone: next to nothing for the close ear.
+  assert.deepEqual(hearsPiano(voice, inner.slice(0, 5)), { piano: false, sung: false });
+  // Two voices and a guitar.
+  const second = voice.map((x) => ({ ...x, midi: x.midi - 4 }));
+  assert.deepEqual(hearsPiano([...chords.slice(0, 12), ...voice, ...second], piano), { piano: false, sung: false });
 });
 
 // ---- live ----
