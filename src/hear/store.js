@@ -96,3 +96,10 @@ export const graphicsRest = (tf, spare) => async () => {
     }
   }
 };
+
+/** With WebGL: wait until the graphics chip has done what it was told. What waits in its queue needs memory, too. */
+export const oldGraphicsRest = (tf) => async () => {
+  const last = tf.tidy(() => tf.zeros([32, 32]).add(1));
+  await last.data();
+  last.dispose();
+};
