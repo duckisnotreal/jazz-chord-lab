@@ -2,6 +2,7 @@
 // of the performance, with what comes before and after it, and says how likely it is on the
 // beat and how long a beat is there. beatPath then draws the likeliest row of beats through
 // all strikes, so a player who waits or hurries is followed, and one odd strike changes nothing.
+import { clickOf } from './click.js';
 import { createRecurrent } from './recurrent.js';
 
 /** @typedef {import('../arrange/arrange.js').Note} Note */
@@ -312,6 +313,70 @@ function partOf(read, part) {
   return read.parts.get(part);
 }
 
+/** What the network says about a performance: it listens to it only once. */
+function readOnce(notes, net, of) {
+  if (!said.has(of)) {
+    const read = net.read(notes);
+    read.toEnd = toLastChord(read, notes);
+    said.set(of, read);
+  }
+  return said.get(of);
+}
+
+/** How well a row of even beats fits what the network says, for each second. */
+function fitOf({ t, beat, period }, beats, gap) {
+  const N = t.length;
+  const K = PERIODS.length;
+  let sum = 0;
+  let i = 0;
+  for (const b of beats) {
+    while (i + 1 < N && Math.abs(t[i + 1] - b) <= Math.abs(t[i] - b)) i++;
+    sum += Math.max(EMPTY, beat[i] - 0.5 * ((t[i] - b) / LOOSE) ** 2);
+  }
+  const c = Math.max(0, Math.min(K - 1.001, Math.log(gap / PERIODS[0]) / Math.log(PERIODS[1] / PERIODS[0])));
+  const [low, share] = [Math.floor(c), c - Math.floor(c)];
+  for (let s = 0; s + 1 < N; s++) sum += (t[s + 1] - t[s]) * ((1 - share) * period[s * K + low] + share * period[s * K + low + 1]);
+  return sum / Math.max(1, t[N - 1] - t[0]);
+}
+
+const LOOSE = 0.025; // s: so far beside the click a strike may be
+const NEAR_TEMPO = 1.06;
+
+/**
+ * The beats of a recording that was made to a click: some of the lines of its grid. The network says which.
+ * @param {Note[]} notes
+ * @param {ReturnType<typeof createBeatNet>} net
+ * @param {{of?:object}} [opts] of = the performance the notes come from
+ * @returns {{heard:{bpm:number, beats:number[], fit:number}, at:(bpm:number)=>{bpm:number, beats:number[], fit:number}|null}|null}
+ *   heard: the best row; at: the best one at a tempo; null when nobody clicked
+ */
+export function steadyBeats(notes, net, { of = notes } = {}) {
+  const read = readOnce(notes, net, of);
+  const click = clickOf(read.t);
+  if (!click) return null;
+  const from = notes.reduce((s, x) => Math.min(s, x.start), Infinity) - NEAR;
+  const last = notes.reduce((s, x) => Math.max(s, x.end), 0);
+  const rows = new Map(); // lines from one beat to the next -> the best row
+  for (let lines = Math.max(1, Math.ceil(SHORT / click.gap)); lines * click.gap <= LONG; lines++) {
+    const gap = lines * click.gap;
+    for (let k = 0; k < lines; k++) {
+      let b = click.first + k * click.gap;
+      b += Math.ceil((from - b) / gap) * gap;
+      const beats = [];
+      for (; b < last; b += gap) beats.push(Math.round(b * 1e6) / 1e6);
+      const fit = fitOf(read, beats, gap);
+      if (!(rows.get(lines)?.fit >= fit)) rows.set(lines, { bpm: 60 / gap, beats, fit });
+    }
+  }
+  const all = [...rows.values()];
+  if (!all.length) return null;
+  const off = (row, bpm) => Math.abs(Math.log(row.bpm / bpm));
+  return {
+    heard: all.reduce((a, b) => (b.fit > a.fit ? b : a)),
+    at: (bpm) => all.filter((x) => off(x, bpm) < Math.log(NEAR_TEMPO)).sort((a, b) => off(a, bpm) - off(b, bpm))[0] ?? null,
+  };
+}
+
 /**
  * The beats of a performance as the network hears them, or null where there is too little to go by.
  * @param {Note[]} notes
@@ -322,12 +387,7 @@ function partOf(read, part) {
  *   fit, for each second of music
  */
 export function hearBeats(notes, net, { bpm, of = notes, part } = {}) {
-  let read = said.get(of);
-  if (!read) {
-    read = net.read(notes);
-    read.toEnd = toLastChord(read, notes);
-    said.set(of, read);
-  }
+  let read = readOnce(notes, net, of);
   if (part) read = partOf(read, part);
   if (read.t.length < FEWEST) return null;
   read.free ??= beatPath(read); // at the tempo it hears itself

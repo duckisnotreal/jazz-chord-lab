@@ -9,7 +9,7 @@ import { readChords } from '../music/read-chords.js';
 import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo, weighTempos } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
-import { barsSaid, hearBeats, settleTempo } from '../analysis/beat-net.js';
+import { barsSaid, hearBeats, settleTempo, steadyBeats } from '../analysis/beat-net.js';
 import { clearBeats } from '../analysis/clear-beat.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { onTime } from '../analysis/laid-back.js';
@@ -182,7 +182,11 @@ export function arrange(notes, opts = {}) {
   const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
   const { given } = opts; // somebody tapped along
   const free = given ? null : hear(opts.bpm);
-  const clear = free && !opts.bpm ? clearBeats(free, steady, hear) : { heard: free, at: hear, doubt: false };
+  const click = free && steadyBeats(steady, opts.beatNet, { of: played }); // made to a click: that settles it
+  const chosen = click && (opts.bpm ? click.at(opts.bpm) : click.heard);
+  const clear = chosen
+    ? { heard: chosen, at: click.at, doubt: false }
+    : free && !opts.bpm ? clearBeats(free, steady, hear) : { heard: free, at: hear, doubt: false };
   const heardBeats = clear.heard;
   if (given) ({ bpm, beats } = given);
   else if (heardBeats) {
