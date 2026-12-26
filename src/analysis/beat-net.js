@@ -2,7 +2,6 @@
 // of the performance, with what comes before and after it, and says how likely it is on the
 // beat and how long a beat is there. beatPath then draws the likeliest row of beats through
 // all strikes, so a player who waits or hurries is followed, and one odd strike changes nothing.
-import { clickOf } from './click.js';
 import { createRecurrent } from './recurrent.js';
 
 /** @typedef {import('../arrange/arrange.js').Note} Note */
@@ -340,41 +339,37 @@ function fitOf({ t, beat, period }, beats, gap) {
 }
 
 const LOOSE = 0.025; // s: so far beside the click a strike may be
-const NEAR_TEMPO = 1.06;
 
 /**
- * The beats of a recording that was made to a click: some of the lines of its grid. The network says which.
+ * The rows of beats that a recording made to a click may have: some of the lines of its grid.
  * @param {Note[]} notes
  * @param {ReturnType<typeof createBeatNet>} net
- * @param {{of?:object}} [opts] of = the performance the notes come from
- * @returns {{heard:{bpm:number, beats:number[], fit:number}, at:(bpm:number)=>{bpm:number, beats:number[], fit:number}|null}|null}
- *   heard: the best row; at: the best one at a tempo; null when nobody clicked
+ * @param {{gap:number, first:number}} click from clickOf
+ * @param {{of?:object, snare?:{first:number, every:number}|null}} [opts] of = the performance the notes come from; snare: from
+ *   snareOf, it strikes on beats
+ * @returns {{bpm:number, beats:number[], fit:number}[]} for each tempo the row that fits best to what the network says
  */
-export function steadyBeats(notes, net, { of = notes } = {}) {
+export function clickRows(notes, net, click, { of = notes, snare = null } = {}) {
   const read = readOnce(notes, net, of);
-  const click = clickOf(read.t);
-  if (!click) return null;
   const from = notes.reduce((s, x) => Math.min(s, x.start), Infinity) - NEAR;
   const last = notes.reduce((s, x) => Math.max(s, x.end), 0);
-  const rows = new Map(); // lines from one beat to the next -> the best row
+  const onBeat = (time, gap) => Math.abs(time - gap * Math.round(time / gap)) < click.gap / 3;
+  const rows = [];
   for (let lines = Math.max(1, Math.ceil(SHORT / click.gap)); lines * click.gap <= LONG; lines++) {
     const gap = lines * click.gap;
+    if (snare && !onBeat(snare.every, gap)) continue;
+    let best = null;
     for (let k = 0; k < lines; k++) {
-      let b = click.first + k * click.gap;
-      b += Math.ceil((from - b) / gap) * gap;
+      const start = click.first + k * click.gap;
+      if (snare && !onBeat(snare.first - start, gap)) continue;
       const beats = [];
-      for (; b < last; b += gap) beats.push(Math.round(b * 1e6) / 1e6);
-      const fit = fitOf(read, beats, gap);
-      if (!(rows.get(lines)?.fit >= fit)) rows.set(lines, { bpm: 60 / gap, beats, fit });
+      for (let b = start + Math.ceil((from - start) / gap) * gap; b < last; b += gap) beats.push(Math.round(b * 1e6) / 1e6);
+      const row = { bpm: 60 / gap, beats, fit: fitOf(read, beats, gap) };
+      if (!best || row.fit > best.fit) best = row;
     }
+    if (best && best.beats.length > 3) rows.push(best);
   }
-  const all = [...rows.values()];
-  if (!all.length) return null;
-  const off = (row, bpm) => Math.abs(Math.log(row.bpm / bpm));
-  return {
-    heard: all.reduce((a, b) => (b.fit > a.fit ? b : a)),
-    at: (bpm) => all.filter((x) => off(x, bpm) < Math.log(NEAR_TEMPO)).sort((a, b) => off(a, bpm) - off(b, bpm))[0] ?? null,
-  };
+  return rows;
 }
 
 /**

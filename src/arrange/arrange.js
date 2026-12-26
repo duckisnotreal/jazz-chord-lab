@@ -9,8 +9,10 @@ import { readChords } from '../music/read-chords.js';
 import { estimateTempo } from '../analysis/tempo.js';
 import { chooseTempo, weighTempos } from '../analysis/tempo-choice.js';
 import { findBars } from '../analysis/bars.js';
-import { barsSaid, hearBeats, settleTempo, steadyBeats } from '../analysis/beat-net.js';
-import { clearBeats } from '../analysis/clear-beat.js';
+import { barsSaid, clickRows, hearBeats, settleTempo } from '../analysis/beat-net.js';
+import { clickOf } from '../analysis/click.js';
+import { snareOf, strokes } from '../analysis/drums.js';
+import { atTempo, clearBeats, strikesOf } from '../analysis/clear-beat.js';
 import { holdBass, trackBeats } from '../analysis/beats.js';
 import { onTime } from '../analysis/laid-back.js';
 import { onTheBeat } from '../analysis/offbeat.js';
@@ -25,6 +27,8 @@ import { parts } from './parts.js';
 
 const BASS_MIN_AMP = 0.3;
 const EARLY = 0.06; // s, fingers of one chord land this far apart at most
+const NEVER = -12; // log odds that a bar begins on beat 2 or 4
+const SAME_BEAT = 0.1; // s
 const LEFT_HAND = 55; // G3
 const COMP_FLOOR = 48; // from here up, a note struck with others over a lower bass is a chord note
 const ONSET_MERGE = 0.03; // notes starting this close together share an onset
@@ -165,10 +169,11 @@ function ruleChords(notes, opts, beats, heardAll, heardTop, top) {
 /**
  * Arrange notes for two hands.
  * @param {Note[]} notes
- * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, handsNet?:any, others?:Note[][], given?:{beats:number[], bar:any, bpm:number}}} [opts] net = the
+ * @param {{split?:number, bpm?:number, heard?:Note[], net?:any, beatNet?:any, handsNet?:any, others?:Note[][], given?:{beats:number[], bar:any, bpm:number}, sound?:{pcm:Float32Array, sr:number}, snare?:{first:number, every:number}}} [opts] net = the
  *   chord network (createChordNet), beatNet = the beat network (createBeatNet), handsNet = the one for the hands (createHandsNet), heard = everything the model heard,
  *   before cleaning: faint chord notes still help to name chords, others = the same music as another ear heard it: a
- *   second opinion for the chords, given = the beat that somebody tapped, see tapped.js
+ *   second opinion for the chords, given = the beat that somebody tapped, see tapped.js, sound = the recording: drums in it
+ *   tell where the beat is, snare = what they said the last time
  * @returns {Arrangement}
  */
 export function arrange(notes, opts = {}) {
@@ -182,11 +187,15 @@ export function arrange(notes, opts = {}) {
   const look = (at) => readChords(notes, at, opts.net, opts.others, { quick: true }); // enough to choose the tempo
   const { given } = opts; // somebody tapped along
   const free = given ? null : hear(opts.bpm);
-  const click = free && steadyBeats(steady, opts.beatNet, { of: played }); // made to a click: that settles it
-  const chosen = click && (opts.bpm ? click.at(opts.bpm) : click.heard);
-  const clear = chosen
-    ? { heard: chosen, at: click.at, doubt: false }
-    : free && !opts.bpm ? clearBeats(free, steady, hear) : { heard: free, at: hear, doubt: false };
+  // A recording made to a click, and perhaps a drummer who keeps the beat in it.
+  const click = free && clickOf(strikesOf(notes).times);
+  const snare = click ? opts.snare ?? (opts.sound ? snareOf(strokes(opts.sound.pcm, opts.sound.sr), click, notes) : null) : null;
+  const rows = click ? clickRows(steady, opts.beatNet, click, { of: played, snare }) : [];
+  const drummed = snare && rows.length ? rows.reduce((a, b) => (b.fit > a.fit ? b : a)) : null;
+  const typed = opts.bpm && atTempo(rows, opts.bpm);
+  const clear = drummed || typed
+    ? { heard: typed || drummed, at: (at) => atTempo(rows, at), doubt: false }
+    : free && !opts.bpm ? clearBeats(free, steady, hear, rows) : { heard: free, at: hear, doubt: false };
   const heardBeats = clear.heard;
   if (given) ({ bpm, beats } = given);
   else if (heardBeats) {
@@ -244,6 +253,8 @@ export function arrange(notes, opts = {}) {
   }
 
   const { melody, voicing, bass } = parts(steady, split, opts.handsNet);
-  const bars = given ? { beats, bar: given.bar } : findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, heardBeats ? barsSaid(played) : null);
-  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given), doubt: clear.doubt };
+  const said = heardBeats ? barsSaid(played) : null;
+  const onSnare = (t) => Math.abs(t - snare.first - snare.every * Math.round((t - snare.first) / snare.every)) < SAME_BEAT; // beat 2 or 4
+  const bars = given ? { beats, bar: given.bar } : findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, drummed && !given ? (t) => (onSnare(t) ? NEVER : said(t)) : said);
+  return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given), doubt: clear.doubt, ...(snare ? { snare: { first: snare.first, every: snare.every } } : {}) };
 }
