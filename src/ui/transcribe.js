@@ -7,7 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { createSingerCheck } from '../hear/singing.js';
+import { createSingerCheck, heardTwice } from '../hear/singing.js';
 import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
@@ -530,14 +530,22 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     return true;
   };
 
+  /** Whether a kept sheet was changed by hand: its beat, bars, hands or key. When it cannot be opened, it may have been. */
+  const byHandBefore = (song) => library.open(song).then(
+    ({ given, bpm, moves, split, by }) => Boolean(given || bpm || moves?.length || by || (split ?? DEFAULT_SPLIT) !== DEFAULT_SPLIT),
+    () => true,
+  );
+
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
+  const keep = async (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
     state.kept = arr;
     if (example || owner !== library.owner) return; // someone else has logged in since
-    // The same recording again: the sheet from before may be put right by hand. It gives way to a better ear, or to
-    // changes by hand now, but never to a worse ear.
+    // The same recording again: the sheet from before gives way to a better ear, but never to a worse one. By the same
+    // ear it is written anew, as the site has learned since, unless it was put right by hand.
     const better = EARS.indexOf(ear) - EARS.indexOf(before);
-    if (before && library.get(song) && (better < 0 || (!better && !state.byHand))) {
+    const stays = before && library.get(song) && (better < 0 || (!better && !state.byHand && (await byHandBefore(song))));
+    if (state.kept !== arr) return;
+    if (stays) {
       ui.songKept.textContent = 'Your earlier sheet of this song stays in My sheets.';
       ui.songKept.hidden = false;
       return;
@@ -739,6 +747,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
        * corrected by the pocket ear, which listens at the same time.
        */
       let corrected = false; // by the pocket ear
+      let best = null; // what it heard
       const together = async () => {
         let done = null; // 0..1
         let began = 0;
@@ -789,6 +798,21 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (notes) await show(notes, true, { second: light });
         else if (!shown) await show(light, false);
         corrected = Boolean(notes);
+        best = notes;
+      };
+      /** Somebody sings: the small ears once more, on the piano without the singer and the band. What they hear both times stays. */
+      const cleanUp = async () => {
+        if (!corrected || sound === pcm22) return;
+        const began = performance.now();
+        const say = (f) => onItsWay(f, f ? ((performance.now() - began) * (1 - f)) / f / 60_000 : 1);
+        say(0);
+        const alone = await onlyInstruments(pcm22, { way: 'piano', shouldStop: stale, onProgress: (f) => say(f * 0.4) });
+        if (!alone || stale()) return;
+        const quick = await exclusive(() => detectNotes(alone, (f) => say(0.4 + f * 0.2), { shouldStop: stale, tune }));
+        if (stale()) return;
+        const pocket = await hearInPocket(alone, tune, { shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
+        const again = stale() ? null : await pocket?.correct(quick, 0);
+        if (again && !stale()) await show(heardTwice(best, again), true, { second: light });
       };
 
       let first = false; // the first version is on the page
@@ -837,6 +861,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         else heardBy(corrected ? 'Good version without the singing. A computer can make an even more exact one.' : 'First version without the singing. A computer can make a more exact one.');
       };
       if (wait > TOO_LONG) {
+        await cleanUp().catch(() => {}); // or the sheet stays as it is
+        if (stale()) return run;
         finish();
         needsMore();
         return run;
@@ -873,6 +899,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       if (close) await show(close.notes, true, { pedal: close.pedal });
       else {
         if (!corrected && !careful) await together();
+        if (!stale()) await cleanUp().catch(() => {});
         if (stale()) return run;
         finish(); // the pocket ear may have had nothing to add
       }
