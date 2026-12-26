@@ -96,6 +96,20 @@ function createLooker(tf, weights, smooth = false) {
 const LOADING = 0.3; // of the time a network takes
 const FULL = 255;
 
+/** The networks for what is wanted: that one first, then those for everything else there is. */
+const WAYS = {
+  instruments: ['voice-model'], // all but the singer
+  piano: ['parts/rest'], // no singer, no bass and no drums
+  'only piano': ['parts/rest', 'parts/voice', 'parts/drums', 'parts/bass'], // cleaner, and four times as long
+};
+
+/**
+ * @param {keyof typeof WAYS} way
+ * @param {(folder:string, report:(f:number)=>void)=>Promise<Weights>} loadModel
+ * @returns {Network[]}
+ */
+export const networksFor = (way, loadModel) => WAYS[way].map((folder) => ({ load: (report) => loadModel(folder, report), smooth: folder.startsWith('parts/') }));
+
 /**
  * What the first network listens for, out of a recording. With more networks each place is shared out between what all of
  * them hear, which is cleaner. One after the other: a phone has no room for all of them at once.

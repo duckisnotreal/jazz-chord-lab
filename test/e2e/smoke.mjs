@@ -754,12 +754,13 @@ const PARTS = {
       };
     };
     // A stand-in for the full piano model: the first time it writes some of the singing down as well.
+    // It cannot take the voice out on its graphics chip: the worker of the small ears does that.
     const twice = (page) => page.route(/hear-worker\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: `let round = 0;
       const chords = [[38, 53, 57, 60, 64, 76], [43, 53, 59, 64, 69, 74], [36, 52, 55, 59, 62, 76]];
       const piano = Array.from({ length: 6 }, (_, i) => chords[i % 3].map((midi) => ({ midi, start: 2 * i, end: 2 * i + 1.9, amp: 0.6 }))).flat();
       const sung = [69, 71, 72, 69, 67, 65].map((midi, i) => ({ midi, start: 0.55 + 0.7 * i, end: 0.6 + 0.7 * i, amp: 0.4 }));
       const both = [...piano, ...sung].sort((a, b) => a.start - b.start);
-      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage({ id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
+      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(type === 'separate' ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
     const [without, played, failed, exact] = await Promise.all([
       song('sung.wav'),
       song('ii-v-i.wav'),
