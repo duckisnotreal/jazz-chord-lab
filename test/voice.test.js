@@ -53,6 +53,9 @@ test('createSingerCheck: a string stands still, also in a trill; a voice tremble
   assert.ok(check(voice).moving > 0.1);
   assert.equal(check(held, held, held, voice).sings, true, 'only in a part of the song');
   assert.equal(check(voice.slice(0, 50)).sings, false, 'too short to tell');
+  assert.equal(check(voice).surely, false, 'a few seconds are not enough to stop listening');
+  assert.equal(check(...Array(12).fill(voice)).surely, true);
+  assert.equal(check(...Array(12).fill(held)).surely, false);
   assert.equal(check(held, held.map((b) => b + 1)).moving, 0, 'from one stretch to the next nothing goes on');
 });
 

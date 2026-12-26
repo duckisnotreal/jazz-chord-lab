@@ -8,6 +8,7 @@ const CLEAR = 0.25; // strength of a tone that counts
 const NEAR = 2; // lines: from one moment to the next it is still the same tone
 const SINGS = 0.0035; // share of moments in which a tone moves: most pianos 0 to 0.002, a soft singer 0.005, others 0.01 to 0.03
 const FEW = 100; // moments
+const MANY = 4000; // the tones of about 20 s
 const LITTLE = 0.02; // of the sound
 
 /** Collects what the quick ear follows. */
@@ -33,6 +34,10 @@ export function createSingerCheck() {
     /** The share of moments in which a tone has moved to another line. */
     get moving() {
       return steps < FEW ? 0 : moves / steps;
+    },
+    /** So clear that the rest of the recording need not be heard for it. */
+    get surely() {
+      return steps > MANY && moves / steps > 2 * SINGS;
     },
     /** Three of 16 concert pieces with many trills are taken for singing too: see voiceWasThere. */
     get sings() {

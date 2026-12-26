@@ -695,19 +695,22 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       };
       let light = null; // what the quick ear heard
       let sound = pcm22; // what the small ears listen to: without the voice, when somebody sings
-      const quickEar = (pcm, onLines) => exclusive(() =>
+      const quickEar = (pcm, singer) => exclusive(() =>
         detectNotes(
           pcm,
           (f) => {
             if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
           },
-          { shouldStop: stale, tune, onLines },
+          { shouldStop: () => stale() || Boolean(singer?.surely), tune, onLines: singer?.take },
         ),
       );
       /** @returns {Promise<boolean>} whether it had to find out what is left without a singer: until then `sound` is null */
       const listenQuickly = async () => {
         const singer = createSingerCheck();
-        const heard = await quickEar(pcm22, singer.take);
+        const heard = await quickEar(pcm22, singer).catch((err) => {
+          if (stale() || !singer.surely) throw err;
+          return null; // it would only write the singing down as well
+        });
         const sung = !stale() && singer.sings;
         if (sung) {
           sound = null;
@@ -717,7 +720,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           }).catch(() => null); // then with it
           sound = left ?? pcm22;
         }
-        light = sound === pcm22 || stale() ? heard : await quickEar(sound);
+        light = stale() || (heard && sound === pcm22) ? heard : await quickEar(sound);
         return sung;
       };
       const quickly = async () => {
