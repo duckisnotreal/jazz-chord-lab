@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BINS, FRAMES, filtered } from '../src/hear/voice.js';
-import { createSingerCheck, notSung, voiceWasThere } from '../src/hear/singing.js';
+import { createSingerCheck, heardTwice, voiceWasThere } from '../src/hear/singing.js';
 import { unpackWeights } from '../src/hear/weights.js';
 
 const SR = 22050;
@@ -23,6 +23,14 @@ test('filtered: a tone that is taken out is gone, and the other one stays', asyn
   const [low, high] = [tone(440, 4), tone(2500, 4)];
   const out = await filtered(mix(low, high), async () => Float32Array.from({ length: FRAMES * BINS }, (_, i) => (((i % BINS) * SR) / 2 / BINS > 1200 ? 0 : 1)));
   assert.ok(far(out.subarray(SR / 2, 3 * SR), low.subarray(SR / 2, 3 * SR)) < 0.002);
+});
+
+test('filtered: a look that only wants to see it changes nothing and is told which picture it is', async () => {
+  const pcm = tone(440, 20);
+  const numbers = [];
+  const out = await filtered(pcm, async (_, k) => (numbers.push(k), null));
+  assert.deepEqual(numbers, numbers.map((_, i) => i));
+  assert.ok(numbers.length > 1 && out.length === pcm.length && out.every((v) => v === 0));
 });
 
 test('filtered: the picture shows how loud each tone is, and Stop stops', async () => {
@@ -65,23 +73,16 @@ test('voiceWasThere: when next to nothing was taken out, nobody sang', () => {
   assert.equal(voiceWasThere(mix(piano, tone(400, 1)), piano), true);
 });
 
-test('notSung: what is heard only together with the singer is the singer, unless it lasts and its sound is all still there', () => {
-  const key = (midi) => 440 * 2 ** ((midi - 69) / 12);
-  const note = (midi, start, long) => ({ midi, start, end: start + long, amp: 0.5 });
-  const [low, high, voice] = [tone(key(48), 4), tone(key(60), 4), tone(key(70), 4)];
-  const left = mix(low, high);
-  const pcm = mix(left, voice);
-  const [bass, chord, sung, tiny, soft] = [note(48, 1, 0.5), note(60, 1, 0.5), note(70, 2, 0.6), note(70, 2.5, 0.04), note(60, 3, 0.05)];
-  const all = [bass, chord, sung, tiny, soft];
-  assert.deepEqual(notSung(all, [{ midi: 48, start: 1.02 }], pcm, left), [bass, chord], 'the chord was missed the second time, but it is there');
-  assert.deepEqual(notSung(all, [{ midi: 48, start: 1.02 }, { midi: 60, start: 3.01 }], pcm, left), [bass, chord, soft], 'heard again: also when it is short');
-  assert.deepEqual(notSung(all, all, pcm, left), all);
-  // A recording that is a quarter tone sharp.
-  const sharp = (midi) => tone(key(midi) * 1.03, 4);
-  assert.deepEqual(notSung([chord, sung], [], mix(sharp(60), sharp(70)), sharp(60), 1.03), [chord]);
+test('heardTwice: what is heard only together with the singer is not the piano, but the bass of a chord stays', () => {
+  const note = (midi, start) => ({ midi, start, end: start + 0.5, amp: 0.5 });
+  const [bass, chord, late, sung] = [note(41, 1), note(60, 1), note(64, 1), note(70, 2)];
+  const all = [bass, chord, late, sung];
+  assert.deepEqual(heardTwice(all, [{ midi: 60, start: 1.03 }, { midi: 64, start: 1.2 }, { midi: 71, start: 2 }]), [bass, chord]);
+  assert.deepEqual(heardTwice(all, all), all);
+  assert.deepEqual(heardTwice(all, []), [bass]);
 });
 
-for (const folder of ['voice-model', 'singer-model']) test(`vendor/${folder}: every table of the network is there`, () => {
+for (const folder of ['voice-model', 'parts/rest', 'parts/voice', 'parts/drums', 'parts/bass']) test(`vendor/${folder}: every table of the network is there`, () => {
   const at = new URL(`../vendor/${folder}/`, import.meta.url);
   const index = JSON.parse(readFileSync(new URL('weights.json', at), 'utf8'));
   const file = readFileSync(new URL('weights.bin', at));

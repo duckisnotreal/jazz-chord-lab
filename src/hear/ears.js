@@ -7,8 +7,8 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests, withoutVoice } from './listen.js';
-import { createSingerCheck, notSung, voiceWasThere } from './singing.js';
+import { hearLive, hearPiano, leave, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -155,13 +155,13 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   if (!sung && !singer.sings && pcm.length > 3 * SAMPLE * BP_SR) for (const place of ELSEWHERE) await quickly(place, SHORTLY);
   const heard = { notes: close, pedal: pedal.map(inTime), sung };
   if (!sung && !singer.sings) return heard;
-  // Once more without the singer: what is heard both times is the piano.
-  const left = await onlyInstruments(pcm, { both: true, onProgress: onVoice, shouldStop }).catch(() => null);
+  // Once more without the singer and the band: what is heard both times is the piano.
+  const left = await onlyInstruments(pcm, { way: 'only piano', onProgress: onVoice, shouldStop }).catch(() => null);
   if (isPhone()) pocketRests();
   if (!left || shouldStop()) return heard;
   const again = await listen(left, onAgain).catch(() => ({ notes: null }));
   if (!again.notes) return heard;
-  return { notes: notSung(close, again.notes.map(inTime), pcm, left, tune), pedal: again.pedal.map(inTime), sung: true };
+  return { notes: heardTwice(close, again.notes.map(inTime)), pedal: again.pedal.map(inTime), sung: true };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
@@ -186,16 +186,15 @@ export function warmPocket(onLoading = () => {}) {
 /**
  * The recording without the singer.
  * @param {Float32Array} pcm at BP_SR
- * @param {{both?:boolean, onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on both: with both networks, cleaner and
- *   twice as long; the small ears hear no difference
+ * @param {{way?:'instruments'|'piano'|'only piano', onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on way: all the
+ *   instruments, or the piano without the band; the last way is the cleanest and takes the longest
  * @returns {Promise<Float32Array|null>} null when nobody sang, or when it was stopped
  */
-export async function onlyInstruments(pcm, { both, onProgress = () => {}, shouldStop }) {
+export async function onlyInstruments(pcm, { way = 'instruments', ...on }) {
   if (guards.pocket.tooMuch(Date.now())) return null; // it runs in the same worker
-  const { pcm: left } = await guards.pocket.run(() => withoutVoice(pcm, { both, onLoading: (f) => onProgress(f * LOADING), onProgress: (f) => onProgress(LOADING + f * (1 - LOADING)), shouldStop }));
+  const { pcm: left } = await guards.pocket.run(() => leave(pcm, way, on));
   return left && voiceWasThere(pcm, left) ? left : null;
 }
-const LOADING = 0.3; // of the way, the first time
 
 /**
  * The pocket ear on a whole recording.
@@ -203,16 +202,16 @@ const LOADING = 0.3; // of the way, the first time
  * @param {number} tune
  * @param {{onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean}} on
  * @returns {Promise<{correct:(light:Note[]) => Promise<Note[]|null>}|null>} null when stopped. correct: the notes that were
- *   played, given all that the quick ear heard; null when the two do not hear the same music
+ *   played, given all that the quick ear heard; null when the two do not hear the same music, see agree
  */
 export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
   await warmPocket(onLoading);
   const { heard } = await guards.pocket.run(() => pocketHear(pcm, tune, on));
   if (!heard) return null;
   return {
-    async correct(light) {
+    async correct(light, agree = POCKET_AGREES) {
       const { notes, agrees } = await pocketNotes(heard, light);
-      return agrees < POCKET_AGREES ? null : notes;
+      return agrees < agree ? null : notes;
     },
   };
 }

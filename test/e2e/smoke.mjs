@@ -731,6 +731,8 @@ const PARTS = {
   async singing({ base, open, check }) {
     const song = async (file, before = async () => {}, { model = false, ear = 'pocket' } = {}) => {
       const page = await open({ model, context: { ...devices['Pixel 7'] } });
+      const parts = new Set();
+      page.context().on('request', (r) => { const part = /vendor\/(voice-model|parts\/\w+)\/weights\.bin/.exec(r.url()); if (part) parts.add(part[1]); });
       await before(page);
       await page.goto(`${base}/#transcribe`);
       await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
@@ -748,6 +750,7 @@ const PARTS = {
         strikes: (xml.match(/<note>(?:(?!<\/note>).)*<pitch>(?:(?!<\/note>).)*/gs) ?? []).filter((x) => !x.includes('<tie type="stop"')).length,
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
         again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
+        parts: [...parts].sort().join(' '),
       };
     };
     // A stand-in for the full piano model: the first time it writes some of the singing down as well.
@@ -766,6 +769,8 @@ const PARTS = {
     check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
     check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
     check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
+    check(without.parts === 'parts/rest voice-model', `the small ears listen to it twice, without the voice and without the band (${without.parts})`);
+    check(exact.parts.startsWith('parts/bass parts/drums parts/rest parts/voice') && !played.parts, `the full model gets the cleanest sound, and nothing is loaded for a piano alone (${exact.parts})`);
     check(exact.out && exact.again && exact.ear === 'Exact version of the piano. The singing is not on the sheet.', `the full model listens once more without the voice (${exact.ear})`);
     check(exact.strikes === 36, `and what it heard only with the singer is not on the sheet (${exact.strikes} notes)`);
     check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');

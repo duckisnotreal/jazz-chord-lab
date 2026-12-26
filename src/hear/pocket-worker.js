@@ -1,13 +1,13 @@
 // Module worker of the pocket ear: the piano model that runs on the processor
 // of any phone. It keeps what it heard until the quick ear is ready too. When
-// somebody sings, it takes the voice out of the recording first.
+// somebody sings, it takes the voice and the band out of the recording first.
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
-import { createVoiceRemover } from './voice.js';
+import { separate } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
 const JUDGE = 3; // version of judge.json: a browser may still keep an older one
@@ -52,6 +52,13 @@ const breathe = () => new Promise((resolve) => setTimeout(resolve));
 let stopped = 0; // jobs up to this id are no longer wanted
 let last = null; // {id, heard, tune}: only the newest recording is kept
 
+/** The networks for what is wanted: that one first, then those for everything else there is. */
+const WAYS = {
+  instruments: ['voice-model'], // all but the singer
+  piano: ['parts/rest'], // no singer, no bass and no drums
+  'only piano': ['parts/rest', 'parts/voice', 'parts/drums', 'parts/bass'], // cleaner, and four times as long
+};
+
 const jobs = {
   async ready(_, post) {
     await getModel((f) => post({ loading: f }));
@@ -71,27 +78,16 @@ const jobs = {
     last = { id, heard, tune };
     return { heard: id };
   },
-  /** The recording without the singer. both: with the second network, which is cleaner and takes twice as long */
-  async instruments({ id, pcm, both }, post) {
-    const folders = ['voice-model', ...(both ? ['singer-model'] : [])];
-    const loaded = folders.map(() => 0);
-    const [tf, ...weights] = await Promise.all([getEngine(), ...folders.map((folder, i) => loadModel(folder, (f) => {
-      loaded[i] = f;
-      post({ loading: loaded.reduce((a, b) => a + b, 0) / loaded.length });
-    }))]);
-    const remover = createVoiceRemover(tf, ...weights);
-    try {
-      const left = await remover.instruments(pcm, {
-        onProgress: (f) => post({ progress: f }),
-        shouldStop: async () => {
-          await breathe();
-          return id <= stopped;
-        },
-      });
-      return { pcm: left };
-    } finally {
-      remover.dispose(); // a phone needs its memory for the ears
-    }
+  /** What is left of a recording. @param {{way:keyof typeof WAYS}} job */
+  async separate({ id, pcm, way }, post) {
+    const left = await separate(await getEngine(), pcm, WAYS[way].map((folder) => ({ load: (report) => loadModel(folder, report), smooth: folder.startsWith('parts/') })), {
+      onProgress: (f) => post({ progress: f }),
+      shouldStop: async () => {
+        await breathe();
+        return id <= stopped;
+      },
+    });
+    return { pcm: left };
   },
   async notes({ heard: id, light }) {
     if (last?.id !== id) throw new Error('This recording is no longer known');

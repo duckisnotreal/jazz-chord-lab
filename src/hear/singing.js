@@ -57,56 +57,19 @@ export function voiceWasThere(pcm, left) {
   return gone > LITTLE * all;
 }
 
-const SR = 22050; // of the recordings here
 const AGAIN = 0.05; // s: the same strike
-const LASTS = 0.12; // s
-const STAYS = 0.8; // of its sound
-const STRIKE = 0.01; // s after which a string sounds
-const WINDOW = 2048; // samples
-const PARTIALS = 4;
-const HIGH = 8000; // Hz
-
-const hann = Float32Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW));
-
-/** How strong a tone is in a recording, from a sample on. */
-function strength(pcm, hz, from) {
-  const turn = (2 * Math.PI * hz) / SR;
-  let re = 0;
-  let im = 0;
-  for (let i = 0; i < WINDOW; i++) {
-    const v = (pcm[from + i] ?? 0) * hann[i];
-    re += v * Math.cos(turn * i);
-    im += v * Math.sin(turn * i);
-  }
-  return re * re + im * im;
-}
-
-/** How much of a note's sound is still there without the singer, 0..1. @param {{midi:number, start:number}} note */
-function stays({ midi, start }, pcm, left, tune) {
-  const hz = 440 * tune * 2 ** ((midi - 69) / 12);
-  const from = Math.round((start + STRIKE) * SR);
-  let [all, now] = [0, 0];
-  for (let k = 1; k <= PARTIALS && k * hz < HIGH; k++) {
-    all += strength(pcm, k * hz, from);
-    now += strength(left, k * hz, from);
-  }
-  return all ? now / all : 1;
-}
+const DEEP = 48; // C3: below it hardly anybody sings, and a chord needs its bass
 
 /**
- * The full piano model writes some singing down as well, mostly as tiny notes. So it has listened twice, the second time
- * without the singer. What it hears both times is the piano. What it hears only with the singer is the singer, unless it
- * is a note of some length whose sound is all still there.
- * @template {{midi:number, start:number, end:number}} T
- * @param {T[]} notes of the recording
- * @param {{midi:number, start:number}[]} again of the recording without the singer
- * @param {Float32Array} pcm at 22050 Hz
- * @param {Float32Array} left the same without the singer
- * @param {number} [tune] the pitch of the recording, see detectNotes
+ * An ear writes some singing down as well, and notes of the band. So it has listened twice, the second time to what is left
+ * without them. What it hears both times is the piano. The networks give low notes of a piano to the bass: those stay.
+ * @template {{midi:number, start:number}} T
+ * @param {T[]} notes of the recording, or of the recording without the singer
+ * @param {{midi:number, start:number}[]} again of the piano alone
  * @returns {T[]}
  */
-export function notSung(notes, again, pcm, left, tune = 1) {
+export function heardTwice(notes, again) {
   const strikes = new Map();
   for (const y of again) (strikes.get(y.midi) ?? strikes.set(y.midi, []).get(y.midi)).push(y.start);
-  return notes.filter((x) => strikes.get(x.midi)?.some((t) => Math.abs(t - x.start) < AGAIN) || (x.end - x.start >= LASTS && stays(x, pcm, left, tune) > STAYS));
+  return notes.filter((x) => x.midi < DEEP || strikes.get(x.midi)?.some((t) => Math.abs(t - x.start) < AGAIN));
 }

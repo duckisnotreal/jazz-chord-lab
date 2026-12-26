@@ -1,7 +1,8 @@
-// Make vendor/voice-model and vendor/singer-model, which take a singer out of a recording, from Spleeter (Deezer, MIT): its
-// two networks for "2 stems", one hears the instruments and one the singer. In one channel instead of two, batch
-// normalisation folded into two numbers, large tables in 8 bits. Run: node scripts/pack-voice-model.mjs <folder of the checkpoint>
-//   https://github.com/deezer/spleeter/releases/download/v1.4.0/2stems.tar.gz
+// Make the networks that take a singer and a band out of a recording, from Spleeter (Deezer, MIT). Of its two networks for
+// "2 stems" the one that hears the instruments: vendor/voice-model. And its four networks for "4 stems": vendor/parts. In
+// one channel instead of two, batch normalisation folded into two numbers, large tables in 8 bits.
+// Run: node scripts/pack-voice-model.mjs <folder of the checkpoint for 2 stems> <the same for 4 stems>
+//   https://github.com/deezer/spleeter/releases/download/v1.4.0/2stems.tar.gz and 4stems.tar.gz
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,7 +78,7 @@ export function readCheckpoint(dir) {
   return tables;
 }
 
-/** One of the networks. The second (which = 1): conv2d_7 to _13, conv2d_transpose_6 to _11, batch_normalization_12 to _23. */
+/** One of the networks of a checkpoint. The second (which = 1): conv2d_7 to _13, conv2d_transpose_6 to _11, batch_normalization_12 to _23. */
 export function chosen(all, which) {
   const out = {};
   const numbered = (name, i) => (i ? `${name}_${i}` : name);
@@ -103,8 +104,9 @@ export function chosen(all, which) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const all = readCheckpoint(process.argv[2]);
-  for (const [which, folder] of ['singer-model', 'voice-model'].entries()) {
+  const [two, four] = process.argv.slice(2).map(readCheckpoint);
+  const networks = [[two, 1, 'voice-model'], ...['voice', 'drums', 'bass', 'rest'].map((part, i) => [four, i, `parts/${part}`])];
+  for (const [all, which, folder] of networks) {
     const to = new URL(`../vendor/${folder}/`, import.meta.url);
     mkdirSync(to, { recursive: true });
     const { index, bytes } = pack(chosen(all, which));
