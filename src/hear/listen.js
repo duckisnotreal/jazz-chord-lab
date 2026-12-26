@@ -111,7 +111,7 @@ export function pocketHear(pcm, tune, on) {
 /**
  * What is left of a recording without a singer, or without the band as well.
  * @param {Float32Array} pcm mono at 22050 Hz; it is copied
- * @param {'instruments'|'piano'|'only piano'} way see WAYS in voice.js
+ * @param {'instruments'|'piano'|'only piano'|'bass'} way see WAYS in voice.js
  * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on
  * @returns {Promise<{pcm:Float32Array|null}>} null when stopped
  */
@@ -120,10 +120,14 @@ export function leave(pcm, way, on) {
   return askPocket({ type: 'separate', pcm: copy, way }, [copy.buffer], on);
 }
 
-/** Only the piano of a recording, as clean as it gets: on the graphics chip, with the engine of the piano model. */
-export function onlyThePiano(pcm, { engine, phone, ...on }) {
+/**
+ * One part of a recording, as clean as it gets: on the graphics chip, with the engine of the piano model.
+ * @param {Float32Array} pcm mono at 22050 Hz; it is copied
+ * @param {'rest'|'bass'} part the rest is the piano
+ */
+export function onlyPart(pcm, part, { engine, phone, ...on }) {
   const copy = pcm.slice();
-  return ask({ type: 'piano', pcm: copy, engine, phone }, [copy.buffer], on);
+  return ask({ type: 'part', pcm: copy, part, engine, phone }, [copy.buffer], on);
 }
 
 /** What `leave` does, by the engine of the piano model. */

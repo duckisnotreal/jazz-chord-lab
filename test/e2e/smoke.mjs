@@ -760,7 +760,7 @@ const PARTS = {
       const piano = Array.from({ length: 6 }, (_, i) => chords[i % 3].map((midi) => ({ midi, start: 2 * i, end: 2 * i + 1.9, amp: 0.6 }))).flat();
       const sung = [69, 71, 72, 69, 67, 65].map((midi, i) => ({ midi, start: 0.55 + 0.7 * i, end: 0.6 + 0.7 * i, amp: 0.4 }));
       const both = [...piano, ...sung].sort((a, b) => a.start - b.start);
-      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(['piano', 'separate'].includes(type) ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
+      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(['part', 'separate'].includes(type) ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
     const [without, played, failed] = await Promise.all([
       song('sung.wav'),
       song('ii-v-i.wav'),
@@ -913,6 +913,91 @@ const PARTS = {
     });
     check(pitches >= 7, `the melody is on the sheet (${pitches} notes)`);
     check(marks.length === 1, `the sheet says how loud it is played (${marks})`);
+  },
+
+  /** The part of the bass player, on a phone: from a recording with a recorded bass in it, and from one without. */
+  async bass({ base, open, check, say }) {
+    const line = [38, 45, 43, 47, 36, 43, 40, 45, 38, 45, 43, 47, 36, 43, 36];
+    const page = await open({ context: { ...devices['Pixel 7'] } });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    const upload = (name, withBass) => page.evaluate(async ([name, line]) => {
+      const { createMix, loadSounds, strike } = await import('/src/band/player.js');
+      const sr = 22050;
+      const ctx = new OfflineAudioContext(1, 17 * sr, sr);
+      const mix = createMix(ctx);
+      const [piano, bass, drums] = await Promise.all(['piano', 'bass', 'drums'].map((id) => loadSounds(ctx, id)));
+      const chords = [[53, 57, 60, 64], [53, 59, 64, 69], [52, 55, 59, 62], [52, 55, 61, 67]];
+      for (let bar = 0; bar < 8; bar++) for (const midi of chords[bar % 4]) strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.4 }, 0.3 + 2 * bar, 1.8);
+      line.forEach((midi, i) => strike(ctx, mix, bass, { id: 'bass', midi, amp: 0.8 }, 0.3 + i, 0.9));
+      for (let i = 0; line.length && i < 30; i++) strike(ctx, mix, drums, { id: 'drums', midi: i % 2 ? 42 : 51, amp: 0.25 }, 0.3 + i / 2, 0.2);
+      const x = (await ctx.startRendering()).getChannelData(0);
+      const { wav } = await import('/test/e2e/wav.js');
+      const files = new DataTransfer();
+      files.items.add(new File([wav(x, sr)], `${name}.wav`, { type: 'audio/wav' }));
+      const input = document.querySelector('#tx-file');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, [name, withBass ? line : []]);
+    const ready = () => page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score svg') && document.querySelector('#tx-status').hidden, null, { timeout: TIMEOUT });
+    const file = (id) => page.$eval(id, async (link) => ({ name: link.download, bytes: [...new Uint8Array(await (await fetch(link.href)).arrayBuffer())] }));
+    const text = async () => { const { name, bytes } = await file('#tx-dl-xml'); return { name, xml: Buffer.from(bytes).toString() }; };
+    const named = (name) => page.waitForFunction((n) => document.querySelector('#tx-dl-xml').download === n && document.querySelector('#tx-status').hidden, name, { timeout: TIMEOUT });
+    const choose = (version) => page.click(`#tx-version label:has([value="${version}"])`);
+    await upload('Trio', true);
+    await ready();
+    const full = await text();
+    const began = Date.now();
+    await choose('bass');
+    await page.waitForFunction(() => /^Taking the bass out \d+%$/.test(document.querySelector('#tx-status-text').textContent), null, { timeout: 20_000 });
+    check((await page.textContent('#tx-score-heading')) === 'Piano score', 'the piano sheet stays until the bass is there');
+    await named('Trio (bass).musicxml');
+    say(`the bass took ${Math.round((Date.now() - began) / 1000)} s`);
+    const { xml } = await text();
+    const midis = [...xml.matchAll(/<step>(\w)<\/step>(?:<alter>(-?\d)<\/alter>)?<octave>(\d)<\/octave><\/pitch><duration>\d+<\/duration>(?!<tie type="stop")/g)].map(([, step, alter, octave]) => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[step] + Number(alter ?? 0) + 12 * octave);
+    const right = line.filter((midi) => { const i = midis.indexOf(midi); if (i >= 0) midis.splice(i, 1); return i >= 0; }).length;
+    check(right >= 13 && midis.length <= 2, `the line of the bass is on the sheet (${right} of ${line.length} notes, ${midis.length} others)`);
+    check(!xml.includes('<staves>') && (xml.match(/<measure /g) ?? []).length === (full.xml.match(/<measure /g) ?? []).length, 'on one staff, with the bars of the piano sheet');
+    check((await page.textContent('#tx-score-heading')) === 'Bass score', 'and it is called so');
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the three versions fit on a phone');
+    const [written, played] = [await file('#tx-dl-midi'), await file('#tx-dl-played')];
+    check(written.name === 'Trio (bass).mid' && played.name === 'Trio (bass, as played).mid' && [written, played].every(({ bytes }) => bytes.some((v, i) => v === 0xc0 && bytes[i + 1] === 32)), `the files are for a bass, too (${played.name})`);
+    // It is played on a bass.
+    const sounds = [];
+    page.on('request', (r) => /vendor\/(band\/bass|piano\/\d)/.test(r.url()) && sounds.push(/vendor\/(band\/bass|piano)/.exec(r.url())[1]));
+    await page.click('#tx-cmp-play');
+    await page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 1.2, null, { timeout: 20_000 });
+    check(sounds.length > 0 && sounds.every((x) => x === 'band/bass'), `with recorded notes of a bass (${sounds.length})`);
+    const lit = await page.$$eval('#tx-keyboard .key.on', (els) => els.map((e) => Number(e.dataset.midi)));
+    check(lit.length === 1 && lit[0] < 50, `the keyboard shows its note (${lit})`);
+    await page.click('#tx-cmp-play');
+    await page.selectOption('#tx-key', '2');
+    await page.waitForFunction(() => /^Trio \(bass, in .+\)\.musicxml$/.test(document.querySelector('#tx-dl-xml').download), null, { timeout: TIMEOUT });
+    check(true, 'in another key, too');
+    await page.selectOption('#tx-key', '0');
+    await named('Trio (bass).musicxml');
+    await choose('full');
+    await named('Trio.musicxml');
+    check((await text()).xml === full.xml && (await page.textContent('#tx-score-heading')) === 'Piano score', 'and back to the piano');
+    await choose('bass');
+    await named('Trio (bass).musicxml');
+    check(true, 'the second time it is there at once');
+    // Kept with its sheet.
+    await page.click('#tx-new');
+    await page.waitForSelector('#tx-library .lib-open', { timeout: 20_000 });
+    await page.tap('#tx-library .lib-open');
+    await ready();
+    await choose('bass');
+    await named('Trio (bass).musicxml');
+    check((await text()).xml === xml, 'it is kept in My sheets');
+    // Nobody plays a bass.
+    await page.click('#tx-new');
+    await upload('Solo', false);
+    await ready();
+    check(await page.isChecked('#tx-version [value="full"]'), 'a new song begins with its piano');
+    await choose('bass');
+    await page.waitForFunction(() => /Nobody plays a bass/.test(document.querySelector('#tx-status-text').textContent), null, { timeout: TIMEOUT });
+    check((await page.isChecked('#tx-version [value="full"]')) && (await text()).name === 'Solo.musicxml', 'without a bass the piano sheet stays');
   },
 
   /** Every kind of chord is written on the drawn sheet as everywhere else on the site. */

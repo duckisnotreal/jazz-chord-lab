@@ -7,7 +7,8 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, leaveFast, onlyThePiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -199,26 +200,32 @@ export async function onlyInstruments(pcm, { way = 'instruments', ...on }) {
   return left && voiceWasThere(pcm, left) ? left : null;
 }
 
-/** Only the piano, as clean as this device can make it. */
-async function onlyPiano(pcm, on) {
-  const way = 'only piano';
-  const ways = [() => onlyInstruments(pcm, { way, ...on })];
-  if (speed?.engine !== 'wasm') {
-    const by = (work, guard) => async () => {
-      const { pcm: left } = await guarded(() => work({ phone: isPhone(), patience: patience(), ...on }), guard);
-      return left && voiceWasThere(pcm, left) ? left : null;
-    };
-    ways.unshift(by((opts) => leaveFast(pcm, way, opts)));
-    // The large network. If a phone breaks down over it, the piano model is not to blame.
-    if (!guards.parts.tooMuch(Date.now())) ways.unshift(by((opts) => onlyThePiano(pcm, opts), guards.parts));
-  }
+/** The first of some ways that works. */
+async function firstOf(ways, shouldStop) {
   for (const attempt of ways.slice(0, -1)) {
     try {
       return await attempt();
     } catch { /* then the next way */ }
-    if (on.shouldStop()) return null;
+    if (shouldStop()) return null;
   }
   return ways.at(-1)();
+}
+/** The ways to one part of a recording on the graphics chip, the best one first. way: that of the smaller networks */
+function quickWays(pcm, part, way, on) {
+  if (!speed || speed.engine === 'wasm') return [];
+  const by = (work, guard) => async () => (await guarded(() => work({ phone: isPhone(), patience: patience(), ...on }), guard)).pcm;
+  return [
+    // The large network. If a phone breaks down over it, the piano model is not to blame.
+    ...(guards.parts.tooMuch(Date.now()) ? [] : [by((opts) => onlyPart(pcm, part, opts), guards.parts)]),
+    by((opts) => leaveFast(pcm, way, opts)),
+  ];
+}
+
+/** Only the piano, as clean as this device can make it; null when nobody sang. */
+async function onlyPiano(pcm, on) {
+  const way = 'only piano';
+  const left = await firstOf([...quickWays(pcm, 'rest', way, on), () => onlyInstruments(pcm, { way, ...on })], on.shouldStop);
+  return left && voiceWasThere(pcm, left) ? left : null;
 }
 
 /**
@@ -239,4 +246,33 @@ export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
       return agrees < agree ? null : notes;
     },
   };
+}
+
+/**
+ * What the bass plays in a recording.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {number} tune
+ * @param {{onFinding:(f:number)=>void, onNotes:(f:number)=>void, shouldStop:()=>boolean, exclusive:<T>(fn:()=>Promise<T>)=>Promise<T>}} on onFinding:
+ *   the bass is taken out of the recording; onNotes: its notes are written down
+ * @returns {Promise<Note[]|null>} none when nobody plays a bass; null when stopped
+ */
+export async function hearBass(pcm, tune, { onFinding, onNotes, shouldStop, exclusive }) {
+  if (guards.pocket.tooMuch(Date.now())) throw new Error('This is too much for this device');
+  if (!speed && knownSpeed() && !tooMuch()) await warmUp().catch(() => null); // a phone may have closed it since
+  const slowly = async () => (await guards.pocket.run(() => leave(pcm, 'bass', { onProgress: onFinding, shouldStop }))).pcm;
+  let network = 'small';
+  const [fast, ...others] = [...quickWays(pcm, 'bass', 'bass', { onProgress: onFinding, shouldStop }), slowly];
+  const first = others.length < 2 ? fast : async () => {
+    const left = await fast();
+    network = 'large';
+    return left;
+  };
+  const bass = await firstOf([first, ...others], shouldStop);
+  if (!bass || shouldStop()) return null;
+  if (!hasBass(pcm, bass, network)) return [];
+  const light = await exclusive(() => detectNotes(bass, (f) => onNotes(f / 2), { shouldStop, tune }));
+  if (shouldStop()) return null;
+  const heard = await hearInPocket(bass, tune, { onProgress: (f) => onNotes((1 + f) / 2), shouldStop });
+  if (!heard || shouldStop()) return null;
+  return bassLine(await heard.correct(light, 0), bass, tune);
 }

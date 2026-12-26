@@ -2,6 +2,7 @@
 // switching between them stays at the same place in the song, so the ear can compare.
 import { engrave } from '../export/engrave.js';
 import { graceStrikes } from '../export/hand-voices.js';
+import { bassLineOf, createBassist } from './bassist.js';
 import { asPlayed, feetOf, pedalFrom, ringing, touches } from './grand.js';
 import { createOriginal } from './original.js';
 import { createPianist } from './pianist.js';
@@ -122,6 +123,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   let tone = null; // what makes the piano sound like the one in the recording: for the heard performance
   let original = null; // the uploaded file, when there is one
   const pianist = createPianist();
+  const bassist = createBassist();
 
   const now = () => (run ? Math.max(run.from, run.from + run.ctx.currentTime - run.time) : place);
   const tellWait = (on) => on !== told && onWait((told = on));
@@ -187,7 +189,12 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   };
 
   /** A piano gets ready to play the song from here. */
-  const open = (ctx, from) => Object.assign(pianist.open(ctx, wayOut(ctx).into[notes], song[notes], from), { notes, ctx });
+  const open = (ctx, from) => {
+    const way = wayOut(ctx);
+    // The tone that makes the piano sound like the one in the recording is not for a bass.
+    const lane = song.by === 'bass' ? bassist.open(ctx, way.into.sheet, song[notes], from) : pianist.open(ctx, way.into[notes], song[notes], from);
+    return Object.assign(lane, { notes, ctx });
+  };
 
   /** Another piano gets ready, and goes on where the music is by then. What plays now plays until then. */
   const join = async () => {
@@ -353,7 +360,8 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     /**
      * A new sheet. For the same recording it goes on where it was.
      * @param {{notes:Played[], feet:{start:number, end:number}[], length:number}} sheet
-     * @param {{notes:any[], moved?:any[], pedal?:{start:number, end:number}[]}} heard moved: the notes in the key of the sheet, when that is another one
+     * @param {{notes:any[], moved?:any[], pedal?:{start:number, end:number}[], by?:'bass'}} heard moved: the notes in the key of the sheet, when that is another one;
+     *   by: who plays them, when it is not a piano
      * @param {{pcm:Float32Array, sr:number, tune?:number}} src
      * @param {Blob|null} [file] the recording as it was uploaded
      */
@@ -370,11 +378,20 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
         place = 0;
       }
       const length = Math.max(sheet.length, pcm.length / sr);
+      if (heard.by === 'bass') {
+        const own = bassLineOf(heard.notes, tune);
+        const moved = heard.moved ?? heard.notes;
+        song = { by: 'bass', sheet: bassLineOf(sheet.notes), played: moved === heard.notes ? own : bassLineOf(moved), own, length, pcm, sr, level: same && song.level ? song.level : recordingLevel(pcm) };
+        if (ctx) start(ctx);
+        else onState(false);
+        onTime(place);
+        return;
+      }
       const known = same && notesHeard === heard.notes;
       notesHeard = heard.notes;
-      const own = known ? song.own : performanceOf(heardNotes(heard.notes, heard.pedal), tune);
+      const own = known && !song.by ? song.own : performanceOf(heardNotes(heard.notes, heard.pedal), tune);
       const moved = heard.moved ?? heard.notes;
-      const played = moved === heard.notes ? own : known && moved === notesMoved ? song.played : performanceOf(heardNotes(moved, heard.pedal)); // no recording in this key to be in tune with
+      const played = moved === heard.notes ? own : known && !song.by && moved === notesMoved ? song.played : performanceOf(heardNotes(moved, heard.pedal)); // no recording in this key to be in tune with
       notesMoved = moved;
       const level = same && song.level ? song.level : recordingLevel(pcm);
       song = { sheet: performanceOf(sheet), played, own, length, pcm, sr, level };

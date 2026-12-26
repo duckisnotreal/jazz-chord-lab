@@ -317,15 +317,16 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
   const fill = (arr, title = '') => {
     const say = (text) => (currentLanguage() === 'vi' ? vietnamese(text) : null) ?? text;
     const key = arr.by ? [say(`in ${keyName(arr.key)}`)] : [];
+    const part = arr.part === 'bass' ? [say('bass')] : [];
     const called = (name, ...how) => (how.length ? `${name} (${how.join(', ')})` : name);
-    const full = called(title, ...(arr.easy ? [say('easy')] : []), ...key); // on the sheet and on its files
+    const full = called(title, ...(arr.easy ? [say('easy')] : []), ...part, ...key); // on the sheet and on its files
     const xml = toXml(arr, { title: full });
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
     const base = fileName(full);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMid(arr)], { type: 'audio/midi' }), `${base}.mid`);
-    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), called(fileName(title), 'as played', ...key) + '.mid');
+    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), called(fileName(title), ...part, 'as played', ...key) + '.mid');
     written = { music: arr, title, full, xml, pdf: '' };
     askForPdf();
     return xml;
