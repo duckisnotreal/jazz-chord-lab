@@ -6,6 +6,7 @@ import { speakerDelay } from '../audio/sound.js';
 import { clock } from './clock.js';
 
 const SLOW = 300; // ms: a shorter wait is nothing to talk about
+const HINT = 'Switch while it plays to compare the sheet with the recording.';
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
@@ -69,10 +70,11 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
 
   return {
     /**
-     * @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], pedal?:any[]}} heard
+     * @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], moved?:any[], pedal?:any[]}} heard
      * @param {File|null} [file] the recording as it was uploaded
+     * @param {string} [own] the key of the recording, when the sheet is in another one
      */
-    show(arr, src, heard, file) {
+    show(arr, src, heard, file, own = '') {
       const sheet = sheetNotes(arr);
       ({ bars, notes } = sheet);
       ui.seek.max = String(Math.max(sheet.length, src.pcm.length / src.sr));
@@ -80,6 +82,7 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
       // A sheet from "My sheets" has no recording to compare it with.
       const recording = radios.find((radio) => radio.value === 'recording');
       recording.parentElement.hidden = ui.hint.hidden = !src.pcm.length;
+      ui.hint.textContent = own ? `The recording stays in its own key, ${own}.` : HINT;
       if (!src.pcm.length && hear === 'recording') {
         radios[0].checked = true;
         player.listenTo((hear = 'sheet'));

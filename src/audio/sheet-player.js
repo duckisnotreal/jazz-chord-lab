@@ -104,8 +104,9 @@ export function recordingLevel(pcm) {
  */
 export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   /** @typedef {import('./pianist.js').Performance} Performance */
-  /** @type {{sheet:Performance|null, played:Performance|null, length:number, pcm:Float32Array|null, sr:number, level:number}} level: how loud the recording is played */
-  const nothing = { sheet: null, played: null, length: 0, pcm: null, sr: 0, level: 1 };
+  /** @type {{sheet:Performance|null, played:Performance|null, own:Performance|null, length:number, pcm:Float32Array|null, sr:number, level:number}} own: what was played, in the key of the
+   *   recording; level: how loud the recording is played */
+  const nothing = { sheet: null, played: null, own: null, length: 0, pcm: null, sr: 0, level: 1 };
   let song = nothing;
   let sound = null; // the recording as an AudioBuffer, made when it is first played
   let hear = 'sheet'; // what was chosen
@@ -117,6 +118,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   let sought = 0; // when the place was last changed, ms
   let told = false;
   let notesHeard = null; // what the performance was made from
+  let notesMoved = null; // the same notes in the key of the sheet
   let tone = null; // what makes the piano sound like the one in the recording: for the heard performance
   let original = null; // the uploaded file, when there is one
   const pianist = createPianist();
@@ -351,7 +353,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     /**
      * A new sheet. For the same recording it goes on where it was.
      * @param {{notes:Played[], feet:{start:number, end:number}[], length:number}} sheet
-     * @param {{notes:any[], pedal?:{start:number, end:number}[]}} heard
+     * @param {{notes:any[], moved?:any[], pedal?:{start:number, end:number}[]}} heard moved: the notes in the key of the sheet, when that is another one
      * @param {{pcm:Float32Array, sr:number, tune?:number}} src
      * @param {Blob|null} [file] the recording as it was uploaded
      */
@@ -370,16 +372,19 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
       const length = Math.max(sheet.length, pcm.length / sr);
       const known = same && notesHeard === heard.notes;
       notesHeard = heard.notes;
-      const played = known ? song.played : performanceOf(heardNotes(heard.notes, heard.pedal), tune);
+      const own = known ? song.own : performanceOf(heardNotes(heard.notes, heard.pedal), tune);
+      const moved = heard.moved ?? heard.notes;
+      const played = moved === heard.notes ? own : known && moved === notesMoved ? song.played : performanceOf(heardNotes(moved, heard.pedal)); // no recording in this key to be in tune with
+      notesMoved = moved;
       const level = same && song.level ? song.level : recordingLevel(pcm);
-      song = { sheet: performanceOf(sheet), played, length, pcm, sr, level };
+      song = { sheet: performanceOf(sheet), played, own, length, pcm, sr, level };
       if (ctx) start(ctx);
       else {
         pianist.expect(song[notes], likelyRate());
         onState(false);
       }
       if (pcm.length && !known) {
-        pianist.compare(played, { pcm, sr, gain: level }, (found) => {
+        pianist.compare(own, { pcm, sr, gain: level }, (found) => {
           const better = tone !== null;
           tone = found;
           way?.played.set(tone, better ? BETTER : undefined);
@@ -393,7 +398,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
       original?.end();
       original = null;
       song = nothing;
-      sound = tone = notesHeard = null;
+      sound = tone = notesHeard = notesMoved = null;
       way?.played.set(null, 0);
       place = 0;
     },

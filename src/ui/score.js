@@ -6,7 +6,7 @@ import { currentLanguage, vietnamese } from '../i18n.js';
 import { loadScript } from '../audio/load-script.js';
 import { chordNames, toMusicXML, fileName } from '../export/musicxml.js';
 import { toMidi } from '../export/midi.js';
-import { prettySymbol } from '../music/theory.js';
+import { keyName, prettySymbol } from '../music/theory.js';
 import { pdfOf } from './paper.js';
 import { placed, style, teach } from './typeset.js';
 
@@ -315,14 +315,17 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
 
   /** Fill the downloads. */
   const fill = (arr, title = '') => {
-    const full = arr.easy ? `${title} (${currentLanguage() === 'vi' ? vietnamese('easy') : 'easy'})` : title; // on the sheet and on its files
+    const say = (text) => (currentLanguage() === 'vi' ? vietnamese(text) : null) ?? text;
+    const key = arr.by ? [say(`in ${keyName(arr.key)}`)] : [];
+    const called = (name, ...how) => (how.length ? `${name} (${how.join(', ')})` : name);
+    const full = called(title, ...(arr.easy ? [say('easy')] : []), ...key); // on the sheet and on its files
     const xml = toXml(arr, { title: full });
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
     const base = fileName(full);
     setLink(links.xml, new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${base}.musicxml`);
     setLink(links.midi, new Blob([toMid(arr)], { type: 'audio/midi' }), `${base}.mid`);
-    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), `${fileName(title)} (as played).mid`);
+    if (links.played) setLink(links.played, new Blob([toPlayed()], { type: 'audio/midi' }), called(fileName(title), 'as played', ...key) + '.mid');
     written = { music: arr, title, full, xml, pdf: '' };
     askForPdf();
     return xml;

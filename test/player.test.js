@@ -250,6 +250,39 @@ test('player: the sheet, what was heard and the recording, one after the other w
   assert.equal(log.workers.length, 1);
 });
 
+test('player: a sheet in another key: what was heard comes along, the recording stays, and the piano is compared with it in its own key', async (t) => {
+  const { log, heard, wait } = browser(t);
+  const { player, line, pcm } = song();
+  const src = { pcm, sr: SR, tune: 1.01 };
+  const own = line(72, 0.9);
+  const sheet = (midi) => ({ notes: line(midi, 0.5), feet: [], length: 18 });
+  player.load(sheet(60), { notes: own, moved: own }, src);
+  player.listenTo('played');
+  player.play();
+  await wait(600);
+  assert.equal(heard(), '72');
+  const compared = () => log.asked.filter((m) => m.do === 'compare').flatMap((m) => m.strikes.map((x) => x.midi));
+  const before = compared().length;
+  assert.ok(before > 0);
+  const at = player.time;
+  player.load(sheet(62), { notes: own, moved: line(74, 0.9) }, src);
+  await wait(1000);
+  assert.equal(heard(), '74');
+  assert.ok(player.time > at, 'it goes on where it was');
+  player.listenTo('sheet');
+  await wait(1000);
+  assert.equal(heard(), '62');
+  player.listenTo('recording');
+  await wait(300);
+  assert.equal(heard(), 'recording');
+  assert.equal(compared().length, before, 'not compared again');
+  assert.deepEqual([...new Set(compared())], [72]);
+  player.load(sheet(60), { notes: own, moved: own }, src);
+  player.listenTo('played');
+  await wait(1000);
+  assert.equal(heard(), '72', 'and back');
+});
+
 test('player: at the end of a recording that goes on after the last note there is nothing to wait for', async (t) => {
   const { log, wait } = browser(t);
   const { player, states } = song(40, 5);
