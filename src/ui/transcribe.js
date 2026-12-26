@@ -856,7 +856,13 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         rescue = quickly().then(() => progress(0), () => {});
       }, STUCK);
       let failed = false;
-      const close = await hearClosely(pcm22, tune, { exclusive, shouldStop: stale, onProgress: progress }).catch((err) => {
+      const close = await hearClosely(pcm22, tune, {
+        exclusive,
+        shouldStop: stale,
+        onProgress: progress,
+        onVoice: (f) => !stale() && !state.retry && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 100 }),
+        onAgain: (f) => !stale() && !state.retry && setStatus(`Listening once more without the singing ${Math.round(f * 100)}%`, { progress: f * 100 }),
+      }).catch((err) => {
         if (stale()) throw err;
         failed = true;
         return null; // the quick ear is still there

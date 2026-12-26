@@ -71,10 +71,15 @@ const jobs = {
     last = { id, heard, tune };
     return { heard: id };
   },
-  /** The recording without the singer. */
-  async instruments({ id, pcm }, post) {
-    const [weights, tf] = await Promise.all([loadModel('voice-model', (f) => post({ loading: f })), getEngine()]);
-    const remover = createVoiceRemover(tf, weights);
+  /** The recording without the singer. both: with the second network, which is cleaner and takes twice as long */
+  async instruments({ id, pcm, both }, post) {
+    const folders = ['voice-model', ...(both ? ['singer-model'] : [])];
+    const loaded = folders.map(() => 0);
+    const [tf, ...weights] = await Promise.all([getEngine(), ...folders.map((folder, i) => loadModel(folder, (f) => {
+      loaded[i] = f;
+      post({ loading: loaded.reduce((a, b) => a + b, 0) / loaded.length });
+    }))]);
+    const remover = createVoiceRemover(tf, ...weights);
     try {
       const left = await remover.instruments(pcm, {
         onProgress: (f) => post({ progress: f }),
