@@ -530,14 +530,22 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     return true;
   };
 
+  /** Whether a kept sheet was changed by hand: its beat, bars, hands or key. When it cannot be opened, it may have been. */
+  const byHandBefore = (song) => library.open(song).then(
+    ({ given, bpm, moves, split, by }) => Boolean(given || bpm || moves?.length || by || (split ?? DEFAULT_SPLIT) !== DEFAULT_SPLIT),
+    () => true,
+  );
+
   /** Into "My sheets". A sheet that cannot be kept (a full phone) is still on the page. */
-  const keep = (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
+  const keep = async (arr, { song, title, seconds, notes, close, second, cleaned, given, pedal, src, owner, before, example }, ear) => {
     state.kept = arr;
     if (example || owner !== library.owner) return; // someone else has logged in since
-    // The same recording again: the sheet from before may be put right by hand. It gives way to a better ear, or to
-    // changes by hand now, but never to a worse ear.
+    // The same recording again: the sheet from before gives way to a better ear, but never to a worse one. By the same
+    // ear it is written anew, as the site has learned since, unless it was put right by hand.
     const better = EARS.indexOf(ear) - EARS.indexOf(before);
-    if (before && library.get(song) && (better < 0 || (!better && !state.byHand))) {
+    const stays = before && library.get(song) && (better < 0 || (!better && !state.byHand && (await byHandBefore(song))));
+    if (state.kept !== arr) return;
+    if (stays) {
       ui.songKept.textContent = 'Your earlier sheet of this song stays in My sheets.';
       ui.songKept.hidden = false;
       return;

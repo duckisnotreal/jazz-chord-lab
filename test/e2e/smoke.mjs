@@ -1066,6 +1066,12 @@ const PARTS = {
       await page.waitForTimeout(500);
       return sheet();
     };
+    // Nobody has changed it by hand: the same recording again writes it anew.
+    await page.tap('#tx-new');
+    await page.setInputFiles('#tx-file', file);
+    await finished();
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    check((await page.textContent('#tx-song-kept')) === 'Kept in My sheets.' && (await names()).length === 1, 'the same recording again takes the place of a sheet that nobody has changed');
     await page.tap('#tx-bars-open');
     const moved = await changed(() => page.tap('#tx-bars-later'));
     await page.tap('#tx-new');
