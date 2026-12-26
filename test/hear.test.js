@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { averageScores, bestNotes, possibleNotes, settle, settlePedal } from '../src/hear/decode.js';
+import { averageScores, bestNotes, possibleNotes, settle, settlePedal, settleTwice } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
 import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
 import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
@@ -63,6 +63,35 @@ test('settle: seconds, loudness from the piece that heard the note best', () => 
   assert.equal(note.midi, 60);
   assert.equal(note.amp, 0.7);
   assert.ok(Math.abs(note.start - 100.25 * FRAME) < 1e-9 && Math.abs(note.end - 199.5 * FRAME) < 1e-9);
+});
+
+test('settleTwice: both rounds together decide, also before the recording begins', () => {
+  const round = (notes, at = 0) => {
+    const possible = Array.from({ length: 88 }, () => ({ b: [], e: [], s: [] }));
+    for (const [midi, ...note] of notes) possible[midi - 21] = list(note);
+    return { at, possible, touches: Array.from({ length: 88 }, () => []) };
+  };
+  const heard = (first, again) => settleTwice([round(first)], [round(again)], 690, 690).map((x) => x.midi);
+  assert.deepEqual(heard([[60, 100, 200, 5]], [[60, 100, 200, 5]]), [60]);
+  assert.deepEqual(heard([[60, 100, 200, -3]], [[60, 100, 200, 4]]), [60], 'covered by the voice');
+  assert.deepEqual(heard([[60, 100, 200, 5]], [[60, 100, 200, -2]]), [60], 'damaged when the voice was taken out');
+  assert.deepEqual(heard([[60, 100, 200, 5]], []), [], 'the singer');
+  assert.deepEqual(heard([], [[60, 100, 200, 2]]), [], 'only what was left of the voice');
+  // Some singing was left: then the second round must hear the note by itself, and the first one must have an idea of it.
+  const strict = (first, again) => settleTwice([round(first)], [round(again)], 690, 690, false).map((x) => x.midi);
+  assert.deepEqual(strict([[60, 100, 200, 5]], [[60, 100, 200, 5]]), [60]);
+  assert.deepEqual(strict([[60, 100, 200, 5]], [[60, 100, 200, -2]]), []);
+  assert.deepEqual(strict([[60, 100, 200, -5]], [[60, 100, 200, 6]]), []);
+  // The bass of a chord stays, once.
+  assert.deepEqual(heard([[40, 100, 200, 3]], []), [40]);
+  assert.deepEqual(heard([[40, 100, 200, 3]], [[40, 101, 200, 3]]), [40]);
+  const early = round([[60, -3, 200, 5]], -344);
+  const notes = settleTwice([early], [early], 690, 690);
+  assert.deepEqual(notes.map((x) => [x.midi, x.start]), [[60, 0]]);
+  assert.ok(Math.abs(notes[0].end - 200 * FRAME) < 1e-9);
+  // Where both rounds are the same, it is the same as one.
+  const same = round([[60, 100, 200, 3], [62, 50, 90, 1], [62, 90, 140, 2]]);
+  assert.deepEqual(settleTwice([same], [same], 690, 690), settle([same], 690, 690));
 });
 
 test('planPieces: every moment is heard twice, the first piece starts in silence', () => {

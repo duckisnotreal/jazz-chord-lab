@@ -77,13 +77,14 @@ export const pianoReady = ({ engine, phone, known, ...on } = {}) => ask({ type: 
 /**
  * All notes of a recording.
  * @param {Float32Array} pcm mono at 22050 Hz, tuned to A = 440 Hz; it is copied
- * @param {{onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean, engine?:string, phone?:boolean, patience?:number}} [opts]
- * @returns {Promise<{notes:import('../music/theory.js').Note[]|null, pedal?:{start:number, end:number}[], engine:string, seconds:number}>}
- *   notes null when stopped; pedal: when the right pedal is down; seconds = what a piece with sound took, 0 when all was silent
+ * @param {{onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean, engine?:string, phone?:boolean, again?:{clean:boolean}, patience?:number}} [opts]
+ *   again: this is the last recording once more, without its singer; clean: nobody sings any more
+ * @returns {Promise<{notes:import('../music/theory.js').Note[]|null, both?:boolean, pedal?:{start:number, end:number}[], engine:string, seconds:number}>}
+ *   notes null when stopped; both: they are those of both rounds; pedal: when the right pedal is down; seconds = what a piece with sound took, 0 when all was silent
  */
-export function hearPiano(pcm, { engine, phone, ...on } = {}) {
+export function hearPiano(pcm, { engine, phone, again, ...on } = {}) {
   const copy = pcm.slice();
-  return ask({ type: 'listen', pcm: copy, engine, phone }, [copy.buffer], on);
+  return ask({ type: 'listen', pcm: copy, again, engine, phone }, [copy.buffer], on);
 }
 
 /**

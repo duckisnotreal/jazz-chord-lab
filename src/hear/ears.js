@@ -17,6 +17,7 @@ const SAMPLE = 30; // s heard by both ears, to see that they agree
 const SLACK = 0.1; // s
 const ELSEWHERE = [0.15, 0.85]; // of a longer song: is there a singer?
 const SHORTLY = 12; // s
+const GONE = 0.0025; // of the moments a tone moves: then the singer is gone, see createSingerCheck
 const FEWEST = 0.4; // of the notes are heard again
 const POCKET_AGREES = 0.4; // the pocket ear on its own; it still helps with an organ, a guitar or a band (0.5 or more)
 const LIVE_FAST = 2.5; // s for one piece: slower than this cannot follow the music
@@ -134,7 +135,7 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
  */
 export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
   await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
-  const listen = (sound, on) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
+  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
   const { notes, pedal = [], engine, seconds } = await listen(pcm, onProgress);
   if (!notes || shouldStop()) return null;
@@ -142,11 +143,11 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   const close = notes.map(inTime);
   const singer = createSingerCheck();
   /** What the quick ear hears in some seconds around a place in the song. */
-  const quickly = async (place, long) => {
-    const from = Math.max(0, Math.floor(pcm.length * place - (long / 2) * BP_SR));
-    const part = pcm.slice(from, from + long * BP_SR);
+  const quickly = async (place, long, sound = pcm, check = singer) => {
+    const from = Math.max(0, Math.floor(sound.length * place - (long / 2) * BP_SR));
+    const part = sound.slice(from, from + long * BP_SR);
     const at = from / BP_SR;
-    const quick = await exclusive(() => detectNotes(part, undefined, { shouldStop, tune, onLines: singer.take }));
+    const quick = await exclusive(() => detectNotes(part, undefined, { shouldStop, tune, onLines: check.take }));
     return { from: at, to: at + part.length / BP_SR, sure: cleanNotes(quick, { pcm: part, sr: BP_SR, tune }).map((x) => ({ ...x, start: x.start + at, end: x.end + at })) };
   };
   const { from, to, sure } = await quickly(1 / 2, SAMPLE);
@@ -161,9 +162,12 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   const left = await onlyPiano(pcm, { onProgress: onVoice, shouldStop }).catch(() => null);
   if (isPhone()) pocketRests();
   if (!left || shouldStop()) return heard;
-  const again = await listen(left, onAgain).catch(() => ({ notes: null }));
+  const rest = createSingerCheck();
+  await quickly(1 / 2, SAMPLE, left, rest);
+  if (shouldStop()) return heard;
+  const again = await listen(left, onAgain, { clean: rest.moving < GONE }).catch(() => ({ notes: null }));
   if (!again.notes) return heard;
-  const twice = heardTwice(close, again.notes.map(inTime));
+  const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
   return { notes: twice, pedal: again.pedal.map(inTime), sung: true };
 }
