@@ -109,6 +109,16 @@ export function pocketHear(pcm, tune, on) {
 }
 
 /**
+ * The recording without the singer.
+ * @param {Float32Array} pcm mono at 22050 Hz; it is copied
+ * @returns {Promise<{pcm:Float32Array|null}>} null when stopped
+ */
+export function withoutVoice(pcm, on) {
+  const copy = pcm.slice();
+  return askPocket({ type: 'instruments', pcm: copy }, [copy.buffer], on);
+}
+
+/**
  * The notes that were played, from what the pocket ear heard and the notes of the quick ear.
  * @param {number} heard
  * @param {import('../music/theory.js').Note[]} light

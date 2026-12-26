@@ -1,11 +1,13 @@
 // Module worker of the pocket ear: the piano model that runs on the processor
-// of any phone. It keeps what it heard until the quick ear is ready too.
+// of any phone. It keeps what it heard until the quick ear is ready too. When
+// somebody sings, it takes the voice out of the recording first.
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
+import { createVoiceRemover } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
 const JUDGE = 3; // version of judge.json: a browser may still keep an older one
@@ -17,18 +19,28 @@ const inTime = (promise) => within(promise.then((value) => ({ value })), PATIENC
   return x.value;
 });
 
-let model; // Promise<{ear, judge}>
-function getModel(report) {
-  model ??= (async () => {
-    const [weights, judge] = await Promise.all([
-      loadModel('pocket-ear', report),
-      download(vendor(`pocket-ear/judge.json?v=${JUDGE}`)).then((b) => JSON.parse(new TextDecoder().decode(b))),
-      inTime(import(vendor('tf.min.js'))),
-    ]);
+let engine; // Promise<TensorFlow.js>
+function getEngine() {
+  engine ??= (async () => {
+    await inTime(import(vendor('tf.min.js')));
     const { tf } = globalThis;
     await inTime(useProcessor(tf));
     if (!(await inTime(tf.setBackend('wasm')))) throw new Error('This browser cannot run the pocket ear');
     await tf.ready();
+    return tf;
+  })();
+  engine.catch(() => (engine = undefined)); // allow a retry
+  return engine;
+}
+
+let model; // Promise<{ear, judge}>
+function getModel(report) {
+  model ??= (async () => {
+    const [weights, judge, tf] = await Promise.all([
+      loadModel('pocket-ear', report),
+      download(vendor(`pocket-ear/judge.json?v=${JUDGE}`)).then((b) => JSON.parse(new TextDecoder().decode(b))),
+      getEngine(),
+    ]);
     return { ear: createPocketEar(tf, weights), judge };
   })();
   model.catch(() => (model = undefined)); // allow a retry
@@ -58,6 +70,23 @@ const jobs = {
     if (!heard) return { heard: null };
     last = { id, heard, tune };
     return { heard: id };
+  },
+  /** The recording without the singer. */
+  async instruments({ id, pcm }, post) {
+    const [weights, tf] = await Promise.all([loadModel('voice-model', (f) => post({ loading: f })), getEngine()]);
+    const remover = createVoiceRemover(tf, weights);
+    try {
+      const left = await remover.instruments(pcm, {
+        onProgress: (f) => post({ progress: f }),
+        shouldStop: async () => {
+          await breathe();
+          return id <= stopped;
+        },
+      });
+      return { pcm: left };
+    } finally {
+      remover.dispose(); // a phone needs its memory for the ears
+    }
   },
   async notes({ heard: id, light }) {
     if (last?.id !== id) throw new Error('This recording is no longer known');

@@ -176,7 +176,8 @@ function aborted() {
  * model only knows notes near the keys of a piano in tune.
  * @param {Float32Array} pcm22k
  * @param {(f:number)=>void} [onProgress] fraction 0..1
- * @param {{shouldStop?:()=>boolean, engine?:any, tune?:number}} [opts]
+ * `opts.onLines` gets the tones that the model follows, on three lines for each key, stretch by stretch (hear/singing.js).
+ * @param {{shouldStop?:()=>boolean, engine?:any, tune?:number, onLines?:(rows:number[][])=>void}} [opts]
  * @returns {Promise<Note[]>}
  */
 export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
@@ -202,9 +203,10 @@ export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
     try {
       await bp.evaluateModel(
         slice,
-        (f, o) => {
+        (f, o, lines) => {
           frames.push(...f);
           onsets.push(...o);
+          opts.onLines?.(lines);
         },
         (p) => onProgress((k + p) / chunks.length),
       );
