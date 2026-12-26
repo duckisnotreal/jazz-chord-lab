@@ -761,12 +761,12 @@ const PARTS = {
       const sung = [69, 71, 72, 69, 67, 65].map((midi, i) => ({ midi, start: 0.55 + 0.7 * i, end: 0.6 + 0.7 * i, amp: 0.4 }));
       const both = [...piano, ...sung].sort((a, b) => a.start - b.start);
       onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(['piano', 'separate'].includes(type) ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
-    const [without, played, failed, exact] = await Promise.all([
+    const [without, played, failed] = await Promise.all([
       song('sung.wav'),
       song('ii-v-i.wav'),
       song('sung.wav', (page) => page.route(/voice-model\/weights\.bin/, (r) => r.fulfill({ status: 404, body: '' }))),
-      song('sung.wav', twice, { model: true, ear: 'close' }),
     ]);
+    const exact = await song('sung.wav', twice, { model: true, ear: 'close' }); // by itself: five networks run on the processor here
     check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
     check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
     check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
