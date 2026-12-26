@@ -120,7 +120,13 @@ export function leave(pcm, way, on) {
   return askPocket({ type: 'separate', pcm: copy, way }, [copy.buffer], on);
 }
 
-/** The same by the engine of the piano model. */
+/** Only the piano of a recording, as clean as it gets: on the graphics chip, with the engine of the piano model. */
+export function onlyThePiano(pcm, { engine, phone, ...on }) {
+  const copy = pcm.slice();
+  return ask({ type: 'piano', pcm: copy, engine, phone }, [copy.buffer], on);
+}
+
+/** What `leave` does, by the engine of the piano model. */
 export function leaveFast(pcm, way, { engine, phone, ...on }) {
   const copy = pcm.slice();
   return ask({ type: 'separate', pcm: copy, way, engine, phone }, [copy.buffer], on);

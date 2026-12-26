@@ -4,9 +4,10 @@
 import { PIECE, createListener } from './hear.js';
 import { hearsRight, tuneSound } from './check.js';
 import { within } from './download.js';
-import { graphicsRest, loadModel, useNewGraphics, useProcessor, vendor } from './store.js';
+import { graphicsRest, loadModel, oldGraphicsRest, useNewGraphics, useProcessor, vendor } from './store.js';
 import { createLive } from './live.js';
 import { loadChordNet } from '../music/chord-model.js';
+import { createNetwork, takeAllApart } from './parts.js';
 import { networksFor, separate } from './voice.js';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
@@ -56,6 +57,8 @@ const proven = new Set(); // engines that heard the test tune right
 const SPARE = 1e9; // bytes of graphics memory kept for the next step
 const SPARE_PHONE = 1e8;
 const PARTS_PHONE = 4; // the large steps are done in so many parts
+const HEADS = 2; // of the network that takes a recording apart, at once: more do not fit into one piece of graphics memory
+const HEADS_PHONE = 1;
 let phone = false;
 async function start(engine, w) {
   const { tf } = globalThis;
@@ -66,7 +69,8 @@ async function start(engine, w) {
   if (!(await tf.setBackend(engine))) throw new Error(`${engine} is not available`);
   await tf.ready();
   if (engine === 'webgl' && !tf.env().getBool('WEBGL_RENDER_FLOAT32_ENABLED')) throw new Error('This graphics card is not exact enough');
-  return { engine, lost: taken(tf, engine), listener: createListener(tf, w, { parts: phone ? PARTS_PHONE : 1, rest: engine === 'webgpu' ? graphicsRest(tf, spare) : undefined }) };
+  const rest = engine === 'webgpu' ? graphicsRest(tf, spare) : undefined;
+  return { engine, rest, lost: taken(tf, engine), listener: createListener(tf, w, { parts: phone ? PARTS_PHONE : 1, rest }) };
 }
 
 /** Rejects when the graphics chip is taken away: TensorFlow.js would wait for its answer for ever. */
@@ -90,6 +94,7 @@ function renew(engine) {
   globalThis.tf.removeBackend(engine);
   globalThis.tf.registerBackend(engine, factory, priority);
 }
+const LOADING = 0.15; // of the way, the first time
 const LOSSES = 4; // times in one job that it is made anew without getting any further
 const PAUSE = 1000; // ms before that, longer each time
 
@@ -161,6 +166,26 @@ const jobs = {
       listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
     took.sort((a, b) => a - b);
     return { notes: null, ...all, seconds: took[took.length >> 1] ?? 0 };
+  },
+  /** Only the piano of a recording, see parts.js. Too much for a processor. */
+  async piano({ id, pcm, engine, phone: small }, post) {
+    phone ||= Boolean(small);
+    const heard = []; // kept when an engine has to start again
+    const { left: rest, err } = await withEngine(post, engine, async () => {
+      if (current.engine === 'wasm') return { err: new Error('No graphics chip') };
+      let network;
+      try {
+        network = createNetwork(globalThis.tf, await loadModel('parts-model', (f) => post({ progress: f * LOADING })), { heads: phone ? HEADS_PHONE : HEADS });
+        const onProgress = (f) => post({ progress: LOADING + f * (1 - LOADING) });
+        return { left: await takeAllApart(network, pcm, { heard, onProgress, shouldStop: () => id <= stopped, rest: current.rest ?? oldGraphicsRest(globalThis.tf) }) };
+      } catch (err) {
+        return { err }; // it says nothing about how well the engine listens
+      } finally {
+        network?.dispose();
+      }
+    }, () => heard.length);
+    if (err) throw err;
+    return { pcm: rest?.rest ?? null };
   },
   /** What is left of a recording, see voice.js: a graphics chip does it many times faster than the pocket ear's worker. */
   async separate({ id, pcm, way, engine, phone: small }, post) {

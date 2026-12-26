@@ -760,7 +760,7 @@ const PARTS = {
       const piano = Array.from({ length: 6 }, (_, i) => chords[i % 3].map((midi) => ({ midi, start: 2 * i, end: 2 * i + 1.9, amp: 0.6 }))).flat();
       const sung = [69, 71, 72, 69, 67, 65].map((midi, i) => ({ midi, start: 0.55 + 0.7 * i, end: 0.6 + 0.7 * i, amp: 0.4 }));
       const both = [...piano, ...sung].sort((a, b) => a.start - b.start);
-      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(type === 'separate' ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
+      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage(['piano', 'separate'].includes(type) ? { id, error: 'not here' } : { id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
     const [without, played, failed, exact] = await Promise.all([
       song('sung.wav'),
       song('ii-v-i.wav'),

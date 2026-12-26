@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, leaveFast, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, onlyThePiano, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -54,7 +54,7 @@ export function createGuard(mark) {
   };
 }
 // The first mark was called 'piano-ear': what a phone could not do then, it may do now.
-const guards = { close: createGuard('piano-ear-2'), pocket: createGuard('pocket-ear') };
+const guards = { close: createGuard('piano-ear-2'), pocket: createGuard('pocket-ear'), parts: createGuard('parts-ear') };
 /** Call it when the page starts. */
 export const noticeCrash = (now = Date.now()) => Object.values(guards).forEach((g) => g.notice(now));
 export const tooMuch = (now = Date.now()) => guards.close.tooMuch(now);
@@ -91,9 +91,9 @@ const patience = () => (isPhone() ? 90 : 240); // s without a word from the mode
 const IDLE = 60_000; // ms
 let resting = 0;
 /** Work with the piano model. A phone needs its memory for other things soon after. */
-const guarded = (work) => {
+const guarded = (work, guard = guards.close) => {
   clearTimeout(resting);
-  return guards.close.run(work).finally(() => {
+  return guard.run(work).finally(() => {
     clearTimeout(resting);
     if (isPhone()) resting = setTimeout(() => pianoRests() && (ready = speed = null), IDLE);
   });
@@ -199,16 +199,26 @@ export async function onlyInstruments(pcm, { way = 'instruments', ...on }) {
   return left && voiceWasThere(pcm, left) ? left : null;
 }
 
-/** Only the piano, as clean as it gets: on the graphics chip, or else as above. */
+/** Only the piano, as clean as this device can make it. */
 async function onlyPiano(pcm, on) {
   const way = 'only piano';
-  if (speed?.engine === 'wasm') return onlyInstruments(pcm, { way, ...on });
-  try {
-    const { pcm: left } = await guarded(() => leaveFast(pcm, way, { phone: isPhone(), patience: patience(), ...on }));
-    return left && voiceWasThere(pcm, left) ? left : null;
-  } catch {
-    return onlyInstruments(pcm, { way, ...on });
+  const ways = [() => onlyInstruments(pcm, { way, ...on })];
+  if (speed?.engine !== 'wasm') {
+    const by = (work, guard) => async () => {
+      const { pcm: left } = await guarded(() => work({ phone: isPhone(), patience: patience(), ...on }), guard);
+      return left && voiceWasThere(pcm, left) ? left : null;
+    };
+    ways.unshift(by((opts) => leaveFast(pcm, way, opts)));
+    // The large network. If a phone breaks down over it, the piano model is not to blame.
+    if (!guards.parts.tooMuch(Date.now())) ways.unshift(by((opts) => onlyThePiano(pcm, opts), guards.parts));
   }
+  for (const attempt of ways.slice(0, -1)) {
+    try {
+      return await attempt();
+    } catch { /* then the next way */ }
+    if (on.shouldStop()) return null;
+  }
+  return ways.at(-1)();
 }
 
 /**
