@@ -8,8 +8,12 @@ const SAME = 0.08; // s
 const FEW = 8; // notes that say nothing yet
 const AGREE = 0.6; // share the close ear must have too; on piano alone it has 0.87 or more
 const SUNG = 0.75; // below this somebody sings, when what is lost is one line
-const ONE_LINE = 1.35; // lost notes at once: a singer 1.0 to 1.2, other instruments 1.4 (sax) to 4 (organ), a band 1.6
-const AS_MANY = 0.7; // notes that the close ear hears for each one of the quick ear, at least
+const ONE_LINE = 1.33; // lost notes at once: a singer 1.0 to 1.27, other instruments 1.4 (guitar, choir) to 2.6 (strings)
+const CHORDS = 0.17; // share of them that begin together with another one: a singer up to 0.15, most others 0.2 to 0.5
+const TOGETHER = 0.05; // s
+const RINGS = 0.1; // s after its key is up a string may still be heard
+const OVERTONES = [12, 19, 24, 28]; // semitones above a string
+const AS_MANY = 0.62; // notes that the close ear hears for each one of the quick ear, at least: a guitar 0.58, an organ 0.3
 const TICK = 0.05; // s
 
 /** Share of the quick ear's surest notes that the close ear has as well; with too few to tell 1, or 0 when the close ear hears nothing at all.
@@ -29,6 +33,17 @@ function lostNotes(quick, close) {
   return quick.filter((x) => !byKey.get(x.midi)?.some((t) => Math.abs(t - x.start) < SAME));
 }
 
+/** Lost notes that come from the piano after all: a string that goes on ringing, or an overtone of one that is struck. */
+function ofThePiano(x, close) {
+  return close.some((y) => (y.midi === x.midi && y.start < x.start && y.end + RINGS > x.start) || (OVERTONES.includes(x.midi - y.midi) && Math.abs(y.start - x.start) < SAME));
+}
+
+/** The share of these notes that begin together with another one. Octaves do not count. @param {Note[]} notes */
+function inChords(notes) {
+  const joined = (x) => notes.some((y) => Math.abs(y.start - x.start) < TOGETHER && (y.midi - x.midi) % 12);
+  return notes.filter(joined).length / Math.max(1, notes.length);
+}
+
 /** How many of these notes sound at once, on average over the time in which any does. @param {Note[]} notes */
 function atOnce(notes) {
   const ticks = new Map();
@@ -41,12 +56,13 @@ function atOnce(notes) {
  * sure of, or somebody sings to the piano: the quick ear writes the singing down, the close one does not, so all that is
  * lost is one line.
  * @param {Note[]} quick
- * @param {{midi:number, start:number}[]} close of the same seconds
+ * @param {{midi:number, start:number, end:number}[]} close of the same seconds
  * @returns {{piano:boolean, sung:boolean}}
  */
 export function hearsPiano(quick, close) {
   const agrees = agreement(quick, close);
   if (agrees >= SUNG) return { piano: true, sung: false };
-  const sung = close.length >= AS_MANY * quick.length && atOnce(lostNotes(quick.filter((x) => x.amp >= SURE), close)) < ONE_LINE;
+  const others = lostNotes(quick.filter((x) => x.amp >= SURE), close).filter((x) => !ofThePiano(x, close));
+  const sung = close.length >= AS_MANY * quick.length && atOnce(others) < ONE_LINE && inChords(others) < CHORDS;
   return { piano: sung || agrees >= AGREE, sung };
 }

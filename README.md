@@ -8,7 +8,7 @@ Nothing to install.
 
 ## Best results
 
-**It is made for recordings of a piano alone**: jazz, pop covers or classical. Singing or other instruments make the sheet less exact. When somebody sings to the piano, the full piano model still writes the piano part: in a test with five concert recordings and a loud singer 93 of 100 notes were right, without the singer 97. The singing itself is not on the sheet. The small models for older phones cannot tell a singer from a piano.
+**It is made for recordings of a piano alone**: jazz, pop covers or classical. Singing or other instruments make the sheet less exact. When somebody sings to the piano, the full piano model still writes the piano part: in a test with five concert recordings and a loud singer 93 of 100 notes were right, without the singer 97. The singing itself is not on the sheet, and a bass or drums in the background do no harm. The small models for older phones cannot tell a singer from a piano.
 
 Each hand's rhythm is read by itself, from eighths to thirty-seconds, with triplets, fast triplets and two against three; a quick slide into a note is written as small notes. On 229 recordings of concert pianists whose printed music is known, 90 of 100 notes stand where they are printed once the beat is right (tested only, never learned from).
 
