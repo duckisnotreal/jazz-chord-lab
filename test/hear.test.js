@@ -129,6 +129,10 @@ test('hearsPiano: a singer is one line that the close ear leaves out; another in
   assert.deepEqual(hearsPiano([...chords, ...voice], piano), { piano: true, sung: true });
   // The singer is so loud that the quick ear hears hardly anything else.
   assert.deepEqual(hearsPiano([...chords.slice(0, 12), ...voice], piano), { piano: true, sung: true });
+  // The quick ear also strikes again what only goes on ringing, and hears overtones: that is still the piano.
+  const low = beats.map((t) => at(43, t, 0.45));
+  const echoes = beats.filter((t) => t % 1 === 0).flatMap((t) => [at(43, t + 0.2, 0.3), at(43 + 19, t)]);
+  assert.deepEqual(hearsPiano([...chords, ...low, ...echoes, ...voice], [...piano, ...low]), { piano: true, sung: true });
   // An organ: of each chord only one note is recognised.
   assert.deepEqual(hearsPiano(chords, chords.filter((x) => x.midi === 48)), { piano: false, sung: false });
   // A singer alone: next to nothing for the close ear.
