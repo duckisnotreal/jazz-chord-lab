@@ -1,6 +1,6 @@
-// Make vendor/voice-model, which takes a singer out of a recording, from Spleeter (Deezer, MIT): of its two networks for
-// "2 stems" the one that hears the instruments, in one channel instead of two, batch normalisation folded into two
-// numbers, large tables in 8 bits. Run: node scripts/pack-voice-model.mjs <folder of the checkpoint>
+// Make vendor/voice-model and vendor/singer-model, which take a singer out of a recording, from Spleeter (Deezer, MIT): its
+// two networks for "2 stems", one hears the instruments and one the singer. In one channel instead of two, batch
+// normalisation folded into two numbers, large tables in 8 bits. Run: node scripts/pack-voice-model.mjs <folder of the checkpoint>
 //   https://github.com/deezer/spleeter/releases/download/v1.4.0/2stems.tar.gz
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -77,24 +77,25 @@ export function readCheckpoint(dir) {
   return tables;
 }
 
-/** The second network: conv2d_7 to _13, conv2d_transpose_6 to _11, batch_normalization_12 to _23. */
-export function chosen(all) {
+/** One of the networks. The second (which = 1): conv2d_7 to _13, conv2d_transpose_6 to _11, batch_normalization_12 to _23. */
+export function chosen(all, which) {
   const out = {};
+  const numbered = (name, i) => (i ? `${name}_${i}` : name);
   const layer = (name, conv, norm) => {
     const { shape, data } = all[`${conv}/kernel`];
     out[`${name}.filter`] = { shape, data };
     out[`${name}.bias`] = all[`${conv}/bias`];
     if (norm === null) return;
-    const [gamma, beta, mean, variance] = ['gamma', 'beta', 'moving_mean', 'moving_variance'].map((x) => all[`batch_normalization_${norm}/${x}`].data);
+    const [gamma, beta, mean, variance] = ['gamma', 'beta', 'moving_mean', 'moving_variance'].map((x) => all[`${numbered('batch_normalization', norm)}/${x}`].data);
     const by = gamma.map((g, i) => g / Math.sqrt(variance[i] + TINY));
     out[`${name}.by`] = { shape: [by.length], data: by };
     out[`${name}.plus`] = { shape: [by.length], data: beta.map((b, i) => b - mean[i] * by[i]) };
   };
   for (let i = 0; i < DEPTH; i++) {
-    layer(`down${i}`, `conv2d_${7 + i}`, 12 + i);
-    layer(`up${i}`, `conv2d_transpose_${6 + i}`, 18 + i);
+    layer(`down${i}`, numbered('conv2d', 7 * which + i), 12 * which + i);
+    layer(`up${i}`, numbered('conv2d_transpose', 6 * which + i), 12 * which + 6 + i);
   }
-  layer('mask', 'conv2d_13', null);
+  layer('mask', numbered('conv2d', 7 * which + 6), null);
   // Both channels hear the same: their filters are added up.
   const { shape: [h, w, , depth], data } = out['down0.filter'];
   out['down0.filter'] = { shape: [h, w, 1, depth], data: Float32Array.from({ length: h * w * depth }, (_, i) => data[(i - (i % depth)) * 2 + (i % depth)] + data[(i - (i % depth)) * 2 + depth + (i % depth)]) };
@@ -102,10 +103,13 @@ export function chosen(all) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const to = new URL('../vendor/voice-model/', import.meta.url);
-  mkdirSync(to, { recursive: true });
-  const { index, bytes } = pack(chosen(readCheckpoint(process.argv[2])));
-  writeFileSync(new URL('weights.bin', to), bytes);
-  writeFileSync(new URL('weights.json', to), JSON.stringify(index));
-  console.log(`vendor/voice-model: ${(bytes.length / 1e6).toFixed(1)} MB`);
+  const all = readCheckpoint(process.argv[2]);
+  for (const [which, folder] of ['singer-model', 'voice-model'].entries()) {
+    const to = new URL(`../vendor/${folder}/`, import.meta.url);
+    mkdirSync(to, { recursive: true });
+    const { index, bytes } = pack(chosen(all, which));
+    writeFileSync(new URL('weights.bin', to), bytes);
+    writeFileSync(new URL('weights.json', to), JSON.stringify(index));
+    console.log(`vendor/${folder}: ${(bytes.length / 1e6).toFixed(1)} MB`);
+  }
 }

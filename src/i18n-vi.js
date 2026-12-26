@@ -253,6 +253,7 @@ export const ENTRIES = [
   ['Reading the file', 'Đang đọc file'],
   ['Finding notes {n}', 'Đang tìm nốt {n}'],
   ['Taking the singing out {n}', 'Đang tách giọng hát {n}'],
+  ['Listening once more without the singing {n}', 'Đang nghe lại khi không có giọng hát {n}'],
   ['This is a first version. The piano ear for a more exact one is loading: {n}', 'Đây là bản đầu tiên. Bộ nghe piano cho bản chính xác hơn đang tải: {n}'],
   ['Getting the piano ear ready…', 'Đang chuẩn bị bộ nghe piano…'],
   ['Loading the piano ear {n} (only the first time)', 'Đang tải bộ nghe piano {n} (chỉ lần đầu)'],

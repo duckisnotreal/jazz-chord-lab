@@ -729,8 +729,8 @@ const PARTS = {
 
   /** Somebody sings to the piano, and only the small ears can listen: they get the recording without the voice. */
   async singing({ base, open, check }) {
-    const song = async (file, before = async () => {}) => {
-      const page = await open({ context: { ...devices['Pixel 7'] } });
+    const song = async (file, before = async () => {}, { model = false, ear = 'pocket' } = {}) => {
+      const page = await open({ model, context: { ...devices['Pixel 7'] } });
       await before(page);
       await page.goto(`${base}/#transcribe`);
       await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
@@ -740,23 +740,34 @@ const PARTS = {
         new MutationObserver(() => window.said.add(status.textContent.replace(/ \d+%$/, ''))).observe(status, { childList: true, characterData: true, subtree: true });
       });
       await page.setInputFiles('#tx-file', join(FIXTURES, file));
-      await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score-area').dataset.ear === 'pocket' && document.querySelector('#tx-status').hidden, null, { timeout: TIMEOUT });
+      await page.waitForFunction((e) => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score-area').dataset.ear === e && document.querySelector('#tx-status').hidden, ear, { timeout: TIMEOUT });
       const xml = await page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
       return {
         ear: await page.textContent('#tx-song-ear'),
         chords: await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' ')),
         strikes: (xml.match(/<note>(?:(?!<\/note>).)*<pitch>(?:(?!<\/note>).)*/gs) ?? []).filter((x) => !x.includes('<tie type="stop"')).length,
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
+        again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
       };
     };
-    const [without, played, failed] = await Promise.all([
+    // A stand-in for the full piano model: the first time it writes some of the singing down as well.
+    const twice = (page) => page.route(/hear-worker\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: `let round = 0;
+      const chords = [[38, 53, 57, 60, 64, 76], [43, 53, 59, 64, 69, 74], [36, 52, 55, 59, 62, 76]];
+      const piano = Array.from({ length: 6 }, (_, i) => chords[i % 3].map((midi) => ({ midi, start: 2 * i, end: 2 * i + 1.9, amp: 0.6 }))).flat();
+      const sung = [69, 71, 72, 69, 67, 65].map((midi, i) => ({ midi, start: 0.55 + 0.7 * i, end: 0.6 + 0.7 * i, amp: 0.4 }));
+      const both = [...piano, ...sung].sort((a, b) => a.start - b.start);
+      onmessage = ({ data: { id, type } }) => setTimeout(() => type === 'listen' && postMessage({ id, progress: 0.5 }), 50) && setTimeout(() => postMessage({ id, engine: 'webgpu', done: type === 'listen' ? { notes: ++round === 1 ? both : piano, pedal: [], seconds: 0.1 } : { seconds: 0.1 } }), 100);` }));
+    const [without, played, failed, exact] = await Promise.all([
       song('sung.wav'),
       song('ii-v-i.wav'),
       song('sung.wav', (page) => page.route(/voice-model\/weights\.bin/, (r) => r.fulfill({ status: 404, body: '' }))),
+      song('sung.wav', twice, { model: true, ear: 'close' }),
     ]);
     check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
     check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
     check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
+    check(exact.out && exact.again && exact.ear === 'Exact version of the piano. The singing is not on the sheet.', `the full model listens once more without the voice (${exact.ear})`);
+    check(exact.strikes === 36, `and what it heard only with the singer is not on the sheet (${exact.strikes} notes)`);
     check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');
     check(failed.ear.startsWith('Good version. ') && failed.strikes > without.strikes, `when the voice cannot be taken out there is a sheet all the same (${failed.strikes} notes)`);
   },

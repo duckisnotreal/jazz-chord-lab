@@ -111,12 +111,16 @@ export function pocketHear(pcm, tune, on) {
 /**
  * The recording without the singer.
  * @param {Float32Array} pcm mono at 22050 Hz; it is copied
+ * @param {{both?:boolean, onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean}} on both: cleaner, and twice as long
  * @returns {Promise<{pcm:Float32Array|null}>} null when stopped
  */
-export function withoutVoice(pcm, on) {
+export function withoutVoice(pcm, { both = false, ...on }) {
   const copy = pcm.slice();
-  return askPocket({ type: 'instruments', pcm: copy }, [copy.buffer], on);
+  return askPocket({ type: 'instruments', pcm: copy, both }, [copy.buffer], on);
 }
+
+/** Close the worker of the pocket ear, if it has nothing to do: a phone needs its memory for the full model. */
+export const pocketRests = () => askPocket.close();
 
 /**
  * The notes that were played, from what the pocket ear heard and the notes of the quick ear.
