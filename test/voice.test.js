@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BINS, FRAMES, filtered } from '../src/hear/voice.js';
-import { moving, voiceWasThere } from '../src/hear/singing.js';
+import { createSingerCheck, voiceWasThere } from '../src/hear/singing.js';
 import { unpackWeights } from '../src/hear/weights.js';
 
 const SR = 22050;
@@ -38,15 +38,22 @@ test('filtered: the picture shows how loud each tone is, and Stop stops', async 
 /** What the quick ear follows: for each moment the strength of three lines for every key. */
 const lines = (path) => path.map((at) => Float32Array.from({ length: 264 }, (_, b) => Math.max(0, 1 - Math.abs(b - at) / 2)));
 const MIDDLE = 3 * 40 + 1; // of a key
+const check = (...stretches) => {
+  const singer = createSingerCheck();
+  for (const path of stretches) singer.take(lines(path));
+  return singer;
+};
 
-test('moving: a string stands still, also in a trill; a voice trembles and glides', () => {
+test('createSingerCheck: a string stands still, also in a trill; a voice trembles and glides', () => {
   const held = Array.from({ length: 400 }, () => MIDDLE);
-  assert.equal(moving(lines(held)), 0);
+  assert.equal(check(held).moving, 0);
   const trill = Array.from({ length: 400 }, (_, i) => MIDDLE + (i % 24 < 12 ? 0 : 6));
-  assert.equal(moving(lines(trill)), 0);
+  assert.equal(check(trill).sings, false);
   const voice = Array.from({ length: 400 }, (_, i) => MIDDLE + Math.round(1.4 * Math.sin(i / 2.5) + i / 40));
-  assert.ok(moving(lines(voice)) > 0.1);
-  assert.equal(moving(lines(voice.slice(0, 50))), 0, 'too short to tell');
+  assert.ok(check(voice).moving > 0.1);
+  assert.equal(check(held, held, held, voice).sings, true, 'only in a part of the song');
+  assert.equal(check(voice.slice(0, 50)).sings, false, 'too short to tell');
+  assert.equal(check(held, held.map((b) => b + 1)).moving, 0, 'from one stretch to the next nothing goes on');
 });
 
 test('voiceWasThere: when next to nothing was taken out, nobody sang', () => {

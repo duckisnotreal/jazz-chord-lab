@@ -7,6 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
+import { createSingerCheck } from '../hear/singing.js';
 import { LIVE_SECONDS, canFollow, follow as followPiano, hearClosely, hearInPocket, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
@@ -692,29 +693,32 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         state.cache = { ...asKept({ notes, close, second, pedal }), src, given: state.cache?.given, title: state.cache?.title ?? title, song, seconds: pcm22.length / BP_SR, owner: library.owner, before: before?.ear };
         await rearrange();
       };
-      // The small ears would write singing down as well: they get the recording without it.
-      let sound = pcm22;
-      let voiceOut = null;
-      const takeVoiceOut = () => (voiceOut ??= onlyInstruments(pcm22, tune, {
-        exclusive,
-        shouldStop: stale,
-        onSinging: (f) => !stale() && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 }),
-      }).then((left) => {
-        if (left) sound = left;
-      }, () => {})); // then with it
       let light = null; // what the quick ear heard
+      let sound = pcm22; // what the small ears listen to: without the voice, when somebody sings
+      const quickEar = (pcm, onLines) => exclusive(() =>
+        detectNotes(
+          pcm,
+          (f) => {
+            if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+          },
+          { shouldStop: stale, tune, onLines },
+        ),
+      );
+      /** @returns {Promise<boolean>} whether it had to find out what is left without a singer: until then `sound` is null */
       const listenQuickly = async () => {
-        await takeVoiceOut();
-        if (stale()) return;
-        light = await exclusive(() =>
-          detectNotes(
-            sound,
-            (f) => {
-              if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
-            },
-            { shouldStop: stale, tune },
-          ),
-        );
+        const singer = createSingerCheck();
+        const heard = await quickEar(pcm22, singer.take);
+        const sung = !stale() && singer.sings;
+        if (sung) {
+          sound = null;
+          const left = await onlyInstruments(pcm22, {
+            shouldStop: stale,
+            onProgress: (f) => !stale() && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 }),
+          }).catch(() => null); // then with it
+          sound = left ?? pcm22;
+        }
+        light = sound === pcm22 || stale() ? heard : await quickEar(sound);
+        return sung;
       };
       const quickly = async () => {
         if (!light) await listenQuickly();
@@ -733,33 +737,40 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
        */
       let corrected = false; // by the pocket ear
       const together = async () => {
-        await takeVoiceOut();
-        if (stale()) return;
         let done = null; // 0..1
         let began = 0;
         let starts;
-        const listening = new Promise((resolve) => (starts = resolve));
+        let listening;
         const say = () => {
           if (!light) return;
           if (done === null) loading();
           else onItsWay(done, done ? ((performance.now() - began) * (1 - done)) / done / 60_000 : 1);
         };
-        const pocket = hearInPocket(sound, tune, {
-          shouldStop: stale,
-          onLoading: (f) => {
-            loaded = f;
-            say();
-          },
-          onProgress: (f) => {
-            began ||= performance.now();
-            starts();
-            done = f;
-            say();
-          },
-        }).catch(() => null);
+        const pocketEar = (pcm) => {
+          [done, began] = [null, 0];
+          listening = new Promise((resolve) => (starts = resolve));
+          const wanted = () => pcm === sound && !stale();
+          return hearInPocket(pcm, tune, {
+            shouldStop: () => !wanted(),
+            onLoading: (f) => {
+              if (!wanted()) return;
+              loaded = f;
+              say();
+            },
+            onProgress: (f) => {
+              if (!wanted()) return;
+              began ||= performance.now();
+              starts();
+              done = f;
+              say();
+            },
+          }).catch(() => null);
+        };
+        let pocket = pocketEar(sound);
         if (!light) {
-          await listenQuickly();
+          const sung = await listenQuickly();
           if (stale()) return;
+          if (sung) pocket = pocketEar(sound); // it was stopped: once more, without the voice
           say();
           await within(Promise.race([pocket, listening]), STARTS);
           if ((done === null || (await within(pocket, ALMOST)) === undefined) && !stale()) {
