@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright');
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const FIXTURES = join(ROOT, 'test/fixtures');
 const SCREENSHOT = process.env.SMOKE_SCREENSHOT || '/tmp/claude-0/s/217770991028/scratchpad/transcribe.png';
-const TIMEOUT = 180_000; // detection runs at about 0.9x realtime headless, plus model load
+const TIMEOUT = 180_000 * Number(process.env.SLOW ?? 1); // detection runs at about 0.9x realtime headless, plus model load; SLOW=3 for a slow computer
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -751,6 +751,7 @@ const PARTS = {
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
         again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
         parts: [...parts].sort().join(' '),
+        page,
       };
     };
     // A stand-in for the full piano model: the first time it writes some of the singing down as well.
@@ -777,6 +778,43 @@ const PARTS = {
     check(exact.strikes === 35, `and nothing that the singer sings is on the sheet (${exact.strikes} notes)`);
     check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');
     check(failed.ear.startsWith('Good version. ') && failed.strikes > without.strikes, `when the voice cannot be taken out there is a sheet all the same (${failed.strikes} notes)`);
+
+    // The singer has a sheet as well, and it is there at once: the site has followed the voice already.
+    const tune = [69, 71, 72, 69, 67, 65, 64, 67, 69, 72, 71, 69, 67, 64, 65, 67]; // see make-fixture.mjs
+    const midisOf = (xml) => [...xml.matchAll(/<step>(\w)<\/step>(?:<alter>(-?\d)<\/alter>)?<octave>(\d)<\/octave><\/pitch><duration>\d+<\/duration>(?!<tie type="stop")/g)].map(([, step, alter, octave]) => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[step] + Number(alter ?? 0) + 12 * (Number(octave) + 1));
+    /** How many notes of one tune come in the same order in the other. */
+    const inOrder = (a, b) => {
+      let row = new Array(b.length + 1).fill(0);
+      for (const x of a) row = b.reduce((next, y, j) => [...next, x === y ? row[j] + 1 : Math.max(row[j + 1], next[j])], [0]);
+      return row.at(-1);
+    };
+    const choose = (page, version) => page.click(`#tx-version label:has([value="${version}"])`);
+    const named = (page, name) => page.waitForFunction((n) => document.querySelector('#tx-dl-xml').download === n && document.querySelector('#tx-status').hidden, name, { timeout: TIMEOUT });
+    const xmlOf = (page) => page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
+    for (const [how, { page }] of [['small ears', without], ['full model', exact]]) {
+      await page.evaluate(() => window.said.clear());
+      await choose(page, 'singer');
+      await named(page, 'sung (singer).musicxml');
+      const xml = await xmlOf(page);
+      const midis = midisOf(xml);
+      const right = inOrder(tune, midis);
+      check(right >= 14 && midis.length <= 20, `${how}: the tune of the singer has its own sheet (${right} of ${tune.length} notes, ${midis.length} written)`);
+      check(!xml.includes('<staves>') && (await page.textContent('#tx-score-heading')) === "Singer's melody" && !(await page.evaluate(() => [...window.said].some((x) => x.startsWith('Listening to the singer')))), 'on one staff, and nobody had to wait for it');
+      check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the four versions fit on a phone');
+    }
+    const sounds = [];
+    without.page.on('request', (r) => /vendor\/band\//.test(r.url()) && sounds.push(r.url()));
+    await without.page.click('#tx-cmp-play');
+    await without.page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 1.2, null, { timeout: 30_000 });
+    const lit = await without.page.$$eval('#tx-keyboard .key.on', (els) => els.map((e) => Number(e.dataset.midi)));
+    check(lit.length <= 1 && lit.every((m) => m > 60) && !sounds.length, `it is played on the piano, one note at a time (${lit})`);
+    await without.page.click('#tx-cmp-play');
+    await without.page.selectOption('#tx-key', '2');
+    await without.page.waitForFunction(() => /^sung \(singer, in .+\)\.musicxml$/.test(document.querySelector('#tx-dl-xml').download), null, { timeout: TIMEOUT });
+    check(true, 'in another key, too');
+    await choose(played.page, 'singer');
+    await played.page.waitForFunction(() => document.querySelector('#tx-status-text').textContent === 'Nobody sings in this recording.', null, { timeout: TIMEOUT });
+    check((await played.page.textContent('#tx-score-heading')) === 'Piano score' && (await played.page.isChecked('#tx-version [value="full"]')), 'where nobody sings, the page says so, and the piano sheet stays');
   },
 
   /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */

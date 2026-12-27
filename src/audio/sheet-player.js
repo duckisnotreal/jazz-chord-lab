@@ -360,8 +360,8 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
     /**
      * A new sheet. For the same recording it goes on where it was.
      * @param {{notes:Played[], feet:{start:number, end:number}[], length:number}} sheet
-     * @param {{notes:any[], moved?:any[], pedal?:{start:number, end:number}[], by?:'bass'}} heard moved: the notes in the key of the sheet, when that is another one;
-     *   by: who plays them, when it is not a piano
+     * @param {{notes:any[], moved?:any[], pedal?:{start:number, end:number}[], by?:'bass'|'singer'}} heard moved: the notes in the key of the sheet, when that is another one;
+     *   by: whose they are, when not the pianist's; a singer's are played on the piano
      * @param {{pcm:Float32Array, sr:number, tune?:number}} src
      * @param {Blob|null} [file] the recording as it was uploaded
      */
@@ -400,7 +400,7 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
         pianist.expect(song[notes], likelyRate());
         onState(false);
       }
-      if (pcm.length && !known) {
+      if (pcm.length && !known && !heard.by) { // a singer sounds like no piano
         pianist.compare(own, { pcm, sr, gain: level }, (found) => {
           const better = tone !== null;
           tone = found;

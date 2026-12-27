@@ -10,6 +10,7 @@ import { hearsPiano } from './agree.js';
 import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
+import { singerNotes } from './sung-notes.js';
 import { withoutTune } from './tune-line.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -162,6 +163,7 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   // Once more without the singer and the band: what is heard both times is the piano.
   const alone = await onlyPiano(pcm, { onProgress: onVoice, shouldStop }).catch(() => null);
   const left = alone?.pcm;
+  if (alone?.line) heard.singer = singerNotes(alone.line, tune);
   if (isPhone()) pocketRests();
   if (!left || shouldStop()) return heard;
   const rest = createSingerCheck();
@@ -171,7 +173,7 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   if (!again.notes) return heard;
   const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
-  return { notes: withoutTune(twice, alone.line, tune), pedal: again.pedal.map(inTime), sung: true };
+  return { notes: withoutTune(twice, alone.line, tune), pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
@@ -252,6 +254,19 @@ export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
       return agrees < agree ? null : { notes, strikes };
     },
   };
+}
+
+/**
+ * What a singer sings in a recording.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {number} tune
+ * @param {{onFinding:(f:number)=>void, shouldStop:()=>boolean}} on
+ * @returns {Promise<Note[]|null>} none when nobody sings; null when stopped
+ */
+export async function hearSinger(pcm, tune, { onFinding, shouldStop }) {
+  if (!speed && knownSpeed() && !tooMuch()) await warmUp().catch(() => null); // a phone may have closed it since
+  const alone = await onlyPiano(pcm, { onProgress: onFinding, shouldStop });
+  return shouldStop() ? null : singerNotes(alone?.line, tune);
 }
 
 /**
