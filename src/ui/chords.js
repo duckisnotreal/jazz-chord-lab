@@ -31,22 +31,50 @@ export function initChords(root, library) {
   const ui = {
     form: $('ci-form'), input: $('ci-input'), problem: $('ci-problem'), song: $('ci-song'), key: $('ci-key'), line: $('ci-line'), result: $('ci-result'),
     voicingsOf: $('ci-voicings-of'), voicings: $('ci-voicings'), nextOf: $('ci-next-of'), next: $('ci-next'), passOf: $('ci-pass-of'), pass: $('ci-pass'), target: $('ci-target'), targetForm: $('ci-target-form'),
+    row: $('ci-row'), playAll: $('ci-play'), undo: $('ci-undo'), band: $('ci-band'), jazzier: $('ci-jazzier'), said: $('ci-said'), add: $('ci-add'),
   };
   /** The song on the Transcribe tab: {title, chords, key}, null when there is none. */
   let there = null;
   let cards = [];
   let asked = 0; // a sheet is on its way
-  const state = { /** @type {string[]} */ chords: ['C'], /** its key, when a song tells */ key: null, at: 0, to: '', opened: -1 };
+  const state = {
+    /** @type {string[]} */ chords: ['C'], /** which of them were put in: they share the bar of the one before @type {boolean[]} */ added: [false], /** its key, when a song tells */ key: null, at: 0, to: '', opened: -1,
+    /** the row before each change @type {{chords:string[], added:boolean[], at:number}[]} */ before: [], timers: [], turn: 0,
+  };
 
   // --- Playing -------------------------------------------------------------------
   const all = (v) => [...v.lh, ...v.rh];
-  const play = (symbols) => {
+  const light = (i) => ui.line.querySelectorAll('.chart-chord').forEach((b, k) => b.classList.toggle('sounding', k === i));
+  const quiet = () => {
+    state.turn++;
+    state.timers.forEach(clearTimeout);
+    state.timers = [];
+    light(-1);
+    ui.playAll.textContent = '\u25B6 Play from here';
+    ui.playAll.dataset.on = 'false';
     piano.stop();
+  };
+  const play = (symbols) => {
+    quiet();
     const row = voiceChords(symbols).map(all);
     (row.length > 1 ? piano.playSequence(row, BEAT) : piano.playChord(row[0], 2)).catch(() => {});
   };
+  /** The row from the chosen chord on. A chord that was put in shares the time of the one before. */
+  const playRow = async () => {
+    const again = ui.playAll.dataset.on === 'true';
+    quiet();
+    if (again) return;
+    ui.playAll.textContent = '\u25A0 Stop';
+    ui.playAll.dataset.on = 'true';
+    const { turn, at } = state;
+    const row = voiceChords(state.chords.slice(at)).map(all);
+    const begun = await piano.playSequence(row, BEAT).catch(() => false);
+    if (turn !== state.turn || !begun) return;
+    row.forEach((_, i) => state.timers.push(setTimeout(() => light(at + i), i * BEAT * 1000)));
+    state.timers.push(setTimeout(quiet, row.length * BEAT * 1000 + 300));
+  };
   const playNotes = (midis) => {
-    piano.stop();
+    quiet();
     piano.playChord(midis, 2).catch(() => {});
   };
 
@@ -60,9 +88,10 @@ export function initChords(root, library) {
   const asChord = (symbol) => ({ symbol, ...parseSymbol(symbol), tones: chordTones(symbol) });
 
   const drawLine = () => {
-    ui.line.hidden = state.chords.length < 2;
+    ui.line.hidden = ui.row.hidden = state.chords.length < 2;
+    ui.undo.disabled = !state.before.length;
     ui.line.replaceChildren(...state.chords.map((symbol, i) => {
-      const b = button('chart-chord', prettySymbol(symbol), () => {
+      const b = button(`chart-chord${state.added[i] ? ' added' : ''}`, prettySymbol(symbol), () => {
         choose(i);
         play([symbol]);
       });
@@ -115,6 +144,8 @@ export function initChords(root, library) {
     const { to } = state;
     ui.passOf.textContent = `Passing chords from ${prettySymbol(from)} to ${prettySymbol(to)}`;
     ui.target.value = to;
+    ui.add.hidden = state.chords[state.at + 1] === to || from === to;
+    ui.add.textContent = `Add ${prettySymbol(to)} to my chords`;
     const ideas = from === to ? [] : passingChords(from, to, key());
     ui.pass.replaceChildren(...ideas.map(({ chords, style, why }, i) => {
       const row = [from, ...chords, to];
@@ -135,12 +166,15 @@ export function initChords(root, library) {
       if (open) {
         const more = el('div', 'ci-idea-more');
         const again = button('btn small', '\u25B6 Play again', () => play(row));
+        const put = button('btn small primary', 'Put it in my chords', () => putIn(chords));
+        const buttons = el('div', 'ci-choices');
+        buttons.append(put, again);
         const grid = el('div', 'voicing-grid');
         voiceChords(row).forEach((v, k) => {
           const notes = [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1, cls: k > 0 && k <= chords.length ? 'new' : '' }))];
           grid.append(voicingCard(prettySymbol(row[k]), notes, undefined, asChord(row[k]), playNotes));
         });
-        more.append(again, grid);
+        more.append(buttons, grid);
         li.append(more);
       }
       return li;
@@ -165,10 +199,28 @@ export function initChords(root, library) {
     aim(state.chords[i + 1] ?? (state.chords.length > 1 && state.chords[0] !== symbol ? state.chords[0] : afterInPop(symbol, key())[0]?.symbol ?? afterInJazz(symbol, key())[0].symbol));
     ui.result.hidden = false;
   };
+  /** Chords between the chosen one and the next, and the next as well when it is not there yet. @param {string[]} chords */
+  const putIn = (chords) => {
+    const { at, to } = state;
+    const there = state.chords[at + 1] === to;
+    state.before.push({ chords: state.chords, added: state.added, at });
+    const into = (list, ...more) => [...list.slice(0, at + 1), ...more, ...list.slice(at + 1)];
+    state.chords = into(state.chords, ...chords, ...(there ? [] : [to]));
+    state.added = into(state.added, ...chords.map(() => true), ...(there ? [] : [false]));
+    changed(`${[...chords, ...(there ? [] : [to])].map(prettySymbol).join(' ')}: now in your chords.`, at + (there ? 0 : chords.length + 1));
+  };
+  const changed = (text, at) => {
+    if (ui.song.value === TYPED) ui.input.value = state.chords.join(' ');
+    say('');
+    quiet();
+    choose(at);
+    ui.said.textContent = text;
+  };
   const take = (chords, own = null, at = 0) => {
     const mine = line(chords);
     if (!mine.length) return false;
-    Object.assign(state, { chords: mine, key: own });
+    Object.assign(state, { chords: mine, added: mine.map(() => false), key: own, before: [] });
+    ui.said.textContent = '';
     choose(Math.min(at, mine.length - 1));
     return true;
   };
@@ -254,7 +306,20 @@ export function initChords(root, library) {
     // The place in the line, where a chord that is held counts once.
     chooseSong(OPEN, Math.max(0, line(there.chords.slice(0, at + 1)).length - 1));
   });
-  window.addEventListener('hashchange', () => root.hidden && piano.stop());
+  ui.playAll.addEventListener('click', playRow);
+  ui.add.addEventListener('click', () => putIn([]));
+  ui.undo.addEventListener('click', () => {
+    const { at, ...row } = state.before.pop();
+    Object.assign(state, row);
+    changed('As it was before.', at);
+  });
+  // To the other tabs (the links themselves open them). A bar for each chord, shared with those that were put in after it.
+  ui.band.addEventListener('click', () => {
+    const text = state.chords.reduce((all, symbol, i) => all + (i ? (state.added[i] ? ' ' : ' | ') : '') + symbol, '');
+    window.dispatchEvent(new CustomEvent('band:chords', { detail: { text } }));
+  });
+  ui.jazzier.addEventListener('click', () => window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords: state.chords, key: key() } })));
+  window.addEventListener('hashchange', () => state.timers.length && quiet());
 
   drawSongs();
   read();
