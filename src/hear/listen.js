@@ -114,7 +114,7 @@ export function pocketHear(pcm, tune, on) {
  * @param {Float32Array} pcm mono at 22050 Hz; it is copied
  * @param {'instruments'|'piano'|'only piano'|'bass'} way see WAYS in voice.js
  * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on
- * @returns {Promise<{pcm:Float32Array|null}>} null when stopped
+ * @returns {Promise<{pcm:Float32Array|null, line:import('./tune-line.js').SungLine|null}>} pcm null when stopped; line: what the singer sings
  */
 export function leave(pcm, way, on) {
   const copy = pcm.slice();

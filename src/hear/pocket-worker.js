@@ -7,6 +7,7 @@ import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
+import { sungLine } from './tune-line.js';
 import { networksFor, separate } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
@@ -73,14 +74,14 @@ const jobs = {
   },
   /** What is left of a recording. @param {{way:keyof typeof WAYS}} job */
   async separate({ id, pcm, way }, post) {
-    const left = await separate(await getEngine(), pcm, networksFor(way, loadModel), {
+    const parts = await separate(await getEngine(), pcm, networksFor(way, loadModel), {
       onProgress: (f) => post({ progress: f }),
       shouldStop: async () => {
         await breathe();
         return id <= stopped;
       },
     });
-    return { pcm: left };
+    return { pcm: parts?.left ?? null, line: parts?.voice ? sungLine(parts.voice) : null };
   },
   async notes({ heard: id, light }) {
     if (last?.id !== id) throw new Error('This recording is no longer known');

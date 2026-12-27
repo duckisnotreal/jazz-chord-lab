@@ -91,11 +91,12 @@ function createLooker(tf, weights, smooth = false) {
 
 /**
  * @typedef {Record<string, {data:Float32Array, shape:number[]}>} Weights
- * @typedef {{load:(report:(f:number)=>void)=>Promise<Weights>, smooth?:boolean}} Network smooth: it was taught with ELU
+ * @typedef {{load:(report:(f:number)=>void)=>Promise<Weights>, smooth?:boolean, hears?:'voice'|'instruments'}} Network smooth: it was taught with ELU
  */
 const LOADING = 0.3; // of the time a network takes
 const FULL = 255;
 
+const HEARS = { 'voice-model': 'instruments', 'parts/voice': 'voice' };
 /** The networks for what is wanted: that one first, then those for everything else there is. */
 const WAYS = {
   instruments: ['voice-model'], // all but the singer
@@ -109,7 +110,7 @@ const WAYS = {
  * @param {(folder:string, report:(f:number)=>void)=>Promise<Weights>} loadModel
  * @returns {Network[]}
  */
-export const networksFor = (way, loadModel) => WAYS[way].map((folder) => ({ load: (report) => loadModel(folder, report), smooth: folder.startsWith('parts/') }));
+export const networksFor = (way, loadModel) => WAYS[way].map((folder) => ({ load: (report) => loadModel(folder, report), smooth: folder.startsWith('parts/'), hears: HEARS[folder] }));
 
 /**
  * What the first network listens for, out of a recording. With more networks each place is shared out between what all of
@@ -118,7 +119,8 @@ export const networksFor = (way, loadModel) => WAYS[way].map((folder) => ({ load
  * @param {Float32Array} pcm at 22050 Hz
  * @param {Network[]} networks
  * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean|Promise<boolean>}} [on]
- * @returns {Promise<Float32Array|null>} null when stopped
+ * @returns {Promise<{left:Float32Array, voice:Float32Array|null}|null>} left: what the first network listens for; voice: the
+ *   singer, when one network listens for it, or for everything else; null when stopped
  */
 export async function separate(tf, pcm, networks, { onProgress = () => {}, shouldStop } = {}) {
   /** @type {Uint8Array[][]} what each network said about each picture */ const said = [];
@@ -135,7 +137,10 @@ export async function separate(tf, pcm, networks, { onProgress = () => {}, shoul
     };
     const on = { shouldStop, onProgress: (f) => at(LOADING + f * (1 - LOADING)) };
     try {
-      if (networks.length === 1) return await filtered(pcm, look, on);
+      if (networks.length === 1) {
+        const left = await filtered(pcm, look, on);
+        return left && { left, voice: networks[0].hears === 'instruments' ? pcm.map((v, k) => v - left[k]) : null };
+      }
       said.push([]);
       const kept = await filtered(pcm, async (picture) => {
         said[i].push(Uint8Array.from(await look(picture), (v) => Math.round(v * FULL)));
@@ -146,8 +151,12 @@ export async function separate(tf, pcm, networks, { onProgress = () => {}, shoul
       looker.dispose();
     }
   }
-  return filtered(pcm, async (_, k) => {
-    const [mine, ...others] = said.map((pictures) => pictures[k]);
-    return Float32Array.from(mine, (v, x) => (v ? (v * v) / others.reduce((sum, o) => sum + o[x] * o[x], v * v) : 0));
+  const shareOf = (which) => filtered(pcm, async (_, k) => {
+    const mine = said[which][k];
+    const all = said.map((pictures) => pictures[k]);
+    return Float32Array.from(mine, (v, x) => (v ? (v * v) / all.reduce((sum, o) => sum + o[x] * o[x], 0) : 0));
   }, { shouldStop });
+  const left = await shareOf(0);
+  const singer = networks.findIndex((x) => x.hears === 'voice');
+  return left && { left, voice: singer < 0 ? null : await shareOf(singer) };
 }

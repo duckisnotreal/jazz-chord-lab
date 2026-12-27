@@ -773,7 +773,8 @@ const PARTS = {
     check(without.parts === 'parts/rest voice-model', `the small ears listen to it twice, without the voice and without the band (${without.parts})`);
     check(exact.parts.startsWith('parts/bass parts/drums parts/rest parts/voice') && !played.parts, `the full model gets the cleanest sound, and nothing is loaded for a piano alone (${exact.parts})`);
     check(exact.out && exact.again && exact.ear === 'Exact version of the piano. The singing is not on the sheet.', `the full model listens once more without the voice (${exact.ear})`);
-    check(exact.strikes === 36, `and what it heard only with the singer is not on the sheet (${exact.strikes} notes)`);
+    // 36 notes of the piano, less the A4 of the second G13 at 8 s: the singer sings that A4 at the same moment, see make-fixture.mjs.
+    check(exact.strikes === 35, `and nothing that the singer sings is on the sheet (${exact.strikes} notes)`);
     check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');
     check(failed.ear.startsWith('Good version. ') && failed.strikes > without.strikes, `when the voice cannot be taken out there is a sheet all the same (${failed.strikes} notes)`);
   },
