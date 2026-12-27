@@ -18,7 +18,8 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-function card(title, notes, key, chord, onPlay, cls = '') {
+/** One voicing: its name, its keys and its notes. onPlay gets the notes. */
+export function voicingCard(title, notes, key, chord, onPlay, cls = '') {
   const box = el('article', `voicing-card ${cls}`.trim());
   const head = el('div', 'voicing-head');
   head.append(el('h4', '', title));
@@ -43,9 +44,9 @@ function card(title, notes, key, chord, onPlay, cls = '') {
 
 /**
  * @param {HTMLElement} root
- * @param {{onPlay:(midis:number[])=>void}} opts
+ * @param {{onPlay:(midis:number[])=>void, onIdeas?:(span:ChordSpan)=>void}} opts onIdeas: passing chords and more are asked for
  */
-export function createVoicingPanel(root, { onPlay }) {
+export function createVoicingPanel(root, { onPlay, onIdeas }) {
   /**
    * Show the voicings for a span (null hides the panel).
    * @param {ChordSpan|null} span
@@ -59,17 +60,23 @@ export function createVoicingPanel(root, { onPlay }) {
     const symbol = span.chord.symbol;
     head.append(el('h3', '', symbol ? `Voicings for ${prettySymbol(symbol)}` : 'No chord here'));
     if (span.unsure) head.append(el('span', 'badge unsure', 'unsure'));
+    if (symbol && onIdeas) {
+      const ideas = el('a', 'btn small', 'Passing chords and more ideas');
+      ideas.href = '#chords';
+      ideas.addEventListener('click', () => onIdeas(span));
+      head.append(ideas);
+    }
     root.append(head);
 
     const grid = el('div', 'voicing-grid');
     const asPlayed = span.notes
       .filter((x) => Math.min(x.end, span.end) - Math.max(x.start, span.start) > 0)
       .map((x) => ({ midi: x.midi, amp: x.amp }));
-    grid.append(card('As played', asPlayed, key, span.chord, onPlay, 'as-played'));
+    grid.append(voicingCard('As played', asPlayed, key, span.chord, onPlay, 'as-played'));
     if (symbol) {
       for (const v of suggestVoicings(symbol)) {
         const notes = [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1 }))];
-        grid.append(card(v.name, notes, key, span.chord, onPlay));
+        grid.append(voicingCard(v.name, notes, key, span.chord, onPlay));
       }
     }
     root.append(grid);

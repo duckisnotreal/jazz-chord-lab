@@ -702,6 +702,58 @@ const PARTS = {
     check(true, 'and Try again draws it');
   },
 
+  /** Ideas for one chord: voicings, where it goes, passing chords; alone, typed as a song, and from the song that is open. */
+  async chords({ base, open, check }) {
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await page.goto(`${base}/#chords`);
+    await page.waitForSelector('#chords[data-ready="true"]:not([hidden])');
+    const text = (id) => page.textContent(id);
+    const symbols = (at) => page.$$eval(at, (els) => els.map((e) => e.dataset.symbol));
+    const ideas = () => page.$$eval('#ci-pass [data-chords]', (els) => els.map((e) => e.dataset.chords));
+    // Not innerWidth: a phone zooms out until everything fits, and then says that it does.
+    const fits = () => page.evaluate((wide) => document.documentElement.scrollWidth <= wide && [...document.querySelectorAll('.tabs a')].every((x) => x.getBoundingClientRect().right <= wide), page.viewportSize().width);
+    check((await text('#ci-voicings-of')) === 'Voicings for C' && (await page.$$eval('#ci-voicings .voicing-card', (els) => els.length)) > 1, 'a C chord gets its voicings');
+    check((await symbols('#ci-next .ci-group:first-child .ci-to')).slice(0, 3).sort().join() === 'Am,F,G', `and where pop songs go from it (${await symbols('#ci-next .ci-group:first-child .ci-to')})`);
+    const usual = page.viewportSize();
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 660 });
+      await page.waitForTimeout(150);
+      check(await fits(), `the page and its five tabs fit on a phone, ${width} px wide`);
+    }
+    await page.setViewportSize(usual);
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-phone'), fullPage: true });
+    await page.click('#ci-next .ci-to[data-symbol="Am"]');
+    check((await text('#ci-pass-of')) === 'Passing chords from C to Am' && (await ideas()).includes('G/B') && (await ideas()).includes('E7'), `passing chords to the one that is tapped (${(await ideas()).join(', ')})`);
+    await page.click('#ci-pass [data-chords="E7"]');
+    check((await page.$$eval('#ci-pass .ci-idea-more .voicing-card h4', (els) => els.map((e) => e.textContent).join(' '))) === 'C E7 Am', 'a tap opens the way with its keys');
+    await page.fill('#ci-target', 'Dm7');
+    await page.click('#ci-target-form button');
+    check((await ideas()).includes('C#dim7'), 'any other next chord can be typed');
+    await page.fill('#ci-input', 'Dm7 G7 Cmaj7 xyz');
+    await page.click('#ci-form button');
+    check((await symbols('#ci-line .chart-chord')).join(' ') === 'Dm7 G7 Cmaj7' && /xyz/.test(await text('#ci-problem')) && (await text('#ci-pass-of')) === 'Passing chords from Dm7 to G7', 'several chords are a song of their own');
+    // The song that is open.
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.click('#tx-chart .chart-chord:nth-child(3), #tx-chart li:nth-child(3) .chart-chord');
+    await page.click('#tx-voicings .voicing-title a');
+    await page.waitForSelector('#chords:not([hidden])');
+    check((await text('#ci-voicings-of')) === 'Voicings for Bm' && (await text('#ci-pass-of')) === 'Passing chords from Bm to F♯m' && (await page.$eval('#ci-song', (s) => s.selectedOptions[0].text)) === 'Canon in D', 'from a chord of the song that is open to its ideas');
+    check((await page.textContent('#ci-next .ci-group:first-child h4')) === 'In this song' && (await symbols('#ci-next .ci-group:first-child .ci-to'))[0] === 'F#m', 'with what this song does');
+    await page.selectOption('#ci-song', '');
+    check((await text('#ci-voicings-of')) === 'Voicings for Dm7', 'and back to the chords that were typed');
+    await page.click('#language');
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.waitForTimeout(150);
+    check((await fits()) && (await text('#ci-voicings-of')) === 'Thế bấm cho Dm7', 'in Vietnamese, too, on the smallest phone');
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-vi') });
+    await page.click('#language');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-wide'), fullPage: true });
+  },
+
   /** Learning a piece: parts, one hand, slowly and faster, key by key with a digital piano, and what is learned stays learned. */
   async learning({ base, open, check }) {
     const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });

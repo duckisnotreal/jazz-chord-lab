@@ -38,6 +38,7 @@
     <h1>Noctave</h1>
     <nav class="tabs" aria-label="Sections">
       <a href="#transcribe" data-tab="transcribe">Transcribe</a>
+      <a href="#chords" data-tab="chords">Chords</a>
       <a href="#jazzier" data-tab="jazzier">Jazzier</a>
       <a href="#band" data-tab="band">Band</a>
       <a href="#ear" data-tab="ear">Ear training</a>
@@ -136,6 +137,7 @@
         <ol id="tx-chart" class="tx-chart" data-empty="Chords appear here as they are heard."></ol>
       </div>
       <p id="tx-next" class="tx-next" hidden>
+        <a id="tx-ideas" class="btn" href="#chords">Voicings and passing chords</a>
         <a id="tx-jazzier" class="btn" href="#jazzier">Make these chords jazzier</a>
         <a id="tx-band" class="btn" href="#band" hidden>Arrange it for a band</a>
       </p>
@@ -245,6 +247,46 @@
         </div>
         <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>
         <button id="tx-learn-bar" class="btn tx-learn-bar" type="button" aria-expanded="false" aria-controls="tx-learn" aria-label="Learn this piece" hidden>Learn</button>
+      </div>
+    </section>
+
+    <section id="chords" hidden aria-labelledby="ci-heading">
+      <h2 id="ci-heading">Ideas for your chords</h2>
+      <form id="ci-form" class="card jz-form" novalidate>
+        <label class="jz-label" for="ci-input">Your chord</label>
+        <div class="tx-row">
+          <input id="ci-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" value="C" aria-describedby="ci-help ci-problem">
+          <button class="btn primary" type="submit">Show ideas</button>
+        </div>
+        <p id="ci-help" class="muted small">One chord, or several with spaces between: C &nbsp; Am &nbsp; F &nbsp; G7</p>
+        <p id="ci-problem" class="jz-problem" role="status" hidden></p>
+        <div class="jz-options">
+          <label class="field ci-song">Song <select id="ci-song"></select></label>
+          <label class="field">Key <select id="ci-key"></select></label>
+        </div>
+      </form>
+
+      <ol id="ci-line" class="ci-line" aria-label="Chords of the song" hidden></ol>
+
+      <div id="ci-result" class="ci-result" hidden>
+        <section class="card" aria-labelledby="ci-voicings-of">
+          <h3 id="ci-voicings-of"></h3>
+          <div id="ci-voicings" class="voicing-grid"></div>
+        </section>
+        <section class="card" aria-labelledby="ci-next-of">
+          <h3 id="ci-next-of"></h3>
+          <p class="muted small">Tap one to hear it, and to see the passing chords on the way there.</p>
+          <div id="ci-next" class="ci-next"></div>
+        </section>
+        <section class="card" aria-labelledby="ci-pass-of">
+          <h3 id="ci-pass-of"></h3>
+          <form id="ci-target-form" class="ci-target" novalidate>
+            <label for="ci-target">Next chord</label>
+            <input id="ci-target" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+            <button class="btn small" type="submit">Go</button>
+          </form>
+          <ol id="ci-pass" class="ci-pass" aria-live="polite"></ol>
+        </section>
       </div>
     </section>
 
