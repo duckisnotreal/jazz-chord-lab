@@ -318,6 +318,14 @@ const PARTS = {
     check(await phone.isHidden('#tx-player'), 'phone: Stop puts the video away');
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    if (!/^Dm9 G(7|9|13) Cmaj9$/.test(heard)) { // seldom, when this computer is busy: did the microphone stutter, or was somebody singing?
+      const facts = await phone.evaluate(async () => {
+        const xml = document.querySelector('#tx-dl-xml');
+        const notes = xml?.href ? ((await (await fetch(xml.href)).text()).match(/<pitch>/g) ?? []).length : 0;
+        return { ear: document.querySelector('#tx-song-ear').textContent, status: document.querySelector('#tx-status-text').textContent, notes };
+      });
+      console.log(`phone: what was there: ${JSON.stringify(facts)}`);
+    }
     check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `phone: the microphone hears the chords (${heard})`);
     await phone.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: TIMEOUT });
     check((await phone.textContent('#tx-song-ear')).startsWith('Good version.') && (await phone.getAttribute('#tx-score-area', 'data-ear')) === 'pocket', 'phone: the pocket ear corrected the sheet');
