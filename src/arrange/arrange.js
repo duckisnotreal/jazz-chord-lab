@@ -256,5 +256,11 @@ export function arrange(notes, opts = {}) {
   const said = heardBeats ? barsSaid(played) : null;
   const onSnare = (t) => Math.abs(t - snare.first - snare.every * Math.round((t - snare.first) / snare.every)) < SAME_BEAT; // beat 2 or 4
   const bars = given ? { beats, bar: given.bar } : findBars(beats, bpm, { chords, ...outline(notes, chords, key, split, bpm), notes: played }, drummed && !given ? (t) => (onSnare(t) ? NEVER : said(t)) : said);
+  if (read) {
+    // Now that the bars are known: which chord begins a little before beat 1, or late?
+    const again = readChords(played, beats, opts.net, opts.others, { usual: read.usual, known: read.heard, bars });
+    chords = startAtStrikes(again.chords, notes);
+    if (keys.length > 1 || again.key.tonic !== key.tonic || again.key.mode !== key.mode) chords = chords.map((s) => ({ ...s, chord: spellChord(s.chord, keyAt({ key, keys }, s.start)) }));
+  }
   return { bpm, ...bars, key, keys, chords, melody, voicing, bass, split, followed: Boolean(heardBeats || given), doubt: clear.doubt, ...(snare ? { snare: { first: snare.first, every: snare.every } } : {}) };
 }
