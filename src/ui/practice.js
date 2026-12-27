@@ -19,7 +19,7 @@ const SOUND = 1.2; // s
  */
 export function createPractice($, { stage, pause, mark }) {
   const ui = {
-    open: $('tx-learn-open'), box: $('tx-learn'), parts: $('tx-learn-parts'), say: $('tx-learn-say'), keys: $('tx-learn-keys'), hands: $('tx-learn-hands'), size: $('tx-learn-size'),
+    opens: [$('tx-learn-open'), $('tx-learn-bar')], box: $('tx-learn'), parts: $('tx-learn-parts'), say: $('tx-learn-say'), keys: $('tx-learn-keys'), hands: $('tx-learn-hands'), size: $('tx-learn-size'),
     speed: $('tx-learn-speed'), faster: $('tx-learn-faster'), click: $('tx-learn-click'), play: $('tx-learn-play'), next: $('tx-learn-next'), known: $('tx-learn-known'),
     connect: $('tx-learn-connect'), close: $('tx-learn-close'), share: $('tx-learn-share'),
   };
@@ -161,7 +161,7 @@ export function createPractice($, { stage, pause, mark }) {
     waiter = null;
     ui.box.hidden = !on;
     ui.box.parentElement.classList.toggle('learning', on);
-    ui.open.setAttribute('aria-expanded', String(on));
+    for (const open of ui.opens) open.setAttribute('aria-expanded', String(on));
     if (!on) return mark(null);
     const both = handsOf(sheet);
     ui.hands.hidden = !(both.left && both.right);
@@ -174,10 +174,16 @@ export function createPractice($, { stage, pause, mark }) {
     settle();
   };
 
-  ui.open.addEventListener('click', () => toggle(!isOn()));
+  let opened = ui.opens[0]; // the button that was pressed
+  for (const open of ui.opens) {
+    open.addEventListener('click', () => {
+      opened = open;
+      toggle(!isOn());
+    });
+  }
   const close = () => {
     toggle(false);
-    ui.open.focus({ preventScroll: true });
+    opened.focus({ preventScroll: true });
   };
   ui.close.addEventListener('click', close);
   ui.play.addEventListener('click', () => {
@@ -243,7 +249,7 @@ export function createPractice($, { stage, pause, mark }) {
       sheet = next;
       piece = name;
       learned = learnedOf(piece, sheet.bars.length);
-      ui.open.hidden = !sheet.notes.length;
+      for (const open of ui.opens) open.hidden = !sheet.notes.length;
       if (!isOn()) return;
       toggle(sheet.notes.length > 0);
       if (again) {
@@ -253,7 +259,7 @@ export function createPractice($, { stage, pause, mark }) {
     },
     clear() {
       if (isOn()) toggle(false);
-      ui.open.hidden = true;
+      for (const open of ui.opens) open.hidden = true;
       sheet = null;
     },
   };

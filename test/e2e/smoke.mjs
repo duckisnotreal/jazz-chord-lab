@@ -721,7 +721,27 @@ const PARTS = {
     const pick = (name, value) => page.click(`#tx-learn label:has([name="${name}"][value="${value}"])`);
     const say = () => page.textContent('#tx-learn-say');
     const lit = () => page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => ({ midi: Number(e.dataset.midi), left: e.classList.contains('lh'), wrong: e.classList.contains('extra') })));
-    await example();
+    // Whoever has a sheet sees the button at once, without scrolling, and nothing lies over it.
+    const inSight = (id) => page.evaluate((i) => {
+      const r = document.getElementById(i).getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && [r.left + 9, r.right - 9].every((x) => document.elementFromPoint(x, r.top + r.height / 2)?.closest('button')?.id === i);
+    }, id);
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.waitForSelector('#tx-learn-open:not([hidden])');
+    const usual = page.viewportSize();
+    for (const [what, size] of [['a phone', usual], ['a small phone', { width: 320, height: 568 }], ['a laptop', { width: 1366, height: 650 }]]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForTimeout(400);
+      check((await inSight('tx-learn-open')) && (await inSight('tx-learn-bar')) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `"Learn this piece" is in sight on ${what}`);
+      await page.screenshot({ path: SCREENSHOT.replace('transcribe', `sight-${size.width}`) });
+    }
+    await page.setViewportSize(usual);
+    await page.evaluate(() => scrollTo(0, 1200));
+    await page.waitForTimeout(400);
+    check(await inSight('tx-learn-bar'), 'and in the bar at the bottom wherever the page is');
+    await page.click('#tx-learn-bar');
     const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
     check(count > 3 && (await say()) === 'Bars 1 to 4. Press Start and play along.' && (await page.isHidden('#tx-cmp-play')), `the piece is cut into ${count} parts`);
     const seen = () => page.waitForFunction(() => {
