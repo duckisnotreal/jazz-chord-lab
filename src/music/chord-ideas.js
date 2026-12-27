@@ -78,7 +78,7 @@ export function afterInJazz(symbol, key) {
   if (kind === 'dom') return [
     { symbol: to(3, 5, minorFourth ? 'm7' : 'maj7'), why: 'Home: the strongest move there is, a fifth down.' },
     { symbol: to(3, 5, '7'), why: 'On to the next dominant, a fifth down.' },
-    { symbol: to(-1, -1, 'maj7'), why: 'The other way home: everything slides down a half step.' },
+    { symbol: to(0, -1, 'maj7'), why: 'The other way home: everything slides down a half step.' },
   ];
   if (kind === 'dim') return [
     { symbol: to(3, 5, '7b9'), why: 'The two and the five of a minor key.' },
@@ -86,7 +86,7 @@ export function afterInJazz(symbol, key) {
   ].slice(quality === 'm7b5' ? 0 : 1);
   if (kind === 'min') return [
     { symbol: to(3, 5, '7'), why: 'Two to five: the move that most jazz tunes are made of.' },
-    { symbol: to(-1, -1, '7'), why: 'The same with a tritone substitute: the bass goes down a half step.' },
+    { symbol: to(0, -1, '7'), why: 'The same with a tritone substitute: the bass goes down a half step.' },
     { symbol: to(3, 5, 'm7'), why: 'A fifth down to the next minor chord.' },
   ];
   if (pc(root - major) === 5) return [

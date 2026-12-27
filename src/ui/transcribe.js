@@ -162,7 +162,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
     record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
     tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), key: $('tx-key'), print: $('tx-print'),
-    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), next: $('tx-next'), band: $('tx-band'),
+    unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), ideas: $('tx-ideas'), next: $('tx-next'), band: $('tx-band'),
   };
 
   const play = (midis) => piano.playChord(midis).catch(() => {});
@@ -190,7 +190,12 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       library.rename(state.cache.song, name);
     },
   });
-  const panel = createVoicingPanel($('tx-voicings'), { onPlay: play });
+  /** The chords of the sheet for the Chords tab, at one of them. */
+  const showIdeas = (span) => {
+    const at = state.arr ? state.arr.chords.findIndex((s) => s.end > (span?.start ?? 0) + 0.01) : 0;
+    window.dispatchEvent(new CustomEvent('chords:show', { detail: { at: Math.max(0, at) } }));
+  };
+  const panel = createVoicingPanel($('tx-voicings'), { onPlay: play, onIdeas: showIdeas });
 
   for (let m = SPLIT_LOW; m <= SPLIT_HIGH; m++) {
     const opt = new Option(m === 60 ? 'C4 (middle C)' : noteName(m), String(m), m === DEFAULT_SPLIT, m === DEFAULT_SPLIT);
@@ -353,6 +358,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: state.arr?.key ?? key() } }));
   });
 
+  ui.ideas.addEventListener('click', () => showIdeas(state.selected));
+
   // The finished song, melody included, to the Band tab.
   ui.band.addEventListener('click', () => {
     const detail = state.arr && songForBand(state.arr, state.cache?.title);
@@ -375,6 +382,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.partRun = 0;
     if (PARTS[versions.querySelector(':checked').value]) choose('full');
     state.cache = null;
+    tellChords();
     state.file = null; // the recording, when it was uploaded
     state.arr = state.own = null;
     state.by = 0;
@@ -597,6 +605,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     return heardIn.notes;
   };
 
+  /** The Chords tab knows which song is open. */
+  const tellChords = () => window.dispatchEvent(new CustomEvent('song:chords', { detail: state.arr && state.cache ? { title: state.cache.title, song: state.cache.song, chords: state.arr.chords.map((s) => s.chord.symbol).filter(Boolean), key: state.arr.key } : null }));
   /** Draw the arrangement there is; false when a newer one is on its way. */
   const write = async (run) => {
     const { arr, cache } = state;
@@ -612,6 +622,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     const mine = sheet.part ? { notes: cache[sheet.part], by: sheet.part } : { notes: cache.notes, pedal: cache.pedal };
     $('tx-score-heading').textContent = sheet.part ? PARTS[sheet.part].heading : 'Piano score';
     compare.show(sheet, cache.src, { ...mine, moved: heard() }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
+    tellChords();
     practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`);
     offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });

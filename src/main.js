@@ -1,6 +1,7 @@
-// Tab routing: show #transcribe, #jazzier, #band or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the four tabs, and the login on a site that has one.
+// Tab routing: show #transcribe, #chords, #jazzier, #band or #ear based on location.hash (default: transcribe).
+// In the browser it also starts the five tabs, and the login on a site that has one.
 import { initTranscribe } from './ui/transcribe.js';
+import { initChords } from './ui/chords.js';
 import { initJazzier } from './ui/jazzier.js';
 import { initBand } from './ui/band.js';
 import { initEar } from './ui/ear.js';
@@ -13,7 +14,7 @@ import { deviceStore } from './library/store.js';
 import { initPress, slide } from './ui/press.js';
 import { within } from './hear/download.js';
 
-const TABS = ['transcribe', 'jazzier', 'band', 'ear'];
+const TABS = ['transcribe', 'chords', 'jazzier', 'band', 'ear'];
 const LAST_WORDS = 5000; // ms that a logout waits for what still has to go to the account
 
 /** Tab name for a hash like '#ear'; unknown or empty falls back to 'transcribe'. */
@@ -67,6 +68,8 @@ if (typeof window !== 'undefined') {
     login.start();
   } else library.of('me');
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? library.flush() : library.refresh()));
+  const chords = document.getElementById('chords');
+  if (chords) initChords(chords, library); // before the song that it hears about
   const transcribe = document.getElementById('transcribe');
   if (transcribe) initTranscribe(transcribe, account, library);
   const jazzier = document.getElementById('jazzier');

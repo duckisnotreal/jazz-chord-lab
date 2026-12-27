@@ -756,6 +756,33 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 600; cursor: pointer; }
 .jz-check input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
 .jz-play { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.ci-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.ci-result[hidden], .ci-line[hidden] { display: none; }
+.ci-result h3 { margin: 0 0 0.75rem; font-size: 1.4rem; }
+.ci-result h4 { margin: 0 0 0.4rem; font-size: 1rem; }
+.ci-song { flex: 1 1 14rem; min-width: 0; }
+.ci-song select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.ci-line { position: relative; display: flex; gap: 0.5rem; margin: 0 0 1rem; padding: 0.2rem 0; overflow-x: auto; overscroll-behavior-x: contain; list-style: none; }
+.ci-line .chart-chord { min-width: 4rem; min-height: 48px; font-size: 1.1rem; }
+.ci-line .chart-chord[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ci-next { display: grid; gap: 1rem; }
+.ci-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ci-to { flex-direction: column; align-items: flex-start; gap: 0.1rem; min-height: 48px; max-width: 17rem; text-align: left; }
+.ci-to small { font-weight: 400; color: var(--muted); white-space: normal; }
+.ci-to[aria-pressed="true"] { border-color: var(--accent); --ringed: inset 0 0 0 1px var(--accent); }
+.ci-target { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; font-weight: 600; }
+.ci-target input { width: 7rem; min-height: 44px; padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: inherit; font: inherit; }
+.ci-target .btn { min-height: 44px; }
+.ci-pass { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.ci-idea { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.ci-idea-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; padding: 0.7rem 0.9rem; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ci-idea-text { display: grid; gap: 0.1rem; min-width: 0; }
+.ci-idea-text strong { font-size: 1.15rem; }
+.ci-idea-more { display: grid; justify-items: start; gap: 0.6rem; padding: 0 0.9rem 0.9rem; }
+.ci-idea-more .voicing-grid { width: 100%; }
+.badge.ci-soft { color: var(--rh); border-color: currentColor; }
+.badge.ci-jazzy { color: var(--lh); border-color: currentColor; }
+.badge.ci-spicy { color: var(--accent-text); border-color: currentColor; }
 .jz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 .jz-chord {
   display: grid;
@@ -796,7 +823,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 @media (max-width: 600px) {
   .site-header h1 { font-size: 1.2rem; }
   .language { font-size: 0.95rem; }
-  .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.5rem; font-size: 0.95rem; white-space: nowrap; }
+  .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.2rem; font-size: 0.93rem; white-space: nowrap; }
   .jz-levels, .jz-seg { width: 100%; }
   .tx-compare { inset-block-end: 0; width: 100%; gap: 0 0.5rem; padding: 0.25rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: rgba(20, 17, 26, 0.95); }
   .tx-compare input[type="range"] { order: 0; flex: 1 1 60%; }
@@ -833,11 +860,12 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 }
 
 @media (max-width: 385px) {
-  .tabs a { padding: 0.4rem 0.3rem; font-size: 0.9rem; }
+  .tabs a { padding: 0.4rem 0.15rem; font-size: 0.85rem; }
 }
 
 @media (max-width: 345px) {
-  .tabs a { padding: 0.4rem 0.2rem; font-size: 0.85rem; }
+  .tabs { gap: 0; }
+  .tabs a { padding: 0.4rem 0.1rem; font-size: 0.8rem; }
 }
 
 /* ---- Ear training ---- */
