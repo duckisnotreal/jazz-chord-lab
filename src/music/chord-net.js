@@ -169,9 +169,11 @@ export const LINE = { change: 1, cost: 1.2, floor: -9 };
  * The best line of chords through the piece.
  * @param {{chords:Float32Array, change:Float32Array}} heard
  * @param {number} types
+ * @param {typeof LINE} [opts]
+ * @param {number[]} [eager] how much easier a chord may change at each step
  * @returns {{from:number, to:number, chord:number}[]} steps, chord = root * types + type
  */
-export function bestLine({ chords, change }, types, opts = LINE) {
+export function bestLine({ chords, change }, types, opts = LINE, eager = []) {
   const n = change.length;
   const S = 12 * types;
   if (!n) return [];
@@ -181,7 +183,7 @@ export function bestLine({ chords, change }, types, opts = LINE) {
     let top = 0;
     for (let c = 1; c < S; c++) if (score[c] > score[top]) top = c;
     const p = Math.min(0.999, Math.max(0.001, change[t]));
-    const move = score[top] + opts.change * Math.log(p) - opts.cost;
+    const move = score[top] + opts.change * Math.log(p) - opts.cost + (eager[t] ?? 0);
     const stay = opts.change * Math.log(1 - p);
     const next = new Float64Array(S);
     for (let c = 0; c < S; c++) {

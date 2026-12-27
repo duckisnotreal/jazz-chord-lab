@@ -220,3 +220,29 @@ test('readChords: only the minor third of the key is played, so it is a minor ch
   const line = 'D A Bm F#m G D G A';
   assert.equal(names(chords), `${line} ${line} ${line.replace(' A', '')} ${line} D`);
 });
+
+/** Two bars at 120: G7, and then Cm7, whose bass comes late, on beat 3. heard: chances for [G7, Cm7, Eb6] and for a change, in the two halves of bar 2. */
+function lateBass([early, change], [late, again]) {
+  const K = net.types.length;
+  const at = [[7, '7'], [0, 'm7'], [3, '6']].map(([root, type]) => root * K + net.types.indexOf(type));
+  const chords = new Float32Array(16 * 12 * K).fill(Math.log(1e-4));
+  const changes = new Float32Array(16).fill(0.001);
+  [changes[8], changes[12]] = [change, again];
+  for (let t = 0; t < 16; t++) at.forEach((c, i) => (chords[t * 12 * K + c] = Math.log((t < 8 ? [0.9, 0.001, 0.001] : t < 12 ? early : late)[i])));
+  const notes = [n(43, 0, 1.95), ...chord([59, 62, 65], 0, 1.95), ...chord([58, 60, 63, 67], 2, 1.95), n(36, 3, 0.95)];
+  const read = (bars) => readChords(notes, beats(120, 4).slice(0, 9), net, [], { usual: { chords, change: changes }, known: { chords, change: changes }, bars });
+  return (bars) => read(bars).chords.map((s) => `${s.chord.symbol} ${s.start}`).join(' ');
+}
+
+test('readChords: where the bars are known, a chord that is likely there begins on beat 1', () => {
+  const read = lateBass([[0.3, 0.28, 0.001], 0.15], [[0.001, 0.6, 0.001], 0.4]);
+  const eight = beats(120, 4).slice(0, 9);
+  assert.equal(read(), 'G7 0 Cm7 3');
+  assert.equal(read({ beats: eight, bar: { perBar: 4, first: 0 } }), 'G7 0 Cm7 2');
+  assert.equal(read({ beats: eight, bar: { perBar: 4, first: 1 } }), 'G7 0 Cm7 3', 'beat 1 is somewhere else');
+  assert.equal(read({ beats: eight }), 'G7 0 Cm7 3', 'nobody knows where the bars are');
+});
+
+test('readChords: Eb6 and Cm7 have the same notes, and until the bass comes both speak for a change', () => {
+  assert.equal(lateBass([[0.3, 0.2, 0.36], 0.3], [[0.001, 0.5, 0.02], 0.4])(), 'G7 0 Cm7 2');
+});

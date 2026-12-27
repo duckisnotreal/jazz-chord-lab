@@ -3,7 +3,7 @@
 import { inSignature, pc, spellNote, spellRoot } from './theory.js';
 import { CHORD_TYPES } from './chords.js';
 import { estimateKey, keyFromChords } from './key.js';
-import { bestLine, chordPicture, stepTimes } from './chord-net.js';
+import { LINE, bestLine, chordPicture, stepTimes } from './chord-net.js';
 
 /** @typedef {import('./theory.js').Note} Note */
 /** @typedef {import('./theory.js').Key} Key */
@@ -154,25 +154,62 @@ function onlyStruck(spans, notes) {
   }, []);
 }
 
+const TWINS = [['m7', '6'], ['m7b5', 'm6']]; // of the same notes: Cm7 is Eb6, and Cm7b5 is Ebm6
+const LENT = 0.7;
+
+/** Until the bass is struck nobody can tell twins apart, and each has half of the chance: one lends the other its own. */
+function withTwins({ chords, change }, types) {
+  const K = types.length;
+  const out = Float32Array.from(chords);
+  const pairs = TWINS.map((pair) => pair.map((type) => types.indexOf(type))).filter((pair) => pair.every((q) => q >= 0));
+  for (let t = 0; t < change.length; t++) {
+    for (let root = 0; root < 12; root++) {
+      for (const [low, high] of pairs) {
+        const a = (t * 12 + root) * K + low;
+        const b = (t * 12 + pc(root + 3)) * K + high;
+        out[a] = Math.log(Math.exp(chords[a]) + LENT * Math.exp(chords[b]));
+        out[b] = Math.log(Math.exp(chords[b]) + LENT * Math.exp(chords[a]));
+      }
+    }
+  }
+  return { chords: out, change };
+}
+
+const ONE = 2; // how much easier a chord changes on beat 1, as a logarithm
+const ON_BEAT = 0.2; // of a beat
+
+/** Where a bar begins, chords like to change. @param {number[]} times of the steps @param {{beats:number[], bar?:{perBar:number, first:number}}} bars */
+function eagerAt(times, { beats, bar }) {
+  if (!bar) return [];
+  const ones = beats.filter((_, b) => (b - bar.first) % bar.perBar === 0);
+  let k = 0;
+  return times.map((t) => {
+    while (k + 1 < ones.length && ones[k + 1] - t <= t - ones[k]) k++;
+    const near = ones.length > 1 ? (ON_BEAT * (ones.at(-1) - ones[0])) / ((ones.length - 1) * bar.perBar) : 0;
+    return Math.abs(ones[k] - t) < near ? ONE : 0;
+  });
+}
+
 /**
  * @param {Note[]} notes
  * @param {number[]} beats
  * @param {{types:string[], read:(p:Uint8Array)=>{chords:Float32Array, change:Float32Array}}} net from createChordNet
  * @param {Note[][]} [others] the same music as another ear heard it, for a second opinion
- * @param {{quick?:boolean, usual?:any}} [opts] quick: only one look at each, without halved beats: it takes a third of the
- *   time; usual: what such a quick reading with the same beats gave back, so that this one need not look at it again
- * @returns {{key:Key, chords:ChordSpan[], usual:any}}
+ * @param {{quick?:boolean, usual?:any, known?:any, bars?:{beats:number[], bar?:{perBar:number, first:number}}}} [opts] quick: only one look at each, without halved beats: it takes a third of the
+ *   time; usual: what such a quick reading with the same beats gave back, so that this one need not look at it again;
+ *   known: what a full reading with the same beats gave back as heard, and bars: where the bars are, found since then
+ * @returns {{key:Key, chords:ChordSpan[], usual:any, heard:any}}
  */
-export function readChords(notes, beats, net, others = [], { quick = false, usual } = {}) {
+export function readChords(notes, beats, net, others = [], { quick = false, usual, known, bars } = {}) {
   const end = Math.max(...notes.map((x) => x.end));
   const times = stepTimes(beats, end);
   const K = net.types.length;
   const all = [notes, ...others].filter((x) => x.length);
   usual ??= agreed(all.map((x) => net.read(chordPicture(x, times))), 12 * K);
-  const closer = quick ? [] : stepTimes(halved(beats), end);
-  const heard = quick ? usual : agreed([usual, agreed(all.map((x) => pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K)), 12 * K)], 12 * K);
+  const closer = quick || known ? [] : stepTimes(halved(beats), end);
+  const heard = known ?? (quick ? usual : agreed([usual, agreed(all.map((x) => pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K)), 12 * K)], 12 * K));
   const first = Math.min(...notes.map((x) => x.start));
-  const spans = bestLine(heard, K)
+  const spans = bestLine(withTwins(heard, net.types), K, LINE, bars && eagerAt(times, bars))
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
   const named = net.types.map(namedTones);
@@ -239,5 +276,5 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
     key = told;
     chords = write(key);
   }
-  return { key: { tonic: key.tonic, mode: key.mode }, chords, usual };
+  return { key: { tonic: key.tonic, mode: key.mode }, chords, usual, heard };
 }
