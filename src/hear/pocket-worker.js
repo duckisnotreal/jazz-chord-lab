@@ -4,14 +4,14 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
-import { chanceOf, lengthOf, ownStrikes, playedNotes, weighed } from './judge.js';
+import { chanceOf, lengthOf, ownStrikes, playedNotes, weighed, weighedLeft } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 import { sungLine } from './tune-line.js';
 import { networksFor, separate } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
-const JUDGE = 3; // version of judge.json: a browser may still keep an older one
+const JUDGE = 4; // version of judge.json: a browser may still keep an older one
 const PATIENCE = 90_000; // ms for a file whose progress nobody tells
 
 /** What `promise` gives; rejects when it takes too long. */
@@ -83,13 +83,14 @@ const jobs = {
     });
     return { pcm: parts?.left ?? null, line: parts?.voice ? sungLine(parts.voice) : null };
   },
-  async notes({ heard: id, light }) {
+  /** @param {{heard:number, light:object[], left:boolean}} job left: a singer was taken out of this recording */
+  async notes({ heard: id, light, left }) {
     if (last?.id !== id) throw new Error('This recording is no longer known');
     const { judge } = await getModel(() => {});
     const { heard, tune } = last;
     const slower = light.map((x) => ({ ...x, start: x.start * tune, end: x.end * tune }));
     const chance = (facts) => chanceOf(judge.chance, facts);
-    const strikes = weighed(heard, slower, chance);
+    const strikes = left ? weighedLeft(heard, slower, judge) : weighed(heard, slower, chance);
     const notes = playedNotes(heard, slower, { chance, length: (facts) => lengthOf(judge.length, facts) }, strikes);
     return {
       agrees: agreement(cleanNotes(slower), ownStrikes(heard)),

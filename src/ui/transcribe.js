@@ -875,6 +875,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           listening = new Promise((resolve) => (starts = resolve));
           const wanted = () => pcm === sound && !stale();
           return hearInPocket(pcm, tune, {
+            left: pcm !== pcm22,
             shouldStop: () => !wanted(),
             onLoading: (f) => {
               if (!wanted()) return;
@@ -922,7 +923,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (!alone || stale()) return;
         const quick = await exclusive(() => detectNotes(alone.pcm, (f) => say(0.4 + f * 0.2), { shouldStop: stale, tune }));
         if (stale()) return;
-        const pocket = await hearInPocket(alone.pcm, tune, { shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
+        const pocket = await hearInPocket(alone.pcm, tune, { left: true, shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
         const again = stale() ? null : await pocket?.correct(quick, 0);
         if (again && !stale()) await show(agreed(best, again), true, { second: light });
       };
