@@ -24,6 +24,7 @@ import { tappedBeats } from '../analysis/tapped.js';
 import { createBarFix } from './bar-fix.js';
 import { createTapAlong } from './tap-along.js';
 import { createCompare } from './compare.js';
+import { createPractice } from './practice.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
 import { createVoicingPanel } from './voicing-panel.js';
@@ -181,7 +182,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     toXml: (arr, meta) => (arr.part ? lineToMusicXML : toMusicXML)(arr, meta),
     toMid: (arr) => (arr.part ? lineToMidi : toMidi)(arr),
     toPlayed: () => (LINES[version()] ? playedMidi(heard(), [], LINES[version()]) : playedMidi(heard(), state.cache?.pedal)),
-    onBar: (bar) => (barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
+    covered: () => ($('tx-compare').hidden ? window.innerHeight : $('tx-compare').getBoundingClientRect().top),
+    onBar: (bar) => (practice.on ? practice.goTo(bar) : barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
       ui.songName.textContent = name;
@@ -279,6 +281,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.byHand = true;
     rearrange();
   };
+  const practice = createPractice($, { stage: () => compare.stage(), pause: () => compare.pause(), mark: (bar, follow) => score.mark(bar, follow) });
   const tapAlong = createTapAlong($, {
     start: () => compare.along(),
     stop: () => compare.pause(),
@@ -385,6 +388,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     compare.clear();
     barFix.clear();
     tapAlong.clear();
+    practice.clear();
     score.clear();
     offerVersions(false);
     ui.print.disabled = true;
@@ -437,6 +441,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       compare.clear();
       barFix.clear();
       tapAlong.clear();
+      practice.clear();
       score.clear();
       offerVersions(false);
       ui.print.disabled = true;
@@ -607,6 +612,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     const mine = sheet.part ? { notes: cache[sheet.part], by: sheet.part } : { notes: cache.notes, pedal: cache.pedal };
     $('tx-score-heading').textContent = sheet.part ? PARTS[sheet.part].heading : 'Piano score';
     compare.show(sheet, cache.src, { ...mine, moved: heard() }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
+    practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`);
     offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
