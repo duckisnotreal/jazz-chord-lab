@@ -267,6 +267,13 @@
       </form>
 
       <ol id="ci-line" class="ci-line" aria-label="Chords of the song" hidden></ol>
+      <div id="ci-row" class="jz-play ci-row" hidden>
+        <button id="ci-play" class="btn primary" type="button" data-on="false">&#9654; Play from here</button>
+        <button id="ci-undo" class="btn" type="button" disabled>Undo</button>
+        <a id="ci-band" class="btn" href="#band">Play with a band</a>
+        <a id="ci-jazzier" class="btn" href="#jazzier">Make it jazzier</a>
+        <span id="ci-said" class="muted" role="status"></span>
+      </div>
 
       <div id="ci-result" class="ci-result" hidden>
         <section class="card" aria-labelledby="ci-voicings-of">
@@ -284,6 +291,7 @@
             <label for="ci-target">Next chord</label>
             <input id="ci-target" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
             <button class="btn small" type="submit">Go</button>
+            <button id="ci-add" class="btn small" type="button">Add it to my chords</button>
           </form>
           <ol id="ci-pass" class="ci-pass" aria-live="polite"></ol>
         </section>

@@ -732,6 +732,31 @@ const PARTS = {
     await page.fill('#ci-input', 'Dm7 G7 Cmaj7 xyz');
     await page.click('#ci-form button');
     check((await symbols('#ci-line .chart-chord')).join(' ') === 'Dm7 G7 Cmaj7' && /xyz/.test(await text('#ci-problem')) && (await text('#ci-pass-of')) === 'Passing chords from Dm7 to G7', 'several chords are a song of their own');
+    // Into the row, back, and to the band.
+    const row = async () => (await symbols('#ci-line .chart-chord')).join(' ');
+    await page.click('#ci-pass [data-chords="Am7 D7"]');
+    await page.click('#ci-pass .ci-idea-more .btn.primary');
+    check((await row()) === 'Dm7 Am7 D7 G7 Cmaj7' && (await page.inputValue('#ci-input')) === 'Dm7 Am7 D7 G7 Cmaj7' && (await page.$$eval('#ci-line .added', (els) => els.length)) === 2, `a passing chord goes into the row (${await row()})`);
+    await page.click('#ci-play');
+    await page.waitForFunction(() => document.querySelectorAll('#ci-line .chart-chord')[1].classList.contains('sounding'), null, { timeout: 20_000 });
+    check(await page.isHidden('#ci-problem'), 'and an old complaint is gone');
+    check((await page.textContent('#ci-play')).includes('Stop'), 'the row is played, and the chord that sounds is lit');
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-row'), fullPage: true });
+    await page.click('#ci-play');
+    await page.click('#ci-undo');
+    check((await row()) === 'Dm7 G7 Cmaj7' && (await page.isDisabled('#ci-undo')), 'and can be taken back');
+    await page.click('#ci-line li:last-child .chart-chord');
+    await page.fill('#ci-target', 'Fmaj7');
+    await page.click('#ci-target-form button[type="submit"]');
+    await page.click('#ci-add');
+    check((await row()) === 'Dm7 G7 Cmaj7 Fmaj7' && (await text('#ci-voicings-of')) === 'Voicings for Fmaj7', 'the next chord can be added, and it goes on from there');
+    await page.click('#ci-line li:nth-child(2) .chart-chord');
+    await page.click('#ci-pass [data-chords="Dm7 G7"], #ci-pass [data-chords="Db7"]');
+    await page.click('#ci-pass .ci-idea-more .btn.primary');
+    const made = await row();
+    await page.click('#ci-band');
+    await page.waitForSelector('#band:not([hidden])');
+    check((await page.inputValue('#bd-input')).replace(/[| ]+/g, ' ') === made && (await page.inputValue('#bd-input')).includes(' | '), `the band gets it, passing chords in the same bar (${await page.inputValue('#bd-input')})`);
     // The song that is open.
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
@@ -743,7 +768,7 @@ const PARTS = {
     check((await text('#ci-voicings-of')) === 'Voicings for Bm' && (await text('#ci-pass-of')) === 'Passing chords from Bm to F♯m' && (await page.$eval('#ci-song', (s) => s.selectedOptions[0].text)) === 'Canon in D', 'from a chord of the song that is open to its ideas');
     check((await page.textContent('#ci-next .ci-group:first-child h4')) === 'In this song' && (await symbols('#ci-next .ci-group:first-child .ci-to'))[0] === 'F#m', 'with what this song does');
     await page.selectOption('#ci-song', '');
-    check((await text('#ci-voicings-of')) === 'Voicings for Dm7', 'and back to the chords that were typed');
+    check((await symbols('#ci-line .chart-chord'))[0] === 'Dm7', 'and back to the chords that were typed');
     await page.click('#language');
     await page.setViewportSize({ width: 320, height: 660 });
     await page.waitForTimeout(150);
