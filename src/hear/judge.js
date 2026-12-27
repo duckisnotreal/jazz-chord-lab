@@ -241,18 +241,24 @@ export function ringFacts(heard, light, played) {
   });
 }
 
+const HARDLY = 0.02;
+
+/** Every strike that is possible at all, with the chance that it was played. @param {Heard} heard @param {Note[]} light @param {(facts:number[]) => number} chance */
+export const weighed = (heard, light, chance) => possible(heard, light).map((x) => ({ ...x, sure: chance(x.facts) })).filter((x) => x.sure > HARDLY);
+
 /**
  * The notes that were played, from what both ears heard.
  * @param {Heard} heard
  * @param {Note[]} light in the same time
  * @param {{chance:(facts:number[]) => number, length:(facts:number[]) => number}} judge chance: that a note was
  *   played; length: how long it was held, as the logarithm of seconds
+ * @param {ReturnType<typeof weighed>} [strikes]
  * @returns {(Note & {rings:number})[]} rings: when the string is quiet, the pedal can hold it longer than the key
  */
-export function playedNotes(heard, light, { chance, length }) {
+export function playedNotes(heard, light, { chance, length }, strikes = weighed(heard, light, chance)) {
   const byKey = new Map();
-  for (const x of possible(heard, light)) {
-    const sure = chance(x.facts);
+  for (const x of strikes) {
+    const { sure } = x;
     if (sure < PLAYED) continue;
     const mine = byKey.get(x.midi) ?? byKey.set(x.midi, []).get(x.midi);
     const last = mine.at(-1);

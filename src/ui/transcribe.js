@@ -7,7 +7,7 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { createSingerCheck, heardTwice } from '../hear/singing.js';
+import { agreed, createSingerCheck } from '../hear/singing.js';
 import { withoutTune } from '../hear/tune-line.js';
 import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
@@ -870,14 +870,14 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         }
         const heard = await pocket;
         if (stale()) return;
-        const notes = await heard?.correct(light).catch(() => null);
+        const round = await heard?.correct(light).catch(() => null);
         if (stale()) return;
-        if (notes) await show(notes, true, { second: light });
+        if (round) await show(round.notes, true, { second: light });
         else if (!shown) await show(light, false);
-        corrected = Boolean(notes);
-        best = notes;
+        corrected = Boolean(round);
+        best = round;
       };
-      /** Somebody sings: the small ears once more, on the piano without the singer and the band. What they hear both times stays. */
+      /** Somebody sings: the small ears once more, on the piano without the singer and the band. Both rounds decide together. */
       const cleanUp = async () => {
         if (!corrected || sound === pcm22) return;
         const began = performance.now();
@@ -889,7 +889,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (stale()) return;
         const pocket = await hearInPocket(alone.pcm, tune, { shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
         const again = stale() ? null : await pocket?.correct(quick, 0);
-        if (again && !stale()) await show(heardTwice(best, again), true, { second: light });
+        if (again && !stale()) await show(agreed(best, again), true, { second: light });
       };
 
       let first = false; // the first version is on the page

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BINS, FRAMES, filtered } from '../src/hear/voice.js';
-import { createSingerCheck, heardTwice, voiceWasThere } from '../src/hear/singing.js';
+import { agreed, createSingerCheck, heardTwice, voiceWasThere } from '../src/hear/singing.js';
 import { unpackWeights } from '../src/hear/weights.js';
 
 const SR = 22050;
@@ -92,4 +92,19 @@ for (const folder of ['voice-model', 'parts/rest', 'parts/voice', 'parts/drums',
   assert.deepEqual(w['up5.filter'].shape, [5, 5, 1, 32]);
   assert.deepEqual(w['mask.filter'].shape, [4, 4, 1, 2]);
   for (const [name, { data, shape }] of Object.entries(w)) assert.ok(data.length === shape.reduce((a, b) => a * b) && data.every(Number.isFinite), name);
+});
+
+test('agreed: two rounds that are nearly sure count, two that just let a note pass do not', () => {
+  const x = (midi, start, sure, end = start + 1) => ({ midi, start, end, sure, amp: 0.5 });
+  const round = (...strikes) => ({ strikes, notes: strikes.filter((s) => s.sure >= 0.4) });
+  const first = round(x(60, 1, 0.38), x(64, 1, 0.45), x(67, 1, 0.9), x(72, 1, 0.99), x(40, 1, 0.8), x(41, 3, 0.5));
+  const again = round(x(60, 1.02, 0.97), x(64, 1.01, 0.45), x(67, 1.01, 0.6), x(76, 2, 0.9));
+  assert.deepEqual(agreed(first, again).map((n) => n.midi), [40, 67, 60], '72 and 76 are heard only once');
+  assert.deepEqual(agreed(round(), round()), []);
+});
+
+test('agreed: a note ends when its key is struck again, and a strike is written once', () => {
+  const x = (start, end) => ({ midi: 60, start, end, rings: end + 1, sure: 0.95, amp: 0.5 });
+  const notes = agreed({ notes: [x(1, 1.9)], strikes: [x(1, 1.9), x(1.5, 2)] }, { notes: [x(1.02, 1.4), x(1.5, 2)], strikes: [x(1.02, 1.4), x(1.5, 2)] });
+  assert.deepEqual(notes.map((n) => [n.start, n.end, n.rings]), [[1, 1.5, 1.5], [1.5, 2, 3]]);
 });

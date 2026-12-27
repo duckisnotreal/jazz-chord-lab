@@ -73,3 +73,46 @@ export function heardTwice(notes, again) {
   for (const y of again) (strikes.get(y.midi) ?? strikes.set(y.midi, []).get(y.midi)).push(y.start);
   return notes.filter((x) => x.midi < DEEP || strikes.get(x.midi)?.some((t) => Math.abs(t - x.start) < AGAIN));
 }
+
+const TWICE = 0.055; // s: struck twice this soon is one strike
+const ENOUGH = 0.8; // of the average of both rounds, as a logarithm of odds: 69 of 100
+const NEVER = -4;
+
+const odds = (p) => Math.log(p / (1 - p));
+
+/**
+ * Both rounds of the small ears decide together: a note that both are nearly sure of counts, and one that both just
+ * let pass does not. The bass needs the first round alone, as in heardTwice.
+ * @typedef {{notes:import('../music/theory.js').Note[], strikes:{midi:number, start:number, sure:number}[]}} Round strikes:
+ *   all that are possible
+ * @param {Round} first the recording without the singer
+ * @param {Round} again the piano alone
+ */
+export function agreed(first, again) {
+  const [one, two] = [first, again].map(({ strikes }) => {
+    const byKey = new Map();
+    for (const x of strikes) (byKey.get(x.midi) ?? byKey.set(x.midi, []).get(x.midi)).push(x);
+    return (note) => {
+      const near = (byKey.get(note.midi) ?? []).filter((x) => Math.abs(x.start - note.start) < AGAIN);
+      return near.length ? Math.max(NEVER, odds(Math.max(...near.map((x) => Math.min(0.999, x.sure))))) : NEVER;
+    };
+  });
+  const byKey = new Map();
+  // One of the rounds has every note that both together can be sure of. The first one comes first: its lengths are better known.
+  for (const note of [...first.notes, ...again.notes]) {
+    const alone = one(note);
+    const sure = Math.max((alone + two(note)) / 2, note.midi < DEEP ? alone : NEVER);
+    if (sure < ENOUGH) continue;
+    const mine = byKey.get(note.midi) ?? byKey.set(note.midi, []).get(note.midi);
+    if (!mine.some((x) => Math.abs(x.start - note.start) < TWICE)) mine.push({ ...note });
+  }
+  for (const mine of byKey.values()) {
+    mine.sort((a, b) => a.start - b.start);
+    mine.forEach((x, i) => {
+      const next = mine[i + 1]?.start ?? Infinity;
+      x.end = Math.min(x.end, next);
+      if (x.rings) x.rings = Math.min(x.rings, next);
+    });
+  }
+  return [...byKey.values()].flat().sort((a, b) => a.start - b.start || a.midi - b.midi);
+}
