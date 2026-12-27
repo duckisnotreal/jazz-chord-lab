@@ -1,5 +1,6 @@
 // Does somebody sing? A voice trembles and glides from one key to the next, while the strings of a piano stand still. The
 // quick ear (Basic Pitch) follows every tone on three lines for each key, so it can tell while it listens.
+import { DEEP } from './judge.js';
 
 const LINES = 3; // for each key
 const LOWEST = 27 * LINES; // C3, where the lines begin at A0
@@ -58,7 +59,6 @@ export function voiceWasThere(pcm, left) {
 }
 
 const AGAIN = 0.05; // s: the same strike
-const DEEP = 48; // C3: below it hardly anybody sings, and a chord needs its bass
 
 /**
  * An ear writes some singing down as well, and notes of the band. So it has listened twice, the second time to what is left

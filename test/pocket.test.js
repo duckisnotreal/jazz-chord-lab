@@ -97,11 +97,13 @@ test('the judge on file fits its facts: sure notes are kept, a faint overtone is
 test('weighedLeft: the second network speaks up where the music is calm, and is silent in a storm of notes', () => {
   const always = (odds) => ({ mean: [], spread: [], layers: [{ m: [[]], b: [odds] }] });
   const nets = { chance: always(1), left: always(-3) }; // one believes everything, the other nothing
-  const every = (gap) => heardOf(Array.from({ length: Math.floor(3.6 / gap) }, (_, i) => ({ midi: 40 + ((i * 7) % 40), t: 0.2 + i * gap })), 4);
+  const every = (gap) => heardOf(Array.from({ length: Math.floor(3.6 / gap) }, (_, i) => ({ midi: 48 + ((i * 7) % 40), t: 0.2 + i * gap })), 4);
   const [calm, storm] = [every(0.25), every(0.06)].map((heard) => weighedLeft(heard, [], nets).filter((x) => x.start > 1.5 && x.start < 2.3));
   assert.ok(calm.length && storm.length);
   assert.ok(calm.every((x) => Math.abs(x.sure - 1 / (1 + Math.exp(1))) < 1e-6), 'half and half');
   assert.ok(storm.every((x) => Math.abs(x.sure - 1 / (1 + Math.exp(-1))) < 1e-6), 'the first one alone');
+  const [bass, tune] = weighedLeft(heardOf([{ midi: 47, t: 1 }, { midi: 60, t: 1 }]), [], nets).sort((a, b) => a.midi - b.midi);
+  assert.ok(bass.sure > 0.7 && tune.sure < 0.3, 'a chord keeps its bass');
 });
 
 test('the second network on file fits the same facts and keeps sure notes too', () => {

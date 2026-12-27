@@ -249,13 +249,15 @@ const HARDLY = 0.02;
 export const weighed = (heard, light, chance) => possible(heard, light).map((x) => ({ ...x, sure: chance(x.facts) })).filter((x) => x.sure > HARDLY);
 
 const SAY = 0.5; // how much the second network says
+/** C3: below it hardly anybody sings, and a chord needs its bass. */
+export const DEEP = 48;
 const NEARBY = 2; // s on both sides
 const CALM = 8; // notes a second: here it has its full say
 const FAST = 11; // and from here on none: in a storm of notes it takes too many faint ones for leftovers
 
 /**
  * The same for what is left of a recording when a singer was taken out of it: a second network knows what such leftovers
- * sound like, and both decide together.
+ * sound like, and both decide together. Not about deep notes: it cannot tell the left hand from a bass player.
  * @param {Heard} heard
  * @param {Note[]} light in the same time
  * @param {{chance:Judge, left:Judge}} nets
@@ -273,6 +275,7 @@ export function weighedLeft(heard, light, { chance, left }) {
     return from;
   };
   return all.map(({ say, ...x }) => {
+    if (x.midi < DEEP) return { ...x, sure: chanceFrom(say) };
     const speed = (before(x.start + NEARBY) - before(x.start - NEARBY)) / (2 * NEARBY);
     const part = SAY * Math.min(1, Math.max(0, (FAST - speed) / (FAST - CALM)));
     return { ...x, sure: chanceFrom((1 - part) * say + part * think(left, x.facts)) };
