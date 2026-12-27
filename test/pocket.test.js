@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FRAME, KEYS, LOW_MIDI, MELS, POCKET_SR, bandAt, melFrames, toPocketRate } from '../src/hear/pocket.js';
-import { chanceOf, lengthOf, ownStrikes, playedNotes, possible, ringFacts } from '../src/hear/judge.js';
+import { chanceOf, lengthOf, ownStrikes, playedNotes, possible, ringFacts, weighedLeft } from '../src/hear/judge.js';
 import { unpackWeights } from '../src/hear/weights.js';
 import { pack } from '../scripts/pack-pocket-ear.mjs';
 import { n } from './helpers.js';
@@ -92,6 +92,25 @@ test('the judge on file fits its facts: sure notes are kept, a faint overtone is
   assert.deepEqual(notes.map((x) => x.midi), [48, 60, 64, 67, 48, 60, 64, 67, 48, 60, 64, 67]);
   assert.ok(notes.every((x) => x.end - x.start > 0.45 && x.end - x.start < 1.1), 'and they last about as long as they ring');
   assert.ok(notes.every((x) => x.rings >= x.end && Math.abs(x.rings - x.start - 0.9) < 0.1), 'the strings themselves are heard to the end');
+});
+
+test('weighedLeft: the second network speaks up where the music is calm, and is silent in a storm of notes', () => {
+  const always = (odds) => ({ mean: [], spread: [], layers: [{ m: [[]], b: [odds] }] });
+  const nets = { chance: always(1), left: always(-3) }; // one believes everything, the other nothing
+  const every = (gap) => heardOf(Array.from({ length: Math.floor(3.6 / gap) }, (_, i) => ({ midi: 40 + ((i * 7) % 40), t: 0.2 + i * gap })), 4);
+  const [calm, storm] = [every(0.25), every(0.06)].map((heard) => weighedLeft(heard, [], nets).filter((x) => x.start > 1.5 && x.start < 2.3));
+  assert.ok(calm.length && storm.length);
+  assert.ok(calm.every((x) => Math.abs(x.sure - 1 / (1 + Math.exp(1))) < 1e-6), 'half and half');
+  assert.ok(storm.every((x) => Math.abs(x.sure - 1 / (1 + Math.exp(-1))) < 1e-6), 'the first one alone');
+});
+
+test('the second network on file fits the same facts and keeps sure notes too', () => {
+  const judge = JSON.parse(readFileSync(new URL('../vendor/pocket-ear/judge.json', import.meta.url), 'utf8'));
+  const strikes = [0.5, 1.5, 2.5].flatMap((t) => [48, 60, 64, 67].map((midi) => ({ midi, t, long: 0.9 })));
+  const light = strikes.map((x) => n(x.midi, x.t, 0.9, 0.6));
+  const list = weighedLeft(heardOf(strikes), light, judge);
+  assert.equal(list[0].facts.length, judge.left.mean.length);
+  assert.equal(list.filter((x) => x.sure > 0.6).length, strikes.length);
 });
 
 test('playedNotes: no note lasts longer than the recording or into the next strike of its key', () => {

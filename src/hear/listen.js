@@ -144,8 +144,9 @@ export const pocketRests = () => askPocket.close();
  * The notes that were played, from what the pocket ear heard and the notes of the quick ear.
  * @param {number} heard
  * @param {import('../music/theory.js').Note[]} light
+ * @param {boolean} left a singer was taken out of the recording
  * @returns {Promise<{notes:import('../music/theory.js').Note[], strikes:{midi:number, start:number, sure:number}[], agrees:number}>} strikes: all that are
  *   possible, with their chance; agrees: share of the quick ear's surest notes
  *   that the pocket ear heard on its own as well
  */
-export const pocketNotes = (heard, light) => askPocket({ type: 'notes', heard, light });
+export const pocketNotes = (heard, light, left) => askPocket({ type: 'notes', heard, light, left });
