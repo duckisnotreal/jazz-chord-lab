@@ -619,6 +619,36 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-beat-count { font-variant-numeric: tabular-nums; }
 .tx-beat-count:empty { display: none; }
 /* Move the barlines: a row above the player, only while it is needed */
+.tx-compare.learning > :not(.tx-learn) { display: none; }
+.tx-learn { flex: 1 0 100%; min-width: 0; display: grid; gap: 0.5rem; }
+.tx-learn[hidden], .tx-learn [hidden] { display: none; }
+.tx-learn .btn { min-height: 44px; }
+.tx-learn-top, .tx-learn-main, .tx-learn-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
+.tx-learn-top { flex-wrap: nowrap; }
+.tx-learn-top > :not(.tx-learn-parts) { flex: none; }
+.tx-learn-parts { position: relative; flex: 1 1 auto; min-width: 0; display: flex; gap: 0.3rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.tx-learn-parts button { flex: 1 0 44px; max-width: 5rem; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tx-learn-parts .known { background: var(--accent); color: var(--on-accent); }
+.tx-learn-parts [aria-current] { outline: 2px solid currentColor; outline-offset: -5px; font-weight: 700; }
+.tx-learn-say { margin: 0; min-height: 1.5em; text-align: center; font-weight: 600; }
+.tx-learn-keys .kb { height: 5rem; max-height: none; min-height: 0; aspect-ratio: auto; }
+.tx-learn-main .btn { min-width: 9rem; }
+.tx-learn .field { margin: 0; flex-direction: row; align-items: center; gap: 0.5rem; }
+.tx-learn .field select { min-height: 44px; }
+.tx-learn-more { justify-content: space-between; }
+.tx-learn-options summary { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; font-weight: 600; cursor: pointer; color: var(--accent-text); }
+.tx-learn-options[open] { flex: 1 0 100%; }
+.tx-learn-options > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.tx-learn-main .jz-seg { width: auto; }
+.tx-learn[data-how="steps"] :is(.tx-learn-timed, #tx-learn-play), .tx-learn[data-how="play"] #tx-learn-next { display: none; }
+body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24rem; }
+@media (min-width: 48rem) { /* all the buttons in one row */
+  .tx-learn { grid-template-columns: auto 1fr; }
+  .tx-learn > :not(.tx-learn-main) { grid-column: 1 / -1; }
+  .tx-learn .tx-learn-main + .tx-learn-main { justify-content: flex-end; }
+}
+.tx-learn-options summary::after { content: ""; width: 0.6rem; height: 0.4rem; margin-left: 0.5rem; background: currentcolor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.tx-learn-options[open] summary::after { rotate: 180deg; }
 .tx-bars { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tx-bars[hidden] { display: none; }
 .tx-bars .btn { min-height: 44px; }
@@ -774,6 +804,12 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   .tx-compare :is(#tx-cmp-play, .jz-seg) { order: 1; }
   #tx-cmp-play { min-width: 6.2rem; padding-inline: 0.5rem; }
   .tx-bars { padding-top: 0.6rem; }
+  .tx-learn { padding-top: 0.6rem; }
+  .tx-learn { gap: 0.35rem; }
+  .tx-learn-main { gap: 0.35rem; }
+  .tx-learn-main > :is(.btn, .jz-seg) { flex: 1 1 auto; }
+  .tx-learn-main .jz-seg label { flex: 1 1 auto; padding-inline: 0.35rem; font-size: 0.9rem; text-align: center; white-space: nowrap; }
+  .tx-learn-keys .kb { height: 4.5rem; min-width: calc(var(--whites) * 15px); }
   .tx-bars-from { flex-basis: 100%; }
   .tx-bars .btn { flex: 1 1 auto; padding-inline: 0.5rem; }
   .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
@@ -781,6 +817,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   .tx-score-head .tx-version label { flex: 1 1 auto; padding-inline: 0.4rem; text-align: center; }
   body:has(#transcribe:not([hidden]) > .tx-compare:not([hidden])) { padding-bottom: 8rem; }
   body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 14rem; }
+  body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 30rem; }
 @media (max-width: 23.5rem) { /* the smallest phones: three choices beside Play */
   #tx-cmp-play { min-width: 5.2rem; }
   .tx-compare .jz-seg label { padding-inline: 0.2rem; font-size: 0.88rem; text-align: center; }

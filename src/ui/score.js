@@ -17,6 +17,7 @@ const MARK_ROOM = 2; // staff spaces around the bar that is played
 const TAP_ROOM = 7; // staff spaces above or below a bar that still count as the bar
 const SCROLL_ROOM = 90; // px
 const PLAYER_ROOM = 130; // px at the bottom, behind the player
+const CHORDS = 40; // px above a bar for the names of its chords
 const SMALL = 0.7;
 const PAPER = 1000; // px across a printed page, at these sizes of the notes:
 const PAPER_PIANO = 0.92; // a staff is 7 mm high, as in most piano books
@@ -65,11 +66,11 @@ const tidy = (text) => text.replace(/\s+/g, ' ').trim();
  * @param {HTMLElement} el where the score SVG goes
  * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement, played?:HTMLAnchorElement, pdf:HTMLButtonElement, name:HTMLInputElement}} links the
  *   downloads, and the name that the visitor gives the sheet
- * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, toPlayed?:()=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void}} [opts]
+ * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, toPlayed?:()=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void, covered?:()=>number}} [opts]
  *   how the music is written (an Arrangement by default), the performance as MIDI for links.played, whether players are named, what a tap on a bar does, and
- *   who wants to know a new name
+ *   who wants to know a new name; covered: from where on, in px from the top of the window, something else covers the sheet
  */
-export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toPlayed, names = false, onBar = null, onName = null } = {}) {
+export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toPlayed, names = false, onBar = null, onName = null, covered = () => window.innerHeight - PLAYER_ROOM } = {}) {
   let osmd = null;
   const files = [links.xml, links.midi, links.played].filter(Boolean);
   let urls = [];
@@ -91,7 +92,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     drawnWidth = width;
     osmd.Zoom = width < NARROW ? SMALL : 1;
     osmd.render();
-    if (marked !== null) mark(marked);
+    if (marked !== null) mark(marked, followed && 'bring'); // a phone was turned: the bar is somewhere else now
   };
   new ResizeObserver(() => {
     clearTimeout(resizeTimer);
@@ -104,6 +105,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
   const marker = document.createElement('span');
   marker.className = 'score-mark';
   let marked = null;
+  let followed = false; // the page has gone along with it
   /** Where a bar is drawn, in pixels inside `el`. */
   const boxOf = (bar) => {
     const staves = osmd?.GraphicSheet?.MeasureList?.[bar];
@@ -128,19 +130,22 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
   /**
    * Show which bar is played (null: none).
    * @param {number|null} bar
-   * @param {boolean} [follow] scroll along, but only if the reader was looking at the bar before
+   * @param {boolean|'bring'} [follow] scroll along, but only if the reader was looking at the bar before; 'bring': in any case
    */
   function mark(bar, follow = false) {
-    if (follow && bar === marked && marker.isConnected) return;
+    if (follow === true && bar === marked && marker.isConnected) return;
     const box = bar === null || !loaded || !drawnWidth ? null : boxOf(bar);
-    const watched = follow && inView();
+    const watched = follow === 'bring' || (follow && inView());
     marked = bar;
+    followed = Boolean(watched && box);
     if (!box) return marker.remove();
     if (!marker.isConnected) el.append(marker);
     for (const [k, v] of Object.entries(box)) marker.style[k] = `${v}px`;
     if (!watched) return;
     const r = marker.getBoundingClientRect();
-    if (r.top < SCROLL_ROOM || r.bottom > window.innerHeight - PLAYER_ROOM) window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: 'smooth' });
+    const free = covered();
+    // A little below the middle of what can be seen: the chord names are above the bar.
+    if (r.top < SCROLL_ROOM || r.bottom > free) window.scrollBy({ top: r.top - Math.max(CHORDS, Math.min(window.innerHeight / 3, (free - r.height) / 2)), behavior: 'smooth' });
   }
   if (onBar) {
     el.addEventListener('click', (e) => {

@@ -18,6 +18,7 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
   const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help'), hear: $('tx-cmp-hear'), hint: $('tx-cmp-hint') };
   let bars = [];
   let notes = [];
+  let written = null; // the sheet, as it is played
   let dragging = false;
   let hear = 'sheet';
   let slow = 0;
@@ -76,7 +77,7 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
      */
     show(arr, src, heard, file, own = '') {
       const sheet = sheetNotes(arr);
-      ({ bars, notes } = sheet);
+      ({ bars, notes } = written = sheet);
       ui.seek.max = String(Math.max(sheet.length, src.pcm.length / src.sr));
       ui.box.hidden = ui.help.hidden = !notes.length;
       // A sheet from "My sheets" has no recording to compare it with.
@@ -90,6 +91,11 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
       player.load(sheet, heard, src, file);
       piano.prepare();
     },
+    /** The sheet as it is played, see sheetNotes; null: there is none. */
+    get sheet() {
+      return written;
+    },
+    stage: player.stage,
     /** When a bar of the sheet starts, and the number of the bar that starts nearest to t. */
     startOf: (bar) => bars[bar] ?? 0,
     numberAt: (t) => 1 + bars.reduce((best, b, i) => (Math.abs(b - t) < Math.abs(bars[best] - t) ? i : best), 0),
@@ -112,7 +118,7 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
     pause: () => isOn() && player.pause(),
     clear() {
       player.clear();
-      [bars, notes] = [[], []];
+      [bars, notes, written] = [[], [], null];
       score.mark(null);
       ui.box.hidden = ui.help.hidden = true;
     },

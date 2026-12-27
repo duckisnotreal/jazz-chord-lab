@@ -702,6 +702,90 @@ const PARTS = {
     check(true, 'and Try again draws it');
   },
 
+  /** Learning a piece: parts, one hand, slowly and faster, key by key with a digital piano, and what is learned stays learned. */
+  async learning({ base, open, check }) {
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await page.addInitScript(() => {
+      const piano = { state: 'connected', name: 'Test piano', onmidimessage: null };
+      window.pressKey = (midi) => piano.onmidimessage({ data: [0x90, midi, 80] });
+      navigator.requestMIDIAccess = async () => ({ inputs: new Map([['1', piano]]), onstatechange: null });
+    });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    const example = async () => {
+      await page.click('#tx-example');
+      await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+      await page.waitForSelector('#tx-learn-open:not([hidden])');
+      await page.click('#tx-learn-open');
+    };
+    const pick = (name, value) => page.click(`#tx-learn label:has([name="${name}"][value="${value}"])`);
+    const say = () => page.textContent('#tx-learn-say');
+    const lit = () => page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => ({ midi: Number(e.dataset.midi), left: e.classList.contains('lh'), wrong: e.classList.contains('extra') })));
+    await example();
+    const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
+    check(count > 3 && (await say()) === 'Bars 1 to 4. Press Start and play along.' && (await page.isHidden('#tx-cmp-play')), `the piece is cut into ${count} parts`);
+    const seen = () => page.waitForFunction(() => {
+      const [bar, box] = ['.score-mark', '#tx-compare'].map((x) => document.querySelector(x).getBoundingClientRect());
+      return bar.top >= 0 && bar.bottom <= box.top;
+    }, null, { timeout: 10_000 });
+    await seen();
+    check(true, 'the bars that are learned are in sight, above the panel');
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-phone') });
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the panel fits on a phone');
+    const room = await page.evaluate(() => 1 - document.querySelector('#tx-compare').getBoundingClientRect().height / innerHeight);
+    check(room > 0.4, `the sheet has room above it (${Math.round(100 * room)}% of the screen)`);
+    // Two bars of the left hand, round after round.
+    await page.click('.tx-learn-options summary');
+    await page.selectOption('#tx-learn-size', '2');
+    await page.selectOption('#tx-learn-speed', '90');
+    await pick('tx-learn-hand', 'left');
+    await page.click('#tx-learn-play');
+    await page.waitForFunction(() => document.querySelector('#tx-learn-say').textContent === 'Round 1, speed 90%', null, { timeout: MINUTE });
+    await page.waitForSelector('#tx-learn-keys .key.on', { timeout: MINUTE });
+    check((await lit()).every((k) => k.left), 'only the left hand plays');
+    await seen();
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-playing') });
+    await page.waitForFunction(() => document.querySelector('#tx-learn-say').textContent === 'Round 2, speed 95%', null, { timeout: MINUTE });
+    check(true, 'the next round follows, a little faster');
+    await page.click('#tx-learn-play');
+    check((await lit()).length === 0 && (await page.textContent('#tx-learn-play')) === 'Start', 'and it stops');
+    // Key by key, with a digital piano.
+    await pick('tx-learn-hand', 'both');
+    await pick('tx-learn-how', 'steps');
+    await page.click('#tx-learn-connect');
+    await page.waitForFunction(() => document.querySelector('#tx-learn-connect').textContent === 'Piano connected');
+    const first = (await lit()).map((k) => k.midi);
+    check(first.length > 0 && /^Keys: [A-G]/.test(await say()), `it shows the keys and their names (${await say()})`);
+    const before = await say();
+    const wrong = [60, 61, 62].find((midi) => !first.includes(midi));
+    await page.evaluate((m) => window.pressKey(m), wrong);
+    check((await say()) === before && (await lit()).filter((k) => k.wrong).map((k) => k.midi).join() === String(wrong), 'a wrong key is shown, and it waits');
+    for (const midi of first) await page.evaluate((m) => window.pressKey(m), midi);
+    check((await say()) !== before, 'the right keys do');
+    const after = await say();
+    await page.click('#tx-learn-next');
+    check((await say()) !== after || (await lit()).length > 0, 'without a digital piano a button goes on');
+    await page.click('#language');
+    check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0 && (await page.$$eval('#tx-learn .jz-seg, #tx-learn .jz-seg label', (els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1))) && /^Phím: /.test(await say()), `in Vietnamese, too (${await say()})`);
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-vi') });
+    await page.click('#language');
+    // What is learned.
+    await page.click('label:has(#tx-learn-known)');
+    check((await page.$$eval('#tx-learn-parts button', (els) => els.map((e) => e.classList.contains('known')).slice(0, 2).join())) === 'true,false' && (await page.getAttribute('#tx-learn-parts button:nth-child(2)', 'aria-current')) === 'true', 'a part that is learned is marked, and the next one begins');
+    await page.click('#tx-learn-close');
+    check((await page.isHidden('#tx-learn')) && (await page.isVisible('#tx-cmp-play')), 'the player is back');
+    await page.reload();
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await example();
+    check(/^[1-9]\d*% learned$/.test(await page.textContent('#tx-learn-share')) && (await page.getAttribute('#tx-learn-parts button:nth-child(1)', 'aria-current')) === 'true', `the next time it goes on where something is left to learn (${await page.textContent('#tx-learn-share')})`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.click('#tx-learn-parts button:nth-child(3)');
+    await page.waitForTimeout(1500); // the sheet is drawn anew for the wider window
+    await seen();
+    check(true, 'also after the window has changed');
+    await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-wide') });
+  },
+
   /** The pocket ear, or a small file of it, never arrives: the first version stays and nothing says that more is coming. */
   async slowphone({ base, open, check }) {
     const song = async (page) => {

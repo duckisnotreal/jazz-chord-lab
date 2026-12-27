@@ -1,6 +1,6 @@
 // Plays the written sheet, the performance that was heard and the recording side by side (browser), on one clock:
 // switching between them stays at the same place in the song, so the ear can compare.
-import { engrave } from '../export/engrave.js';
+import { DIVISIONS, engrave } from '../export/engrave.js';
 import { graceStrikes } from '../export/hand-voices.js';
 import { bassLineOf, createBassist } from './bassist.js';
 import { asPlayed, feetOf, pedalFrom, ringing, touches } from './grand.js';
@@ -34,11 +34,12 @@ const PEDAL_UP_FROM = 176; // beats a minute: too fast for the pedal
 /**
  * What a player who reads the sheet would play: the written notes, at the pulse of the recording.
  * @param {import('../music/theory.js').Arrangement} arr
- * @returns {{notes:Played[], bars:number[], length:number, feet:{start:number, end:number}[]}} bars = when each bar starts, in
- *   seconds; feet = when the pedal is down
+ * @returns {{notes:Played[], bars:number[], perBar:number, length:number, feet:{start:number, end:number}[]}} bars = when each bar starts, in
+ *   seconds; perBar = beats; feet = when the pedal is down
  */
 export function sheetNotes(arr) {
   const { voices, measures, measure, swing, seconds } = engrave(arr);
+  const perBar = measure / DIVISIONS;
   const all = Object.entries(voices)
     .flatMap(([voice, events]) => events.map((e) => ({ e, cls: Number(voice) >= 5 ? 'lh' : '' })))
     .flatMap(({ e, cls }) => {
@@ -63,7 +64,7 @@ export function sheetNotes(arr) {
   const bars = Array.from({ length: measures }, (_, i) => seconds(i * measure));
   const pedal = arr.pedal ?? (!swing && arr.bpm < PEDAL_UP_FROM);
   const length = Math.max(0, ...notes.map((x) => x.end));
-  return { notes: ringing(notes, { chords: arr.chords, bars, pedal }), bars, length, feet: feetOf({ chords: arr.chords, bars, pedal }, length) };
+  return { notes: ringing(notes, { chords: arr.chords, bars, pedal }), bars, perBar, length, feet: feetOf({ chords: arr.chords, bars, pedal }, length) };
 }
 
 /**
@@ -328,6 +329,17 @@ export function createSheetPlayer({ onTime, onState, onWait = () => {} }) {
   return {
     play,
     pause,
+    /**
+     * Somebody else plays on the same piano: this player stops. Call it inside a tap.
+     * @returns {{ctx:AudioContext, out:AudioNode, open:(performance:Performance)=>any}} open: a piano that gets ready to play
+     */
+    stage() {
+      pause();
+      const ctx = wakeSound();
+      const { into } = wayOut(ctx);
+      letHear('piano');
+      return { ctx, out: into.sheet, open: (performance) => pianist.open(ctx, into.sheet, performance, 0) };
+    },
     /** The page is there: what playing needs may come before anything big does. */
     prepare: pianist.prepare,
     get playing() {

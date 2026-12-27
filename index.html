@@ -151,6 +151,7 @@
             <label id="tx-singer"><input class="visually-hidden" type="radio" name="tx-version" value="singer"> Singer</label>
           </div>
           <label id="tx-key-field" class="field tx-key" hidden>Key <select id="tx-key"></select></label>
+          <button id="tx-learn-open" class="btn" type="button" aria-expanded="false" aria-controls="tx-learn" hidden>Learn this piece</button>
           <button id="tx-dl-pdf" class="btn primary" type="button" disabled>Download PDF</button>
           <details id="tx-tools" class="tx-tools">
             <summary>Tempo, name and more downloads</summary>
@@ -197,6 +198,43 @@
           <button id="tx-beat-done" class="btn small" type="button" hidden>Done</button>
           <button id="tx-beat-auto" class="btn small" type="button" hidden>Use the automatic beat</button>
           <button id="tx-beat-cancel" class="btn small" type="button">Cancel</button>
+        </div>
+        <div id="tx-learn" class="tx-learn" role="group" aria-label="Learn this piece" hidden>
+          <div class="tx-learn-top">
+            <div id="tx-learn-parts" class="tx-learn-parts" role="group" aria-label="Parts of the piece"></div>
+            <span id="tx-learn-share" class="muted small"></span>
+            <button id="tx-learn-close" class="btn small" type="button">Done</button>
+          </div>
+          <p id="tx-learn-say" class="tx-learn-say" role="status"></p>
+          <div id="tx-learn-keys" class="kb-wrap mini tx-learn-keys"></div>
+          <div class="tx-learn-main">
+            <button id="tx-learn-play" class="btn primary" type="button" data-on="false">Start</button>
+            <button id="tx-learn-next" class="btn primary" type="button">Next keys</button>
+            <label class="field tx-learn-timed">Speed <select id="tx-learn-speed"><option value="40">40%</option><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
+          </div>
+          <div class="tx-learn-main">
+            <div class="jz-seg" role="radiogroup" aria-label="How to practise">
+              <label><input class="visually-hidden" type="radio" name="tx-learn-how" value="play" checked> Play along</label>
+              <label><input class="visually-hidden" type="radio" name="tx-learn-how" value="steps"> Key by key</label>
+            </div>
+            <div id="tx-learn-hands" class="jz-seg" role="radiogroup" aria-label="Hands">
+              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="left"> Left</label>
+              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="both" checked> Both</label>
+              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="right"> Right</label>
+            </div>
+          </div>
+          <div class="tx-learn-more">
+            <label class="jz-check"><input id="tx-learn-known" type="checkbox"> I can play this part</label>
+            <details class="tx-learn-options">
+              <summary>More</summary>
+              <div>
+                <label class="field">Part <select id="tx-learn-size"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option><option value="0">Whole piece</option></select></label>
+                <label class="jz-check tx-learn-timed"><input id="tx-learn-faster" type="checkbox" checked> Faster each round</label>
+                <label class="jz-check tx-learn-timed"><input id="tx-learn-click" type="checkbox"> Click the beat</label>
+                <button id="tx-learn-connect" class="btn small" type="button" hidden>Connect a digital piano</button>
+              </div>
+            </details>
+          </div>
         </div>
         <input id="tx-cmp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the song">
         <button id="tx-cmp-play" class="btn primary" type="button" data-on="false">Play</button>
