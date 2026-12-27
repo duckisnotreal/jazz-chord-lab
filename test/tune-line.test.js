@@ -5,7 +5,7 @@ import { isSung, sungLine, withoutTune } from '../src/hear/tune-line.js';
 const SR = 22050;
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 /** A voice: many overtones, a tremble, and a glide from note to note. */
-function voice(notes, seconds) {
+function voice(notes, seconds, overtones = [1, 0.7, 0.5, 0.3]) {
   let phase = 0;
   let midi = notes[0][0];
   return Float32Array.from({ length: seconds * SR }, (_, i) => {
@@ -13,7 +13,7 @@ function voice(notes, seconds) {
     const now = notes.find(([, from, to]) => t >= from && t < to);
     if (now) midi += (now[0] - midi) * 0.001;
     phase += hz(midi + 0.3 * Math.sin(2 * Math.PI * 5.5 * t)) / SR;
-    return now ? [1, 0.7, 0.5, 0.3].reduce((sum, a, k) => sum + 0.2 * a * Math.sin(2 * Math.PI * (k + 1) * phase), 0) : 0;
+    return now ? overtones.reduce((sum, a, k) => sum + 0.2 * a * Math.sin(2 * Math.PI * (k + 1) * phase), 0) : 0;
   });
 }
 const note = (midi, start, end = start + 0.4) => ({ midi, start, end });
@@ -45,4 +45,13 @@ test('withoutTune: what is sung is gone, also from chords; the rest of the piano
 test('withoutTune: a recording that is not in tune', () => {
   const sharp = { ...line, midi: line.midi.map((m) => (m ? m + 0.9 : 0)) };
   assert.equal(withoutTune([note(65, 1.6)], sharp, 2 ** (0.9 / 12)).length, 0);
+});
+
+test('sungLine: a voice whose octave is louder than itself is not followed an octave too high', () => {
+  const thin = sungLine(voice(sung, 5, [0.25, 1, 0.1, 0.25]));
+  for (const [midi, from, to] of sung) {
+    const heard = [...thin.midi].filter((_, k) => thin.at + k * thin.step > from + 0.2 && thin.at + k * thin.step < to - 0.1);
+    assert.ok(heard.length > 20 && heard.every((m) => Math.abs(m - midi) < 1), `${midi}: ${heard.find((m) => Math.abs(m - midi) >= 1)}`);
+  }
+  assert.deepEqual(withoutTune([note(62, 0.6), note(74, 0.6)], thin).map((x) => x.midi), [74], 'the octave above the singer is the piano');
 });

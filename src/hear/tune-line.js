@@ -8,8 +8,11 @@ const SHORTEST = Math.floor(SR / 1000); // of a wave, samples: 1000 Hz
 const LONGEST = Math.ceil(SR / 75);
 const PURE = 0.15; // so little is left when a wave is laid over the next one: a clear pitch
 const DOUBTFUL = 0.25;
+const DEEPER = 0.2; // a wave twice as long that fits so much better is the real one: the first was its octave
 const QUIET = 0.08; // of the loud moments
 const OFTEN = 0.95; // where the loud moments begin
+const AROUND = 0.2; // s before and after a moment
+const OCTAVE = 2; // semitones: so near to an octave
 
 /** @typedef {{at:number, step:number, midi:Float32Array}} SungLine midi: 0 where nobody sings; at, step: when each moment is, s */
 
@@ -30,7 +33,8 @@ export function sungLine(voice) {
     let sum = 0;
     let best = SHORTEST;
     let found = 0;
-    for (let lag = 1; lag <= LONGEST; lag++) {
+    let until = LONGEST;
+    for (let lag = 1; lag <= until; lag++) {
       let d = 0;
       for (let i = 0; i < WINDOW; i++) d += (x[from + i] - x[from + i + lag]) ** 2;
       sum += d;
@@ -40,18 +44,33 @@ export function sungLine(voice) {
       // The first clear dip counts, down to its bottom.
       if (!found && lag > SHORTEST && rest[lag - 1] < PURE && rest[lag] >= rest[lag - 1]) {
         found = lag - 1;
-        break;
+        until = Math.min(LONGEST, Math.ceil(found * 2.06) + 1);
       }
     }
-    const lag = found || best;
+    let lag = found || best;
+    if (found) {
+      let twice = Math.min(LONGEST, Math.floor(found * 1.94));
+      for (let l = twice; l < until; l++) if (rest[l] < rest[twice]) twice = l;
+      if (twice > found * 1.9 && rest[twice] < DEEPER * rest[found]) lag = twice;
+    }
     if (rest[lag] > DOUBTFUL || lag <= SHORTEST || lag >= LONGEST) continue;
-    const [a, b, c] = [rest[lag - 1], rest[lag], found ? rest[lag + 1] : rest[lag + 1] ?? rest[lag]];
+    const [a, b, c] = [rest[lag - 1], rest[lag], rest[lag + 1]];
     const bend = a - 2 * b + c;
     midi[k] = 69 + 12 * Math.log2(SR / (lag + (bend > 0 ? (0.5 * (a - c)) / bend : 0)) / 440);
   }
   const usual = [...loud].sort((a, b) => a - b)[Math.floor(count * OFTEN)] ?? 0;
   for (let k = 0; k < count; k++) if (loud[k] < QUIET * usual) midi[k] = 0;
-  return { at: (WINDOW / 2) / SR, step: HOP / SR, midi };
+  return { at: (WINDOW / 2) / SR, step: HOP / SR, midi: steady(midi, Math.round((AROUND * SR) / HOP)) };
+}
+
+/** A moment that is an octave away from what is sung around it belongs to that. */
+function steady(midi, reach) {
+  return midi.map((m, k) => {
+    if (!m) return 0;
+    const near = midi.slice(Math.max(0, k - reach), k + reach + 1).filter((x) => x).sort();
+    const off = m - near[near.length >> 1];
+    return Math.abs(Math.abs(off) - 12) < OCTAVE ? m - 12 * Math.sign(off) : m;
+  });
 }
 
 const EARLY = 0.12; // s: an ear hears a sung note begin somewhere in its glide
