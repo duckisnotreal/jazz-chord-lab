@@ -4,7 +4,7 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
-import { chanceOf, lengthOf, ownStrikes, playedNotes } from './judge.js';
+import { chanceOf, lengthOf, ownStrikes, playedNotes, weighed } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
 import { sungLine } from './tune-line.js';
@@ -88,10 +88,13 @@ const jobs = {
     const { judge } = await getModel(() => {});
     const { heard, tune } = last;
     const slower = light.map((x) => ({ ...x, start: x.start * tune, end: x.end * tune }));
-    const notes = playedNotes(heard, slower, { chance: (facts) => chanceOf(judge.chance, facts), length: (facts) => lengthOf(judge.length, facts) });
+    const chance = (facts) => chanceOf(judge.chance, facts);
+    const strikes = weighed(heard, slower, chance);
+    const notes = playedNotes(heard, slower, { chance, length: (facts) => lengthOf(judge.length, facts) }, strikes);
     return {
       agrees: agreement(cleanNotes(slower), ownStrikes(heard)),
       notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune, rings: x.rings / tune })),
+      strikes: strikes.map((x) => ({ midi: x.midi, start: x.start / tune, sure: x.sure })),
     };
   },
 };

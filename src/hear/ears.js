@@ -239,8 +239,8 @@ async function onlyPiano(pcm, on) {
  * @param {Float32Array} pcm at BP_SR
  * @param {number} tune
  * @param {{onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean}} on
- * @returns {Promise<{correct:(light:Note[]) => Promise<Note[]|null>}|null>} null when stopped. correct: the notes that were
- *   played, given all that the quick ear heard; null when the two do not hear the same music, see agree
+ * @returns {Promise<{correct:(light:Note[]) => Promise<import('./singing.js').Round|null>}|null>} null when stopped. correct: the
+ *   notes that were played, given all that the quick ear heard, and all that are possible; null when the two do not hear the same music, see agree
  */
 export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
   await warmPocket(onLoading);
@@ -248,8 +248,8 @@ export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
   if (!heard) return null;
   return {
     async correct(light, agree = POCKET_AGREES) {
-      const { notes, agrees } = await pocketNotes(heard, light);
-      return agrees < agree ? null : notes;
+      const { notes, strikes, agrees } = await pocketNotes(heard, light);
+      return agrees < agree ? null : { notes, strikes };
     },
   };
 }
@@ -280,5 +280,5 @@ export async function hearBass(pcm, tune, { onFinding, onNotes, shouldStop, excl
   if (shouldStop()) return null;
   const heard = await hearInPocket(bass, tune, { onProgress: (f) => onNotes((1 + f) / 2), shouldStop });
   if (!heard || shouldStop()) return null;
-  return bassLine(await heard.correct(light, 0), bass, tune);
+  return bassLine((await heard.correct(light, 0)).notes, bass, tune);
 }
