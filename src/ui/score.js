@@ -317,7 +317,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
   const fill = (arr, title = '') => {
     const say = (text) => (currentLanguage() === 'vi' ? vietnamese(text) : null) ?? text;
     const key = arr.by ? [say(`in ${keyName(arr.key)}`)] : [];
-    const part = arr.part === 'bass' ? [say('bass')] : [];
+    const part = arr.part ? [arr.part === 'bass' ? say('bass') : say('singer')] : [];
     const called = (name, ...how) => (how.length ? `${name} (${how.join(', ')})` : name);
     const full = called(title, ...(arr.easy ? [say('easy')] : []), ...part, ...key); // on the sheet and on its files
     const xml = toXml(arr, { title: full });

@@ -14,7 +14,7 @@ const OFTEN = 0.95; // where the loud moments begin
 const AROUND = 0.2; // s before and after a moment
 const OCTAVE = 2; // semitones: so near to an octave
 
-/** @typedef {{at:number, step:number, midi:Float32Array}} SungLine midi: 0 where nobody sings; at, step: when each moment is, s */
+/** @typedef {{at:number, step:number, midi:Float32Array, loud:Float32Array}} SungLine midi: 0 where nobody sings; at, step: when each moment is, s */
 
 /** @param {Float32Array} voice at 22050 Hz @returns {SungLine} */
 export function sungLine(voice) {
@@ -60,7 +60,7 @@ export function sungLine(voice) {
   }
   const usual = [...loud].sort((a, b) => a - b)[Math.floor(count * OFTEN)] ?? 0;
   for (let k = 0; k < count; k++) if (loud[k] < QUIET * usual) midi[k] = 0;
-  return { at: (WINDOW / 2) / SR, step: HOP / SR, midi: steady(midi, Math.round((AROUND * SR) / HOP)) };
+  return { at: (WINDOW / 2) / SR, step: HOP / SR, midi: steady(midi, Math.round((AROUND * SR) / HOP)), loud };
 }
 
 /** A moment that is an octave away from what is sung around it belongs to that. */

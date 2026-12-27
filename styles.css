@@ -777,7 +777,8 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
   .tx-bars-from { flex-basis: 100%; }
   .tx-bars .btn { flex: 1 1 auto; padding-inline: 0.5rem; }
   .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
-  .tx-score-head .tx-version { flex: 1 1 8rem; width: auto; }
+  .tx-score-head .tx-version { flex: 1 0 100%; } /* up to four versions */
+  .tx-score-head .tx-version label { flex: 1 1 auto; padding-inline: 0.4rem; text-align: center; }
   body:has(#transcribe:not([hidden]) > .tx-compare:not([hidden])) { padding-bottom: 8rem; }
   body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 14rem; }
 @media (max-width: 23.5rem) { /* the smallest phones: three choices beside Play */

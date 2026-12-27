@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bassLine, hasBass } from '../src/hear/bass.js';
-import { bassPart, moveBass } from '../src/arrange/bass-part.js';
-import { bassToMidi, bassToMusicXML } from '../src/export/bass-sheet.js';
+import { linePart, moveLine } from '../src/arrange/line-part.js';
+import { lineToMidi, lineToMusicXML } from '../src/export/line-sheet.js';
 import { engrave } from '../src/export/engrave.js';
 import { playedMidi } from '../src/export/midi.js';
 import { bassLineOf } from '../src/audio/bassist.js';
@@ -49,8 +49,8 @@ const song = {
 };
 const line = [note(36, 0.01, 0.95), note(43, 1, 1.4), note(41, 2, 3.9), note(36, 4, 4.45), note(35, 4.75, 4.98), note(36, 5, 6)];
 
-test('bassPart: the bars of the sheet, and only the bass', () => {
-  const part = bassPart(song, line);
+test('linePart, bass: the bars of the sheet, and only the bass', () => {
+  const part = linePart('bass', song, line);
   const [sheet, bass] = [engrave(song), engrave(part)];
   assert.equal(bass.measures, sheet.measures);
   assert.equal(bass.shift + 0, sheet.shift + 0);
@@ -60,21 +60,21 @@ test('bassPart: the bars of the sheet, and only the bass', () => {
   assert.equal(bass.voices[5][0].durDiv, 24, 'a short gap is no rest');
 });
 
-test('bassPart: what begins before the sheet gets a bar of its own', () => {
+test('linePart, bass: what begins before the sheet gets a bar of its own', () => {
   const later = { ...song, chords: song.chords.slice(1), melody: song.melody.slice(4), bass: song.bass.slice(1) };
-  const part = engrave(bassPart(later, line));
+  const part = engrave(linePart('bass', later, line));
   assert.equal(part.measures, engrave(later).measures + 1);
   assert.equal(part.voices[5][0].startDiv, 0);
 });
 
-test('moveBass: a line that was on the strings stays on them', () => {
-  assert.deepEqual(moveBass([note(28, 0, 1), note(40, 1, 2), note(26, 2, 3)], -2).map((x) => x.midi), [38, 38, 24]);
-  assert.equal(moveBass(line, 0), line);
+test('moveLine: a line that was on the strings stays on them', () => {
+  assert.deepEqual(moveLine('bass', [note(28, 0, 1), note(40, 1, 2), note(26, 2, 3)], -2).map((x) => x.midi), [38, 38, 24]);
+  assert.equal(moveLine('bass', line, 0), line);
 });
 
-test('bassToMusicXML and bassToMidi: one staff, an octave higher on paper, with the chords', () => {
-  const part = bassPart(song, line);
-  const xml = bassToMusicXML(part, { title: 'Test (bass)' });
+test('lineToMusicXML and lineToMidi: one staff, an octave higher on paper, with the chords', () => {
+  const part = linePart('bass', song, line);
+  const xml = lineToMusicXML(part, { title: 'Test (bass)' });
   assert.match(xml, /<octave-change>-1<\/octave-change>/);
   assert.match(xml, /<sign>F<\/sign>/);
   assert.ok(!xml.includes('<staves>') && !xml.includes('<staff>2</staff>'));
@@ -82,7 +82,7 @@ test('bassToMusicXML and bassToMidi: one staff, an octave higher on paper, with 
   assert.equal((xml.match(/<measure /g) ?? []).length, engrave(part).measures);
   assert.match(xml, /<step>C<\/step><octave>3<\/octave>/, 'C2 is written as C3');
   for (const [, bar] of xml.matchAll(/<measure [^>]*>(.*?)<\/measure>/gs)) assert.equal([...bar.matchAll(/<note>(?:(?!<\/note>).)*?<duration>(\d+)/gs)].reduce((sum, m) => sum + Number(m[1]), 0), 48);
-  const midi = Buffer.from(bassToMidi(part));
+  const midi = Buffer.from(lineToMidi(part));
   assert.ok(midi.includes(Buffer.from([0xc0, 32])) && midi.includes(Buffer.from([0x90, 36])));
   assert.ok(Buffer.from(playedMidi(line, [], { name: 'Bass', program: 32 })).includes(Buffer.from([0xc0, 32])));
 });

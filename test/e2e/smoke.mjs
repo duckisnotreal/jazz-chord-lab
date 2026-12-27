@@ -13,7 +13,9 @@ const { chromium, devices } = require('playwright');
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const FIXTURES = join(ROOT, 'test/fixtures');
 const SCREENSHOT = process.env.SMOKE_SCREENSHOT || '/tmp/claude-0/s/217770991028/scratchpad/transcribe.png';
-const TIMEOUT = 180_000; // detection runs at about 0.9x realtime headless, plus model load
+const SLOW = Number(process.env.SLOW ?? 1); // SLOW=3 for a slow computer: everything is waited for longer
+const TIMEOUT = 180_000 * SLOW; // detection runs at about 0.9x realtime headless, plus model load
+const MINUTE = 60_000 * SLOW;
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -29,7 +31,7 @@ const TYPES = {
 
 /** Press a download and look at the file. For a PDF: how many pages, and whether it is whole. */
 async function saved(page, press) {
-  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), press()]);
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: MINUTE }), press()]);
   const text = (await readFile(await file.path())).toString('latin1');
   return { name: file.suggestedFilename(), text, pages: text.startsWith('%PDF-') && text.endsWith('%%EOF\n') ? text.match(/\/Type\/Page\//g).length : 0 };
 }
@@ -680,7 +682,7 @@ const PARTS = {
     await ear.goto(`${base}/#transcribe`);
     await ear.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await ear.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
-    await ear.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
+    await ear.waitForSelector('#tx-retry:not([hidden])', { timeout: MINUTE });
     await ear.unroute(/basic-pitch\/toMidi\.js/);
     await ear.click('#tx-retry');
     await ear.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
@@ -691,7 +693,7 @@ const PARTS = {
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
-    await page.waitForSelector('#tx-retry:not([hidden])', { timeout: 60_000 });
+    await page.waitForSelector('#tx-retry:not([hidden])', { timeout: MINUTE });
     await page.waitForTimeout(3000);
     check(await page.isVisible('#tx-retry'), 'a sheet that cannot be drawn ends in an error that stays');
     await page.unroute(drawer);
@@ -709,7 +711,7 @@ const PARTS = {
       await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     };
     const ended = async (page, text) => {
-      await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done', null, { timeout: 60_000 });
+      await page.waitForFunction(() => document.querySelector('#transcribe').dataset.stage === 'done', null, { timeout: MINUTE });
       return (await page.textContent('#tx-song-ear')).startsWith(text) && await page.isHidden('#tx-status');
     };
     await Promise.all([/pocket-ear\/weights\.bin/, /pocket-ear\/judge\.json/].map(async (file) => {
@@ -751,6 +753,7 @@ const PARTS = {
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
         again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
         parts: [...parts].sort().join(' '),
+        page,
       };
     };
     // A stand-in for the full piano model: the first time it writes some of the singing down as well.
@@ -777,6 +780,43 @@ const PARTS = {
     check(exact.strikes === 35, `and nothing that the singer sings is on the sheet (${exact.strikes} notes)`);
     check(!played.out && played.ear.startsWith('Good version. '), 'a piano alone is left as it is');
     check(failed.ear.startsWith('Good version. ') && failed.strikes > without.strikes, `when the voice cannot be taken out there is a sheet all the same (${failed.strikes} notes)`);
+
+    // The singer has a sheet as well, and it is there at once: the site has followed the voice already.
+    const tune = [69, 71, 72, 69, 67, 65, 64, 67, 69, 72, 71, 69, 67, 64, 65, 67]; // see make-fixture.mjs
+    const midisOf = (xml) => [...xml.matchAll(/<step>(\w)<\/step>(?:<alter>(-?\d)<\/alter>)?<octave>(\d)<\/octave><\/pitch><duration>\d+<\/duration>(?!<tie type="stop")/g)].map(([, step, alter, octave]) => ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[step] + Number(alter ?? 0) + 12 * (Number(octave) + 1));
+    /** How many notes of one tune come in the same order in the other. */
+    const inOrder = (a, b) => {
+      let row = new Array(b.length + 1).fill(0);
+      for (const x of a) row = b.reduce((next, y, j) => [...next, x === y ? row[j] + 1 : Math.max(row[j + 1], next[j])], [0]);
+      return row.at(-1);
+    };
+    const choose = (page, version) => page.click(`#tx-version label:has([value="${version}"])`);
+    const named = (page, name) => page.waitForFunction((n) => document.querySelector('#tx-dl-xml').download === n && document.querySelector('#tx-status').hidden, name, { timeout: TIMEOUT });
+    const xmlOf = (page) => page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
+    for (const [how, { page }] of [['small ears', without], ['full model', exact]]) {
+      await page.evaluate(() => window.said.clear());
+      await choose(page, 'singer');
+      await named(page, 'sung (singer).musicxml');
+      const xml = await xmlOf(page);
+      const midis = midisOf(xml);
+      const right = inOrder(tune, midis);
+      check(right >= 14 && midis.length <= 20, `${how}: the tune of the singer has its own sheet (${right} of ${tune.length} notes, ${midis.length} written)`);
+      check(!xml.includes('<staves>') && (await page.textContent('#tx-score-heading')) === "Singer's melody" && !(await page.evaluate(() => [...window.said].some((x) => x.startsWith('Listening to the singer')))), 'on one staff, and nobody had to wait for it');
+      check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the four versions fit on a phone');
+    }
+    const sounds = [];
+    without.page.on('request', (r) => /vendor\/band\//.test(r.url()) && sounds.push(r.url()));
+    await without.page.click('#tx-cmp-play');
+    await without.page.waitForFunction(() => Number(document.querySelector('#tx-cmp-seek').value) > 1.2, null, { timeout: 30_000 });
+    const lit = await without.page.$$eval('#tx-keyboard .key.on', (els) => els.map((e) => Number(e.dataset.midi)));
+    check(lit.length <= 1 && lit.every((m) => m > 60) && !sounds.length, `it is played on the piano, one note at a time (${lit})`);
+    await without.page.click('#tx-cmp-play');
+    await without.page.selectOption('#tx-key', '2');
+    await without.page.waitForFunction(() => /^sung \(singer, in .+\)\.musicxml$/.test(document.querySelector('#tx-dl-xml').download), null, { timeout: TIMEOUT });
+    check(true, 'in another key, too');
+    await choose(played.page, 'singer');
+    await played.page.waitForFunction(() => document.querySelector('#tx-status-text').textContent === 'Nobody sings in this recording.', null, { timeout: TIMEOUT });
+    check((await played.page.textContent('#tx-score-heading')) === 'Piano score' && (await played.page.isChecked('#tx-version [value="full"]')), 'where nobody sings, the page says so, and the piano sheet stays');
   },
 
   /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */
@@ -812,7 +852,7 @@ const PARTS = {
     await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
     await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     check((await page.$$('#tx-chart .chart-chord')).length === 3, 'chords and sheet while the piano model still loads');
-    await page.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: 60_000 });
+    await page.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: MINUTE });
     check(await page.isHidden('#tx-status'), 'a dead download is given up without an error');
     check((await page.textContent('#tx-song-ear')).startsWith('Good version.'), 'and the pocket ear corrects the sheet instead');
     // Without its engine nothing can be heard: an error with a button, not endless loading.
@@ -1118,7 +1158,7 @@ const PARTS = {
     check(await page.isHidden('#tx-library'), 'no list while there is nothing in it');
     await page.setInputFiles('#tx-file', file);
     await finished();
-    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: MINUTE });
     check(await page.isHidden('#tx-library'), 'the sheet is kept by itself; the list stays out of the way');
     await tools();
     await page.fill('#tx-name', 'Rời Em');
@@ -1157,7 +1197,7 @@ const PARTS = {
     await page.tap('#tx-new');
     await page.setInputFiles('#tx-file', file);
     await finished();
-    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: MINUTE });
     check((await page.textContent('#tx-song-kept')) === 'Kept in My sheets.' && (await names()).length === 1, 'the same recording again takes the place of a sheet that nobody has changed');
     await page.tap('#tx-bars-open');
     const moved = await changed(() => page.tap('#tx-bars-later'));
@@ -1187,7 +1227,7 @@ const PARTS = {
     await page.tap('#tx-new');
     await page.setInputFiles('#tx-file', file);
     await finished();
-    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: 60_000 });
+    await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: MINUTE });
     check((await page.textContent('#tx-song-name')) === 'Rời Em' && (await page.inputValue('#tx-name')) === 'Rời Em', 'the same recording again comes under its name');
     check(/^Your earlier sheet/.test(await page.textContent('#tx-song-kept')) && (await sheet()) !== slower, 'and leaves the sheet from before alone');
     await page.tap('#tx-new');
