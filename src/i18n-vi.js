@@ -201,6 +201,7 @@ export const ENTRIES = [
   ['Fix the barlines', 'Sửa vạch nhịp'],
   ['Tap the beat', 'Gõ theo nhịp'],
   ['Learn this piece', 'Tập bài này'],
+  ['Learn', 'Tập'],
   ['Parts of the piece', 'Các đoạn của bài'],
   ['How to practise', 'Cách tập'],
   ['Play along', 'Đàn theo'],
