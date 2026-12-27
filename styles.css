@@ -365,6 +365,7 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 #tx-song-ear { display: block; }
 .tx-song-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1rem; font-weight: 700; }
 .tx-song .btn { min-height: 44px; }
+.tx-learn-bar { order: 3; min-height: 44px; border-color: var(--accent); color: var(--accent-text); }
 .tx-stay { display: none; margin: 0; }
 [data-stage="busy"] :is(.tx-pick, #tx-listen-form, .tx-steps, .tx-example, #tx-new),
 [data-stage="done"] :is(.tx-pick, #tx-listen-form, .tx-steps, .tx-example, #tx-cancel) { display: none; }
@@ -825,8 +826,11 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .language { font-size: 0.95rem; }
   .tabs a { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.2rem; font-size: 0.93rem; white-space: nowrap; }
   .jz-levels, .jz-seg { width: 100%; }
-  .tx-compare { inset-block-end: 0; width: 100%; gap: 0 0.5rem; padding: 0.25rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: rgba(20, 17, 26, 0.95); }
+  .tx-compare { inset-block-end: 0; width: 100%; gap: 0.3rem 0.5rem; padding: 0.25rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: rgba(20, 17, 26, 0.95); }
   .tx-compare input[type="range"] { order: 0; flex: 1 1 60%; }
+  #tx-learn-open { flex: 1 0 100%; } /* a row of its own under the name */
+  .tx-compare input[type="range"] { flex-basis: 40%; }
+  .tx-learn-bar { order: 0; padding-inline: 0.9rem; }
   .tx-compare .tx-cmp-time { order: 0; min-width: 6.2rem; text-align: right; }
   .tx-compare :is(#tx-cmp-play, .jz-seg) { order: 1; }
   #tx-cmp-play { min-width: 6.2rem; padding-inline: 0.5rem; }
@@ -846,6 +850,9 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   body:has(#transcribe:not([hidden]) .tx-bars:not([hidden])) { padding-bottom: 14rem; }
   body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 30rem; }
 @media (max-width: 23.5rem) { /* the smallest phones: three choices beside Play */
+  .tx-compare input[type="range"] { flex-basis: 20%; }
+  .tx-compare .tx-cmp-time { min-width: 5.3rem; font-size: 0.92rem; }
+  .tx-learn-bar { padding-inline: 0.6rem; }
   #tx-cmp-play { min-width: 5.2rem; }
   .tx-compare .jz-seg label { padding-inline: 0.2rem; font-size: 0.88rem; text-align: center; }
 }

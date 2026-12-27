@@ -255,6 +255,7 @@ export const ENTRIES = [
   ['The five with altered notes: more tension before the next chord.', 'Bậc năm có nốt biến âm: căng hơn trước hợp âm sau.'],
   ['The next chord a half step higher, and then it falls into place.', 'Hợp âm sau nhưng cao hơn nửa cung, rồi rơi về đúng chỗ.'],
   ['Learn this piece', 'Tập bài này'],
+  ['Learn', 'Tập'],
   ['Parts of the piece', 'Các đoạn của bài'],
   ['How to practise', 'Cách tập'],
   ['Play along', 'Đàn theo'],

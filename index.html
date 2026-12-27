@@ -97,6 +97,7 @@
           </div>
           <button id="tx-cancel" class="btn small" type="button">Cancel</button>
           <button id="tx-new" class="btn small" type="button">New song</button>
+          <button id="tx-learn-open" class="btn primary" type="button" aria-expanded="false" aria-controls="tx-learn" hidden>Learn this piece</button>
         </div>
         <div id="tx-status" class="tx-status" role="status" aria-live="polite" hidden>
           <span id="tx-status-text"></span>
@@ -153,7 +154,6 @@
             <label id="tx-singer"><input class="visually-hidden" type="radio" name="tx-version" value="singer"> Singer</label>
           </div>
           <label id="tx-key-field" class="field tx-key" hidden>Key <select id="tx-key"></select></label>
-          <button id="tx-learn-open" class="btn" type="button" aria-expanded="false" aria-controls="tx-learn" hidden>Learn this piece</button>
           <button id="tx-dl-pdf" class="btn primary" type="button" disabled>Download PDF</button>
           <details id="tx-tools" class="tx-tools">
             <summary>Tempo, name and more downloads</summary>
@@ -246,6 +246,7 @@
           <label><input class="visually-hidden" type="radio" name="tx-cmp" value="recording"> Recording</label>
         </div>
         <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>
+        <button id="tx-learn-bar" class="btn tx-learn-bar" type="button" aria-expanded="false" aria-controls="tx-learn" aria-label="Learn this piece" hidden>Learn</button>
       </div>
     </section>
 
