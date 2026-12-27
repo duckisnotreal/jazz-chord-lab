@@ -10,6 +10,7 @@ import { graphicsRest, loadModel, oldGraphicsRest, useNewGraphics, useProcessor,
 import { createLive } from './live.js';
 import { loadChordNet } from '../music/chord-model.js';
 import { createNetwork, takeAllApart } from './parts.js';
+import { sungLine } from './tune-line.js';
 import { networksFor, separate } from './voice.js';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i;
@@ -175,7 +176,7 @@ const jobs = {
     const both = all && first ? { notes: settleTwice(...[first, heard].map((pieces) => pieces.filter(Boolean)), PIECE, pcm.length / HOP, again.clean), both: true } : {};
     return { notes: null, ...all, ...both, seconds: took[took.length >> 1] ?? 0 };
   },
-  /** One part of a recording, see PARTS in parts.js. Too much for a processor. */
+  /** One part of a recording, see PARTS in parts.js, and what the singer sings. Too much for a processor. */
   async part({ id, pcm, part, engine, phone: small }, post) {
     phone ||= Boolean(small);
     const heard = []; // kept when an engine has to start again
@@ -185,7 +186,7 @@ const jobs = {
       try {
         network = createNetwork(globalThis.tf, await loadModel('parts-model', (f) => post({ progress: f * LOADING })), { heads: phone ? HEADS_PHONE : HEADS });
         const onProgress = (f) => post({ progress: LOADING + f * (1 - LOADING) });
-        return { left: await takeAllApart(network, pcm, { wanted: [part], heard, onProgress, shouldStop: () => id <= stopped, rest: current.rest ?? oldGraphicsRest(globalThis.tf) }) };
+        return { left: await takeAllApart(network, pcm, { wanted: [part, 'voice'], heard, onProgress, shouldStop: () => id <= stopped, rest: current.rest ?? oldGraphicsRest(globalThis.tf) }) };
       } catch (err) {
         return { err }; // it says nothing about how well the engine listens
       } finally {
@@ -193,7 +194,7 @@ const jobs = {
       }
     }, () => heard.length);
     if (err) throw err;
-    return { pcm: rest?.[part] ?? null };
+    return { pcm: rest?.[part] ?? null, line: rest ? sungLine(rest.voice) : null };
   },
   /** What is left of a recording, see voice.js: a graphics chip does it many times faster than the pocket ear's worker. */
   async separate({ id, pcm, way, engine, phone: small }, post) {
@@ -202,7 +203,7 @@ const jobs = {
     const { left: rest, err } = await withEngine(post, engine, () =>
       separate(globalThis.tf, pcm, networksFor(way, loadModel), { onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }).then((left) => ({ left }), (err) => ({ err })));
     if (err) throw err;
-    return { pcm: rest };
+    return { pcm: rest?.left ?? null, line: rest?.voice ? sungLine(rest.voice) : null };
   },
   async live({ session, pcm, from, now, tune, engine, phone: small }, post) {
     phone ||= Boolean(small);

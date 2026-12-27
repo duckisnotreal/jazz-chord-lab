@@ -10,6 +10,7 @@ import { hearsPiano } from './agree.js';
 import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
+import { withoutTune } from './tune-line.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 
@@ -159,7 +160,8 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   const heard = { notes: close, pedal: pedal.map(inTime), sung };
   if (!sung && !singer.sings) return heard;
   // Once more without the singer and the band: what is heard both times is the piano.
-  const left = await onlyPiano(pcm, { onProgress: onVoice, shouldStop }).catch(() => null);
+  const alone = await onlyPiano(pcm, { onProgress: onVoice, shouldStop }).catch(() => null);
+  const left = alone?.pcm;
   if (isPhone()) pocketRests();
   if (!left || shouldStop()) return heard;
   const rest = createSingerCheck();
@@ -169,7 +171,7 @@ export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, o
   if (!again.notes) return heard;
   const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
-  return { notes: twice, pedal: again.pedal.map(inTime), sung: true };
+  return { notes: withoutTune(twice, alone.line, tune), pedal: again.pedal.map(inTime), sung: true };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
@@ -196,12 +198,12 @@ export function warmPocket(onLoading = () => {}) {
  * @param {Float32Array} pcm at BP_SR
  * @param {{way?:'instruments'|'piano'|'only piano', onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on way: all the
  *   instruments, or the piano without the band; the last way is the cleanest and takes the longest
- * @returns {Promise<Float32Array|null>} null when nobody sang, or when it was stopped
+ * @returns {Promise<{pcm:Float32Array, line:import('./tune-line.js').SungLine|null}|null>} line: what the singer sings, when it is known; null when nobody sang, or when it was stopped
  */
 export async function onlyInstruments(pcm, { way = 'instruments', ...on }) {
   if (guards.pocket.tooMuch(Date.now())) return null; // it runs in the same worker
-  const { pcm: left } = await guards.pocket.run(() => leave(pcm, way, on));
-  return left && voiceWasThere(pcm, left) ? left : null;
+  const { pcm: left, line } = await guards.pocket.run(() => leave(pcm, way, on));
+  return left && voiceWasThere(pcm, left) ? { pcm: left, line } : null;
 }
 
 /** The first of some ways that works. */
@@ -217,7 +219,7 @@ async function firstOf(ways, shouldStop) {
 /** The ways to one part of a recording on the graphics chip, the best one first. way: that of the smaller networks */
 function quickWays(pcm, part, way, on) {
   if (!speed || speed.engine === 'wasm') return [];
-  const by = (work, guard) => async () => (await guarded(() => work({ phone: isPhone(), patience: patience(), ...on }), guard)).pcm;
+  const by = (work, guard) => () => guarded(() => work({ phone: isPhone(), patience: patience(), ...on }), guard);
   return [
     // The large network. If a phone breaks down over it, the piano model is not to blame.
     ...(guards.parts.tooMuch(Date.now()) ? [] : [by((opts) => onlyPart(pcm, part, opts), guards.parts)]),
@@ -229,7 +231,7 @@ function quickWays(pcm, part, way, on) {
 async function onlyPiano(pcm, on) {
   const way = 'only piano';
   const left = await firstOf([...quickWays(pcm, 'rest', way, on), () => onlyInstruments(pcm, { way, ...on })], on.shouldStop);
-  return left && voiceWasThere(pcm, left) ? left : null;
+  return left?.pcm && voiceWasThere(pcm, left.pcm) ? left : null;
 }
 
 /**
@@ -263,7 +265,7 @@ export async function hearInPocket(pcm, tune, { onLoading, ...on }) {
 export async function hearBass(pcm, tune, { onFinding, onNotes, shouldStop, exclusive }) {
   if (guards.pocket.tooMuch(Date.now())) throw new Error('This is too much for this device');
   if (!speed && knownSpeed() && !tooMuch()) await warmUp().catch(() => null); // a phone may have closed it since
-  const slowly = async () => (await guards.pocket.run(() => leave(pcm, 'bass', { onProgress: onFinding, shouldStop }))).pcm;
+  const slowly = () => guards.pocket.run(() => leave(pcm, 'bass', { onProgress: onFinding, shouldStop }));
   let network = 'small';
   const [fast, ...others] = [...quickWays(pcm, 'bass', 'bass', { onProgress: onFinding, shouldStop }), slowly];
   const first = others.length < 2 ? fast : async () => {
@@ -271,7 +273,7 @@ export async function hearBass(pcm, tune, { onFinding, onNotes, shouldStop, excl
     network = 'large';
     return left;
   };
-  const bass = await firstOf([first, ...others], shouldStop);
+  const bass = (await firstOf([first, ...others], shouldStop))?.pcm;
   if (!bass || shouldStop()) return null;
   if (!hasBass(pcm, bass, network)) return [];
   const light = await exclusive(() => detectNotes(bass, (f) => onNotes(f / 2), { shouldStop, tune }));

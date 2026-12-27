@@ -8,6 +8,7 @@ import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
 import { createSingerCheck, heardTwice } from '../hear/singing.js';
+import { withoutTune } from '../hear/tune-line.js';
 import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
@@ -759,7 +760,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
       let shown = false;
-      const show = async (notes, close, { second, pedal } = {}) => {
+      const show = async (heard, close, { second, pedal } = {}) => {
+        const notes = withoutTune(heard, tuneLine, tune);
         // The first sheet of a song counts as one of the free songs.
         while (notes.length >= COUNTS_FROM) {
           const answer = await account.take(song, goOn);
@@ -776,6 +778,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       };
       let light = null; // what the quick ear heard
       let sound = pcm22; // what the small ears listen to: without the voice, when somebody sings
+      let tuneLine = null; // what the singer sings: not a note of it comes on the sheet of the small ears
       const quickEar = (pcm, singer) => exclusive(() =>
         detectNotes(
           pcm,
@@ -799,7 +802,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
             shouldStop: stale,
             onProgress: (f) => !stale() && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 }),
           }).catch(() => null); // then with it
-          sound = left ?? pcm22;
+          sound = left?.pcm ?? pcm22;
+          tuneLine = left?.line ?? null;
         }
         light = stale() || (heard && sound === pcm22) ? heard : await quickEar(sound);
         return sung;
@@ -881,9 +885,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         say(0);
         const alone = await onlyInstruments(pcm22, { way: 'piano', shouldStop: stale, onProgress: (f) => say(f * 0.4) });
         if (!alone || stale()) return;
-        const quick = await exclusive(() => detectNotes(alone, (f) => say(0.4 + f * 0.2), { shouldStop: stale, tune }));
+        const quick = await exclusive(() => detectNotes(alone.pcm, (f) => say(0.4 + f * 0.2), { shouldStop: stale, tune }));
         if (stale()) return;
-        const pocket = await hearInPocket(alone, tune, { shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
+        const pocket = await hearInPocket(alone.pcm, tune, { shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
         const again = stale() ? null : await pocket?.correct(quick, 0);
         if (again && !stale()) await show(heardTwice(best, again), true, { second: light });
       };
@@ -969,8 +973,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       clearTimeout(watch);
       await rescue;
       if (stale()) return run;
-      if (close) await show(close.notes, true, { pedal: close.pedal });
-      else {
+      if (close) {
+        tuneLine = null; // the full model has left it out already
+        await show(close.notes, true, { pedal: close.pedal });
+      } else {
         if (!corrected && !careful) await together();
         if (!stale()) await cleanUp().catch(() => {});
         if (stale()) return run;
