@@ -105,7 +105,12 @@ export function createListener(tf, w, opts) {
     const part = pcm.subarray(begin, Math.max(begin, (at + PIECE) * HOP));
     if (!part.some((v) => Math.abs(v) > SILENT)) return null;
     slice.set(part, begin - at * HOP);
-    const heard = await network.listen(features(slice, FRAMES), FRAMES);
+    const asked = async () => {
+      await breathe();
+      return shouldStop();
+    };
+    const heard = await network.listen(features(slice, FRAMES), FRAMES, shouldStop && asked);
+    if (!heard) return null;
     try {
       const possible = [];
       for (let key = 0; key < KEYS; key += KEYS_AT_ONCE) {

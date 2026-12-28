@@ -1151,10 +1151,12 @@ const PARTS = {
       const noise = Float32Array.from({ length: 60 * 22050 }, () => Math.random() * 0.1);
       const began = performance.now();
       const { notes } = await hearPiano(noise, { shouldStop: () => performance.now() - began > 500 });
+      const took = (performance.now() - began) / 1000;
       const silent = await hearPiano(new Float32Array(20 * 22050));
-      return { notes, pieces: (performance.now() - began) / 1000 / seconds, silent: silent.seconds };
+      return { notes, took, seconds, silent: silent.seconds };
     });
-    check(stopped.notes === null && stopped.pieces < 2, `it stops when asked (after ${stopped.pieces.toFixed(1)} of 9 pieces)`);
+    // Several hear at the same time, so `seconds` is only a part of what one piece takes one of them.
+    check(stopped.notes === null && stopped.took < 1.5 * stopped.seconds, `it stops when asked (after ${stopped.took.toFixed(1)} s; all of it would take ${(9 * stopped.seconds).toFixed(0)})`);
     check(stopped.silent === 0, 'silence says nothing about how fast it is');
     await uploadPiano(page);
     const begin = Date.now();

@@ -184,9 +184,10 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {}, kernels
     /**
      * @param {Float32Array} features frames x BANDS x WINDOWS
      * @param {number} frames
-     * @returns {Promise<any>} what it makes of each pedal and key at each step: PEDALS + KEYS x steps x SIZE. Dispose it.
+     * @param {() => boolean | Promise<boolean>} [shouldStop] asked between the layers
+     * @returns {Promise<any>} what it makes of each pedal and key at each step: PEDALS + KEYS x steps x SIZE. Dispose it. null when stopped
      */
-    async listen(features, frames) {
+    async listen(features, frames, shouldStop = () => false) {
       let h = chain(tf.tensor4d(features, [1, frames, BANDS, WINDOWS]),
         (x) => tf.fused.conv2d({ x, filter: input.filter, strides: 1, pad: pad1, bias: input.bias }),
         (x) => x.add(bandPosition),
@@ -204,6 +205,10 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {}, kernels
         await rest();
         h = chain(h, (x) => tf.concat([x.reshape([steps * cols, SIZE]).add(seen).reshape([steps, cols, SIZE]), asked.reshape([steps, TARGETS.length, SIZE])], 1).reshape([steps * all, SIZE]));
         for (const [across, along] of layers) {
+          if (await shouldStop()) {
+            h.dispose();
+            return null;
+          }
           const from = swap(h, steps, all);
           h = chain(h, (x) => attend(x, x, across, steps, all), (x) => think(x, across), (x) => swap(x, steps, all));
           await rest();
