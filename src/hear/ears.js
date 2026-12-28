@@ -57,8 +57,8 @@ export function createGuard(mark) {
     left: (gone) => working && put(tab, gone ? '' : 'working'),
   };
 }
-// The first mark was called 'piano-ear': what a phone could not do then, it may do now.
-const guards = { close: createGuard('piano-ear-2'), pocket: createGuard('pocket-ear'), parts: createGuard('parts-ear') };
+// The first marks were called 'piano-ear' and 'piano-ear-2': what a phone could not do then, it may do now.
+const guards = { close: createGuard('piano-ear-3'), pocket: createGuard('pocket-ear'), parts: createGuard('parts-ear') };
 /** Call it when the page starts. */
 export const noticeCrash = (now = Date.now()) => Object.values(guards).forEach((g) => g.notice(now));
 export const tooMuch = (now = Date.now()) => guards.close.tooMuch(now);
@@ -90,7 +90,7 @@ let speed = null; // what it gave
 const loading = new Set(); // told how far the download is
 
 // An iPad with a trackpad says that it is a Mac with a mouse, but no Mac has a touch screen.
-const isPhone = () => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+export const isPhone = () => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const patience = () => (isPhone() ? 90 : 240); // s without a word from the model
 const IDLE = 60_000; // ms
 let resting = 0;

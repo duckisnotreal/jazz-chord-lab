@@ -86,6 +86,34 @@ async function part(name, base, run) {
   }
 }
 
+/** Dm9 G13 Cmaj9 with a tune, played on the recorded piano of the site: what the full model takes for a piano. */
+async function uploadPiano(page) {
+  await page.evaluate(async () => {
+    const { createMix, loadSounds, strike } = await import('/src/band/player.js');
+    const sr = 44100;
+    const ctx = new OfflineAudioContext(1, 9 * sr, sr);
+    const mix = createMix(ctx);
+    const piano = await loadSounds(ctx, 'piano');
+    const chords = [[50, 53, 57, 60, 64], [55, 59, 64, 65, 69], [48, 55, 59, 62, 64], [48, 55, 59, 62, 64]];
+    const tune = [[77, 76], [74, 71], [72, 74], [76]];
+    chords.forEach((notes, bar) => {
+      for (const midi of notes) strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.4 }, 0.3 + 2 * bar, 1.9);
+      tune[bar].forEach((midi, i) => strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.6 }, 0.3 + 2 * bar + i, 0.95));
+    });
+    const x = (await ctx.startRendering()).getChannelData(0);
+    const view = new DataView(new ArrayBuffer(44 + 2 * x.length));
+    const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, 36 + 2 * x.length, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, sr, true); view.setUint32(28, 2 * sr, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, 2 * x.length, true);
+    x.forEach((v, i) => view.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, v)) * 32767, true));
+    const files = new DataTransfer();
+    files.items.add(new File([view], 'piano.wav', { type: 'audio/wav' }));
+    const input = document.querySelector('#tx-file');
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 const PARTS = {
   /** Upload, chart, score, downloads, silence, one file after another. */
   async transcribe({ base, open, check, say }) {
@@ -918,6 +946,26 @@ const PARTS = {
     check(await ended(page, 'Heard as any instrument'), 'no piano and no pocket ear: the page says so and is done');
   },
 
+  /** A phone whose graphics chip cannot run the full model: the good version first, and the exact one from its processor. */
+  async phoneprocessor({ base, open, check, say }) {
+    const phone = await open({ model: true, context: { ...devices['Pixel 7'] } });
+    const workers = new Set();
+    phone.on('worker', (w) => /hear-worker/.test(w.url()) && workers.add(w));
+    await phone.goto(`${base}/#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await uploadPiano(phone);
+    const ear = (name) => phone.waitForFunction((e) => document.querySelector('#tx-score-area').dataset.ear === e, name, { timeout: 2 * TIMEOUT });
+    await ear('pocket');
+    const began = Date.now();
+    check(await phone.isVisible('#tx-score svg'), 'the good version is there first');
+    await ear('close');
+    say(`the exact one came ${Math.round((Date.now() - began) / 1000)} s later`);
+    await phone.waitForFunction(() => document.querySelector('#tx-song-ear').textContent === 'Exact version.' && document.querySelector('#tx-status').hidden, null, { timeout: TIMEOUT });
+    const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
+    check(/^Dm9 G(7|9|13) Cmaj9$/.test(heard), `then the exact one, with the right chords (${heard})`);
+    check(workers.size === 1, 'one worker: a phone has no room for helpers');
+  },
+
   /** Somebody sings to the piano, and only the small ears can listen: they get the recording without the voice. */
   async singing({ base, open, check }) {
     const song = async (file, before = async () => {}, { model = false, ear = 'pocket' } = {}) => {
@@ -1108,30 +1156,7 @@ const PARTS = {
     });
     check(stopped.notes === null && stopped.pieces < 2, `it stops when asked (after ${stopped.pieces.toFixed(1)} of 9 pieces)`);
     check(stopped.silent === 0, 'silence says nothing about how fast it is');
-    await page.evaluate(async () => {
-      const { createMix, loadSounds, strike } = await import('/src/band/player.js');
-      const sr = 44100;
-      const ctx = new OfflineAudioContext(1, 9 * sr, sr);
-      const mix = createMix(ctx);
-      const piano = await loadSounds(ctx, 'piano');
-      const chords = [[50, 53, 57, 60, 64], [55, 59, 64, 65, 69], [48, 55, 59, 62, 64], [48, 55, 59, 62, 64]];
-      const tune = [[77, 76], [74, 71], [72, 74], [76]];
-      chords.forEach((notes, bar) => {
-        for (const midi of notes) strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.4 }, 0.3 + 2 * bar, 1.9);
-        tune[bar].forEach((midi, i) => strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.6 }, 0.3 + 2 * bar + i, 0.95));
-      });
-      const x = (await ctx.startRendering()).getChannelData(0);
-      const view = new DataView(new ArrayBuffer(44 + 2 * x.length));
-      const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-      text(0, 'RIFF'); view.setUint32(4, 36 + 2 * x.length, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-      view.setUint32(24, sr, true); view.setUint32(28, 2 * sr, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, 2 * x.length, true);
-      x.forEach((v, i) => view.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, v)) * 32767, true));
-      const files = new DataTransfer();
-      files.items.add(new File([view], 'piano.wav', { type: 'audio/wav' }));
-      const input = document.querySelector('#tx-file');
-      input.files = files.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await uploadPiano(page);
     const begin = Date.now();
     await page.waitForFunction(() => document.querySelector('#tx-score-area')?.dataset.ear === 'close' && document.querySelector('#tx-score svg'), null, { timeout: 2 * TIMEOUT });
     say(`heard with the piano model in ${Math.round((Date.now() - begin) / 1000)} s`);

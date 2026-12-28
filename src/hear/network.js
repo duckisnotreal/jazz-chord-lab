@@ -19,10 +19,11 @@ const PICKS = 256; // rows are fetched in blocks of this many, so shapes repeat
 /**
  * @param {any} tf TensorFlow.js
  * @param {Record<string, {data:Float32Array, shape:number[]}>} w weights by name
- * @param {{parts?:number, rest?:()=>Promise<void>}} [opts] For a device with little memory. parts: do the large steps in
- *   this many parts; rest: wait here until the graphics chip has caught up
+ * @param {{parts?:number, rest?:()=>Promise<void>, kernels?:import('./kernels.js').Kernels|null}} [opts] For a device with little
+ *   memory. parts: do the large steps in this many parts; rest: wait here until the graphics chip has caught up. kernels: faster
+ *   ways for the processor
  */
-export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) {
+export function createNetwork(tf, w, { parts = 1, rest = async () => {}, kernels = null } = {}) {
   const T = (name, shape = w[name].shape) => tf.tensor(w[name].data, shape, 'float32');
   const linear = (name) => ({ m: T(`${name}.weight`), b: T(`${name}.bias`) });
   const apply = (x, { m, b }) => tf.fused.matMul({ a: x, b: m, bias: b });
@@ -35,8 +36,15 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
     now.dispose();
     return next;
   }, x);
+  /** The numbers of x, to be used at once: on the processor they are not even copied. */
+  const numbers = (x) => tf.backend().typedArrayFromHeap?.(x) ?? x.dataSync();
   /** Uses up x. */
   const gelu = (x) => {
+    if (kernels) {
+      const done = tf.tensor(kernels.gelu(numbers(x)), x.shape, 'float32');
+      x.dispose();
+      return done;
+    }
     const share = chain(x.mul(Math.SQRT1_2), (y) => y.erf(), (y) => y.add(1), (y) => y.mul(0.5));
     const out = x.mul(share);
     share.dispose();
@@ -118,6 +126,11 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
     const heads = (y) => y.reshape([n, size, HEADS, HEAD]).transpose([0, 2, 1, 3]).reshape([n * HEADS, size, HEAD]);
     const seen = part(from);
     const own = part(x);
+    const together = (got) => own.add(chain(got, (y) => apply(y, layer.out), (y) => y.mul(layer.scaleA)));
+    if (kernels) {
+      const three = [chain(rms(own), (y) => y.matMul(layer.q)), seen.matMul(layer.k), seen.matMul(layer.v)];
+      return together(tf.tensor(kernels.attend(...three.map(numbers), n, size), [n * size, SIZE], 'float32'));
+    }
     const query = chain(rms(own), (y) => y.matMul(layer.q), heads, (y) => y.mul(1 / Math.sqrt(HEAD)));
     const key = chain(seen.matMul(layer.k), heads);
     const share = chain(query.matMul(key, false, true), (y) => y.softmax());
@@ -125,7 +138,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
     const value = chain(seen.matMul(layer.v), heads);
     const got = share.matMul(value);
     tf.dispose([share, value]);
-    return own.add(chain(got, (y) => y.reshape([n, HEADS, size, HEAD]).transpose([0, 2, 1, 3]).reshape([n * size, SIZE]), (y) => apply(y, layer.out), (y) => y.mul(layer.scaleA)));
+    return together(chain(got, (y) => y.reshape([n, HEADS, size, HEAD]).transpose([0, 2, 1, 3]).reshape([n * size, SIZE])));
   }));
   const think = (x, layer) => inParts(x.shape[0], 1, (part) => tf.tidy(() => {
     const own = part(x);
@@ -153,6 +166,19 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
 
   /** Each step stands for PATCH frames. count * steps rows in, count * steps * PATCH rows out. */
   const unfold = (x) => x.matMul(upsample).reshape([-1, SIZE]).add(upsampleBias);
+
+  /**
+   * How well each row of q fits each row of k, key by key. The processor multiplies two whole tables many times faster than a
+   * pile of them.
+   */
+  const everyPair = (q, k) => {
+    if (tf.getBackend() !== 'wasm') return q.matMul(k, false, true);
+    const [count, frames] = q.shape;
+    return tf.stack(Array.from({ length: count }, (_, i) => {
+      const [one, other] = [q, k].map((x) => x.slice([i, 0, 0], [1, frames, SIZE]).reshape([frames, SIZE]));
+      return one.matMul(other.transpose());
+    }));
+  };
 
   return {
     /**
@@ -208,7 +234,7 @@ export function createNetwork(tf, w, { parts = 1, rest = async () => {} } = {}) 
         x.dispose();
         const at = tf.range(0, frames, 1, 'float32');
         const length = at.reshape([1, frames, 1]).sub(at.reshape([1, 1, frames])).abs();
-        const long = chain(q.matMul(k, false, true), (z) => z.mul(length));
+        const long = chain(everyPair(q, k), (z) => z.mul(length));
         tf.dispose([q, k]);
         return long.add(own.mul(tf.eye(frames).expandDims(0)));
       });
