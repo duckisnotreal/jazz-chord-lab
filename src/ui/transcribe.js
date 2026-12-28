@@ -10,7 +10,7 @@ import { estimateTuning } from '../analysis/chroma.js';
 import { agreed, createSingerCheck } from '../hear/singing.js';
 import { singerNotes } from '../hear/sung-notes.js';
 import { withoutTune } from '../hear/tune-line.js';
-import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, hearSinger, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
+import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, hearSinger, isPhone, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -81,6 +81,7 @@ const SLOW_LINE = 6000; // ms: when the small files take longer, the big one wai
 const LOAD_AFTER = 1000; // ms after the page is there
 const LIVE_PATIENCE = 8000; // ms for one live answer
 const TOO_LONG = 40 * 60; // s: not worth waiting for
+const TOO_LONG_PHONE = 20 * 60; // it has to stay in sight, and it gets warm
 const LIVE_NOW = 2; // s; a chord that ended longer ago than this is not the current one
 const LIVE_KEEP = 200; // notes looked back at
 const LIVE_COUNTS = 20; // s of listening after which it counts as a song
@@ -973,7 +974,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (sound === pcm22) heardBy(corrected ? 'Good version. A computer can make an even more exact one.' : 'First version. A computer can make a more exact one.');
         else heardBy(corrected ? 'Good version without the singing. A computer can make an even more exact one.' : 'First version without the singing. A computer can make a more exact one.');
       };
-      if (wait > TOO_LONG) {
+      if (wait > (isPhone() ? TOO_LONG_PHONE : TOO_LONG)) {
         await cleanUp().catch(() => {}); // or the sheet stays as it is
         if (stale()) return run;
         finish();

@@ -8,6 +8,7 @@ import { hearsRight, tuneSound } from './check.js';
 import { within } from './download.js';
 import { graphicsRest, loadModel, oldGraphicsRest, useNewGraphics, useProcessor, vendor } from './store.js';
 import { createLive } from './live.js';
+import { loadKernels } from './kernels.js';
 import { loadChordNet } from '../music/chord-model.js';
 import { createNetwork, takeAllApart } from './parts.js';
 import { sungLine } from './tune-line.js';
@@ -41,13 +42,44 @@ async function engines(only) {
   if (only) return [only];
   const webgpu = (await newGraphics()) ? ['webgpu'] : [];
   const webgl = oldGraphics() ? ['webgl'] : [];
-  if (phone) return [...webgpu, ...webgl]; // its processor would take many minutes
-  return [...webgl, ...webgpu, ...(navigator.deviceMemory < ROOMY ? [] : ['wasm'])];
+  const processor = navigator.deviceMemory < ROOMY ? [] : ['wasm'];
+  return phone ? [...webgpu, ...webgl, ...processor] : [...webgl, ...webgpu, ...processor];
 }
 
 const ANSWERS = 3000; // ms
 const SLOW = 30; // s for the test tune: slow enough to know without a second time
 const ROOMY = 4; // GB
+const EACH = 2; // GB of the computer for each helper; it needs half a GB
+const HELPERS = 2;
+const HELPS = 180_000; // ms: a helper that takes longer for one piece does not help
+
+/** On a processor the pieces of a recording are shared out: this many hear it besides this worker. A phone has no room for them. */
+const helpersHere = () => (phone || !globalThis.Worker ? 0 : Math.max(0, Math.min(HELPERS, (navigator.hardwareConcurrency ?? 2) - 2, (navigator.deviceMemory ?? ROOMY) / EACH - 1)));
+
+/** Workers like this one that hear single pieces of `pcm`. @returns {{hear:((k:number)=>Promise<any>)[], close:()=>void}} */
+function callHelpers(pcm) {
+  const workers = Array.from({ length: helpersHere() }, () => new Worker(import.meta.url, { type: 'module' }));
+  for (const w of workers) w.postMessage({ id: 1, type: 'take', pcm });
+  let id = 1;
+  const ask = (w, k) => new Promise((resolve, reject) => {
+    const mine = ++id;
+    w.onerror = (e) => {
+      e.preventDefault(); // it is not this worker that failed
+      reject(new Error(e.message));
+    };
+    w.onmessage = ({ data }) => {
+      if (data.error) reject(new Error(data.error));
+      else if (data.id === mine && data.done) resolve(data.done);
+    };
+    w.postMessage({ id: mine, type: 'piece', k });
+  });
+  const hear = workers.map((w) => async (k) => {
+    const done = await within(ask(w, k), HELPS);
+    if (!done) throw new Error('A helper does not answer');
+    return done.piece;
+  });
+  return { hear, close: () => workers.forEach((w) => w.terminate()) };
+}
 let weights; // Promise of the weights, fetched once
 function getWeights(report) {
   weights ??= loadModel('piano-model', report);
@@ -73,7 +105,8 @@ async function start(engine, w) {
   await tf.ready();
   if (engine === 'webgl' && !tf.env().getBool('WEBGL_RENDER_FLOAT32_ENABLED')) throw new Error('This graphics card is not exact enough');
   const rest = engine === 'webgpu' ? graphicsRest(tf, spare) : undefined;
-  return { engine, rest, lost: taken(tf, engine), listener: createListener(tf, w, { parts: phone ? PARTS_PHONE : 1, rest }) };
+  const kernels = engine === 'wasm' ? await loadKernels() : null;
+  return { engine, rest, lost: taken(tf, engine), listener: createListener(tf, w, { parts: phone ? PARTS_PHONE : 1, rest, kernels }) };
 }
 
 /** Rejects when the graphics chip is taken away: TensorFlow.js would wait for its answer for ever. */
@@ -105,6 +138,7 @@ let left = null; // engines not tried yet
 let stopped = 0; // jobs up to this id are no longer wanted
 let live = null; // {session, chart}
 let before = null; // {samples, heard}: the last recording, for a second round
+let given = null; // a helper: the recording
 
 /** Do `work` with the best engine that can do it. */
 async function withEngine(post, engine, work, got = () => 0) {
@@ -142,6 +176,14 @@ async function withEngine(post, engine, work, got = () => 0) {
 const unable = (err) => Object.assign(err, { unable: true });
 
 const jobs = {
+  /** A helper gets the recording, and then hears one piece of it after the other. */
+  async take({ pcm }) {
+    given = pcm;
+    return {};
+  },
+  async piece({ k }, post) {
+    return { piece: await withEngine(post, 'wasm', (listener) => listener.piece(given, k)) };
+  },
   /** Which engine it will be, and how many seconds one piece takes. known = what an earlier visit found. */
   async ready({ engine, phone: small, known }, post) {
     phone = Boolean(small);
@@ -159,6 +201,7 @@ const jobs = {
         await listener.listenNow(sound);
       }
       seconds = (performance.now() - t) / 1000;
+      if (left[0] === 'wasm') seconds /= 1 + helpersHere();
     });
     return { seconds };
   },
@@ -169,8 +212,14 @@ const jobs = {
     const heard = []; // kept when an engine has to start again
     const first = again && before?.samples === pcm.length ? before.heard : null;
     before = null;
-    const all = await withEngine(post, engine, (listener) =>
-      listener.listen(pcm, { heard, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped }), () => heard.length);
+    const all = await withEngine(post, engine, async (listener) => {
+      const helpers = current.engine === 'wasm' && pcm.length > PIECE * HOP ? callHelpers(pcm) : null;
+      try {
+        return await listener.listen(pcm, { heard, helpers: helpers?.hear, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped });
+      } finally {
+        helpers?.close();
+      }
+    }, () => heard.length);
     took.sort((a, b) => a - b);
     if (all && !again) before = { samples: pcm.length, heard };
     const both = all && first ? { notes: settleTwice(...[first, heard].map((pieces) => pieces.filter(Boolean)), PIECE, pcm.length / HOP, again.clean), both: true } : {};

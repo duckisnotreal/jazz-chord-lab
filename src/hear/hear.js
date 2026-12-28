@@ -47,9 +47,51 @@ export async function hearAll(count, hear, { heard = [], onProgress = () => {}, 
 }
 
 /**
+ * The same by several at once: each takes the next piece that nobody has. Whoever fails gives its piece back and goes; only
+ * when the first one fails, all is lost.
+ * @param {number} count
+ * @param {((k:number)=>Promise<any>)[]} hearers what each hears in piece k
+ * @param {Parameters<typeof hearAll>[2]} [opts]
+ * @returns {Promise<any[]|null>} null when stopped
+ */
+export async function hearTogether(count, hearers, { heard = [], onProgress = () => {}, onPiece = () => {}, shouldStop = () => false } = {}) {
+  const pieces = new Array(count).fill(null);
+  const open = Array.from({ length: count }, (_, k) => k).reverse(); // the next one is the last in the list
+  const began = performance.now();
+  let done = 0;
+  let stopped = false;
+  const work = async (hear, needed) => {
+    while (open.length && !stopped) {
+      const k = open.pop();
+      await breathe();
+      try {
+        const piece = (stopped ||= shouldStop()) ? null : await hear(k);
+        if ((stopped ||= shouldStop())) return;
+        pieces[k] = piece;
+      } catch (err) {
+        if (needed) throw err;
+        open.push(k);
+        return;
+      }
+      onProgress(++done / count);
+    }
+  };
+  const [first, ...others] = hearers;
+  const helping = others.map((hear) => work(hear, false));
+  await work(first, true);
+  if (!stopped) await Promise.all(helping);
+  await work(first, true); // what a helper gave back at the very end
+  if (stopped) return null;
+  const loud = pieces.filter(Boolean).length;
+  if (loud) onPiece((performance.now() - began) / 1000 / loud);
+  heard.push(...pieces);
+  return heard;
+}
+
+/**
  * @param {any} tf
  * @param {Record<string, {data:Float32Array, shape:number[]}>} w
- * @param {{parts?:number, rest?:()=>Promise<void>}} [opts] for a device with little memory, see createNetwork
+ * @param {Parameters<typeof createNetwork>[2]} [opts] for a device with little memory or without a graphics chip, see createNetwork
  */
 export function createListener(tf, w, opts) {
   const features = createFeatures(w['window.sigma'].data, w['window.center'].data);
@@ -63,7 +105,12 @@ export function createListener(tf, w, opts) {
     const part = pcm.subarray(begin, Math.max(begin, (at + PIECE) * HOP));
     if (!part.some((v) => Math.abs(v) > SILENT)) return null;
     slice.set(part, begin - at * HOP);
-    const heard = await network.listen(features(slice, FRAMES), FRAMES);
+    const asked = async () => {
+      await breathe();
+      return shouldStop();
+    };
+    const heard = await network.listen(features(slice, FRAMES), FRAMES, shouldStop && asked);
+    if (!heard) return null;
     try {
       const possible = [];
       for (let key = 0; key < KEYS; key += KEYS_AT_ONCE) {
@@ -88,6 +135,8 @@ export function createListener(tf, w, opts) {
   }
 
   return {
+    /** What is heard in one piece of a recording: for a helper. @param {Float32Array} pcm @param {number} k see planPieces */
+    piece: (pcm, k) => hearPiece(pcm, planPieces(pcm.length)[k]),
     /**
      * The newest sound while the music goes on, up to PIECE hops of it.
      * @param {Float32Array} pcm mono at HEAR_SR; its end is now
@@ -100,13 +149,15 @@ export function createListener(tf, w, opts) {
     },
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
-     * @param {Parameters<typeof hearAll>[2]} [opts] onPiece: a piece with sound was heard, and how long that took
+     * @param {Parameters<typeof hearAll>[2] & {helpers?:((k:number)=>Promise<any>)[]}} [opts] onPiece: a piece with sound was heard, and
+     *   how long that took; helpers: they hear pieces of the same recording at the same time
      * @returns {Promise<{notes:import('../music/theory.js').Note[], pedal:{start:number, end:number}[]}|null>} null when
      *   stopped; pedal: when the right pedal is down, s
      */
     async listen(pcm, opts = {}) {
       const plan = planPieces(pcm.length);
-      const pieces = await hearAll(plan.length, (k) => hearPiece(pcm, plan[k], opts.shouldStop ?? (() => false)), opts);
+      const hear = (k) => hearPiece(pcm, plan[k], opts.shouldStop ?? (() => false));
+      const pieces = await (opts.helpers?.length ? hearTogether(plan.length, [hear, ...opts.helpers], opts) : hearAll(plan.length, hear, opts));
       if (!pieces) return null;
       const loud = pieces.filter(Boolean);
       return { notes: settle(loud, PIECE, pcm.length / HOP), pedal: settlePedal(loud, PIECE) };

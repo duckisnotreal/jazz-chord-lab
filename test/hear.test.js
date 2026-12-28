@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { averageScores, bestNotes, possibleNotes, settle, settlePedal, settleTwice } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
-import { PIECE, STEP, hearAll, planPieces } from '../src/hear/hear.js';
+import { readFileSync } from 'node:fs';
+import { PIECE, STEP, hearAll, hearTogether, planPieces } from '../src/hear/hear.js';
+import { loadKernels } from '../src/hear/kernels.js';
 import { TUNE, hearsRight, tuneSound } from '../src/hear/check.js';
 import { FRAME, HOP } from '../src/hear/features.js';
 import { createLive } from '../src/hear/live.js';
@@ -227,7 +229,7 @@ test('the piano ear rests after it crashed this tab, not because another tab use
     use('sessionStorage', store());
     noticeCrash(0);
     assert.equal(tooMuch(0), false, 'a first visit');
-    sessionStorage.setItem('piano-ear-2', 'working');
+    sessionStorage.setItem('piano-ear-3', 'working');
     const crashed = sessionStorage;
     use('sessionStorage', store()); // another tab opens
     noticeCrash(0);
@@ -307,4 +309,51 @@ test('the pedal: held over the edge of a piece it is one, and each moment is tol
   const s = (f) => Math.round(f * FRAME * 1000);
   assert.deepEqual(settlePedal(pieces, size).map(({ start, end }) => [Math.round(start * 1000), Math.round(end * 1000)]), [[10, 100], [480, 700], [702, 800], [1000, 1200]].map((p) => p.map(s)));
   assert.deepEqual(settlePedal([], size), []);
+});
+
+test('hearTogether: several share the pieces, in their right order, and a helper that fails gives its piece back', async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const by = [[], [], []];
+  const hearer = (i, ms, fails = false) => async (k) => {
+    await wait(ms);
+    if (fails && by[i].length) throw new Error('gone');
+    by[i].push(k);
+    return k === 3 ? null : { at: k };
+  };
+  const told = [];
+  const heard = [];
+  const all = await hearTogether(9, [hearer(0, 12), hearer(1, 12), hearer(2, 12, true)], { heard, onProgress: (f) => told.push(f) });
+  assert.deepEqual(all, Array.from({ length: 9 }, (_, k) => (k === 3 ? null : { at: k })));
+  assert.equal(heard.length, 9);
+  assert.ok(by[0].length > 1 && by[1].length > 1 && by[2].length === 1);
+  assert.deepEqual([...told].sort((a, b) => a - b), told);
+  assert.equal(told.at(-1), 1);
+  let stop = false;
+  assert.equal(await hearTogether(9, [hearer(0, 1), async () => { stop = true; return {}; }], { shouldStop: () => stop }), null);
+  stop = false;
+  const never = () => new Promise(() => {});
+  assert.equal(await hearTogether(9, [async () => { stop = true; return {}; }, never], { shouldStop: () => stop }), null, 'it does not wait for a helper');
+  await assert.rejects(hearTogether(3, [async () => { throw new Error('first'); }, hearer(1, 1)]), /first/);
+});
+
+test('kernels: attention and GELU are the same as when they are written out', async () => {
+  const { attend, gelu } = await loadKernels(readFileSync(new URL('../src/hear/kernels.wasm', import.meta.url)));
+  let seed = 7;
+  const random = (n) => Float32Array.from({ length: n }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 4 - 2);
+  const [groups, size] = [3, 13];
+  const [q, k, v] = [0, 1, 2].map(() => random(groups * size * 256));
+  const got = attend(q, k, v, groups, size);
+  let worst = 0;
+  for (let g = 0; g < groups; g++) for (let h = 0; h < 8; h++) for (let r = 0; r < size; r++) {
+    const at = (row, d) => (g * size + row) * 256 + h * 32 + d;
+    const fits = Array.from({ length: size }, (_, c) => Math.exp(Array.from({ length: 32 }, (_, d) => q[at(r, d)] * k[at(c, d)]).reduce((a, b) => a + b) / Math.sqrt(32)));
+    const all = fits.reduce((a, b) => a + b);
+    for (let d = 0; d < 32; d++) worst = Math.max(worst, Math.abs(got[at(r, d)] - fits.reduce((sum, x, c) => sum + (x / all) * v[at(c, d)], 0)));
+  }
+  assert.ok(worst < 5e-6, `${worst}`);
+  const x = Float32Array.from({ length: 70_001 }, (_, i) => (i - 35_000) / 3500);
+  const y = gelu(x);
+  assert.equal(y.length, x.length);
+  for (const [at, right] of [[-10, 0], [-1, -0.158655], [0, 0], [1, 0.841345], [2, 1.9545], [10, 10]]) assert.ok(Math.abs(y[35_000 + at * 3500] - right) < 1e-5, `${at}`);
+  assert.equal(await loadKernels(new Uint8Array(8)), null, 'where it cannot start, there is the slow way');
 });
