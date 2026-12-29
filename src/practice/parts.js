@@ -5,6 +5,7 @@
 /** @typedef {{notes:(Played & {cls?:string})[], bars:number[], length:number, feet:{start:number, end:number}[], perBar:number}} Sheet from sheetNotes() */
 /** @typedef {{from:number, to:number, start:number, end:number}} Part bars from (0 is the first) up to `to`, and when they are, in the song */
 /** @typedef {'both'|'left'|'right'} Hands */
+/** @typedef {'mine'|'other'|'both'|'beat'} Hear what the piano of the page plays: what is learned, the other hand, both hands, or nothing */
 
 const EARLY = 0.06; // s: a grace note, or a hand that is a little early, belongs to the bar that begins now
 const RINGS = 0.4; // s that the last notes of a round may ring on
@@ -34,14 +35,14 @@ const inPart = ({ start, end }) => (x) => x.start >= start - EARLY && x.start < 
  * One round of a part.
  * @param {Sheet} sheet
  * @param {Part} part
- * @param {{hands:Hands, speed:number}} how speed: 1 = as in the song
- * @returns {{notes:Played[], feet:{start:number, end:number}[], beats:number[], seconds:number}} times in the round; beats: the
- *   first of each bar is a whole number of perBar
+ * @param {{hands:Hands, speed:number, hear?:Hear}} how speed: 1 = as in the song
+ * @returns {{notes:Played[], show:Played[], perBar:number, feet:{start:number, end:number}[], beats:number[], seconds:number}} times in the round; notes: to
+ *   hear; show: to play; beats: the first of each bar is a whole number of perBar
  */
-export function roundOf({ notes, feet, bars, perBar }, part, { hands, speed }) {
+export function roundOf({ notes, feet, bars, perBar }, part, { hands, speed, hear = 'mine' }) {
   const at = (t) => Math.max(0, (t - part.start) / speed);
   const seconds = (part.end - part.start) / speed;
-  const mine = notes.filter((x) => inPart(part)(x) && ofHands(hands)(x)).map((x) => {
+  const all = notes.filter(inPart(part)).map((x) => {
     const start = at(x.start);
     const end = Math.min(seconds, Math.max(start + LEAST, at(x.end)));
     return { ...x, start, end, until: Math.min(seconds + RINGS, Math.max(end, at(x.until ?? x.end))) };
@@ -51,13 +52,21 @@ export function roundOf({ notes, feet, bars, perBar }, part, { hands, speed }) {
     const [from, to] = [bars[b], b + 1 < part.to ? bars[b + 1] : part.end];
     for (let k = 0; k < perBar; k++) beats.push(at(from + ((to - from) * k) / perBar));
   }
+  const show = all.filter(ofHands(hands));
+  const other = hands === 'both' ? show : all.filter((x) => !show.includes(x));
+  const heard = { mine: show, other, both: all, beat: [] }[hear];
   return {
-    notes: mine,
-    feet: feet.filter((f) => f.end > part.start && f.start < part.end).map((f) => ({ start: at(f.start), end: Math.min(seconds, at(f.end)) })),
+    notes: heard,
+    show,
+    perBar,
+    feet: !heard.length ? [] : feet.filter((f) => f.end > part.start && f.start < part.end).map((f) => ({ start: at(f.start), end: Math.min(seconds, at(f.end)) })),
     beats,
     seconds,
   };
 }
+
+/** Which hands have something to play in this part. @param {Sheet} sheet @param {Part} part @returns {{left:boolean, right:boolean}} */
+export const handsIn = ({ notes }, part) => handsOf({ notes: notes.filter(inPart(part)) });
 
 /** What is struck together, one after the other. @param {Sheet} sheet @param {Part} part @param {Hands} hands @returns {{at:number, keys:{midi:number, cls?:string}[]}[]} at: s in the song */
 export function stepsOf({ notes }, part, hands) {

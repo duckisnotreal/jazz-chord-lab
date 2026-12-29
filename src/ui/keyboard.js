@@ -18,10 +18,22 @@ export function keyCenter(midi, low = 21, high = 108) {
   return (before + (isBlack(midi) ? 0 : 0.5)) / whites;
 }
 
+/** Where a key lies on the keyboard from low to high: parts of its width. */
+export function keySpan(midi, low = 21, high = 108) {
+  let before = 0;
+  let whites = 0;
+  for (let m = low; m <= high; m++) {
+    if (isBlack(m)) continue;
+    whites++;
+    if (m < midi) before++;
+  }
+  return isBlack(midi) ? { left: (before - 0.3) / whites, width: 0.6 / whites, black: true } : { left: before / whites, width: 1 / whites, black: false };
+}
+
 /**
  * @param {HTMLElement} el container (gets the keys)
  * @param {{low?:number, high?:number, onTap?:(midi:number)=>void, labels?:boolean}} [opts]
- * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void}}
+ * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void, bring(midis:number[]):void}}
  */
 export function createKeyboard(el, opts = {}) {
   const { low = 21, high = 108, onTap, labels = true } = opts;
@@ -75,10 +87,10 @@ export function createKeyboard(el, opts = {}) {
   el.setAttribute('aria-label', 'Piano keyboard, no notes');
 
   /** On a narrow screen: bring the notes into view when any of them is outside it. */
-  const follow = () => {
-    if (!lit.length || el.scrollWidth <= el.clientWidth) return;
-    const from = Math.min(...lit.map((k) => k.offsetLeft));
-    const to = Math.max(...lit.map((k) => k.offsetLeft + k.offsetWidth));
+  const follow = (wanted = lit) => {
+    if (!wanted.length || el.scrollWidth <= el.clientWidth) return;
+    const from = Math.min(...wanted.map((k) => k.offsetLeft));
+    const to = Math.max(...wanted.map((k) => k.offsetLeft + k.offsetWidth));
     if (from >= el.scrollLeft && to <= el.scrollLeft + el.clientWidth) return;
     // Wider than the screen: the top notes, where the chord is.
     const left = to - from > el.clientWidth ? to - el.clientWidth + 8 : (from + to - el.clientWidth) / 2;
@@ -118,5 +130,8 @@ export function createKeyboard(el, opts = {}) {
     el.setAttribute('aria-label', names.length ? `Piano keyboard: ${names.join(' ')}` : 'Piano keyboard, no notes');
   };
 
-  return { highlight, clear };
+  /** Bring keys into view before they are needed. @param {number[]} midis */
+  const bring = (midis) => follow(midis.map((m) => keys.get(m)).filter(Boolean));
+
+  return { highlight, clear, bring };
 }

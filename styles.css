@@ -643,7 +643,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-beat-count:empty { display: none; }
 /* Move the barlines: a row above the player, only while it is needed */
 .tx-compare.learning > :not(.tx-learn) { display: none; }
-.tx-learn { flex: 1 0 100%; min-width: 0; display: grid; gap: 0.5rem; }
+.tx-learn { flex: 1 0 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .tx-learn[hidden], .tx-learn [hidden] { display: none; }
 .tx-learn .btn { min-height: 44px; }
 .tx-learn-top, .tx-learn-main, .tx-learn-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
@@ -655,6 +655,15 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-learn-parts [aria-current] { outline: 2px solid currentColor; outline-offset: -5px; font-weight: 700; }
 .tx-learn-say { margin: 0; min-height: 1.5em; text-align: center; font-weight: 600; }
 .tx-learn-keys .kb { height: 5rem; max-height: none; min-height: 0; aspect-ratio: auto; }
+.fall { display: block; width: 100%; height: clamp(5rem, 17vh, 11rem); background: linear-gradient(rgb(8 7 11 / 0.2), var(--bg)); }
+/* The way through a part */
+.tx-learn-path { display: flex; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.tx-learn-path li { flex: 1 1 0; min-width: 0; }
+.tx-learn-path button { width: 100%; min-height: 36px; padding: 0 0.2rem; border: 0; border-bottom: 3px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tx-learn-path button:hover { color: var(--text); }
+.tx-learn-path .known { border-color: var(--accent); }
+.tx-learn-path .known::before { content: "\2713  "; color: var(--accent-text); }
+.tx-learn-path [aria-current] { color: var(--text); border-color: var(--rh); }
 .tx-learn-main .btn { min-width: 9rem; }
 .tx-learn .field { margin: 0; flex-direction: row; align-items: center; gap: 0.5rem; }
 .tx-learn .field select { min-height: 44px; }
@@ -667,8 +676,9 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24rem; }
 @media (min-width: 48rem) { /* all the buttons in one row */
   .tx-learn { grid-template-columns: auto 1fr; }
-  .tx-learn > :not(.tx-learn-main) { grid-column: 1 / -1; }
-  .tx-learn .tx-learn-main + .tx-learn-main { justify-content: flex-end; }
+  .tx-learn > :not(.tx-learn-main, .tx-learn-more) { grid-column: 1 / -1; }
+  .tx-learn .tx-learn-more { justify-content: flex-end; }
+  .tx-learn .tx-learn-more:has([open]) { grid-column: 1 / -1; }
 }
 .tx-learn-options summary::after { content: ""; width: 0.6rem; height: 0.4rem; margin-left: 0.5rem; background: currentcolor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .tx-learn-options[open] summary::after { rotate: 180deg; }
@@ -878,7 +888,12 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-learn-main { gap: 0.35rem; }
   .tx-learn-main > :is(.btn, .jz-seg) { flex: 1 1 auto; }
   .tx-learn-main .jz-seg label { flex: 1 1 auto; padding-inline: 0.35rem; font-size: 0.9rem; text-align: center; white-space: nowrap; }
-  .tx-learn-keys .kb { height: 4.5rem; min-width: calc(var(--whites) * 15px); }
+  .tx-learn-keys .kb { height: 4rem; min-width: calc(var(--whites) * 15px); }
+  .fall { min-width: calc(var(--whites) * 15px); }
+  .tx-learn-main .btn { min-width: 0; padding-inline: 0.6rem; }
+  .tx-learn-path button { padding: 0; font-size: 0.8rem; }
+  .tx-learn-path .known::before { content: none; } /* the gold line says it; there is no room for more */
+  .tx-learn:has(.tx-learn-options[open]) .fall { display: none; }
   .tx-bars-from { flex-basis: 100%; }
   .tx-bars .btn { flex: 1 1 auto; padding-inline: 0.5rem; }
   .tx-compare .jz-seg { flex: 1 1 9rem; width: auto; }
@@ -891,6 +906,10 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 @media (max-width: 23.5rem) { /* the smallest phones: three choices beside Play */
   .tx-compare .tx-cmp-time { min-width: 5.3rem; font-size: 0.92rem; }
   .tx-learn-bar { padding-inline: 0.6rem; }
+  .tx-learn-main .field { font-size: 0; }
+  .tx-learn-path { gap: 0.15rem; }
+  .tx-learn-path button { font-size: 0.74rem; }
+  .tx-learn-main .field select { font-size: 1rem; }
   .tx-compare .jz-seg label { padding-inline: 0.2rem; font-size: 0.88rem; text-align: center; }
 }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }

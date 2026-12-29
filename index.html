@@ -217,32 +217,33 @@
             <span id="tx-learn-share" class="muted small"></span>
             <button id="tx-learn-close" class="btn small" type="button">Done</button>
           </div>
+          <ol id="tx-learn-path" class="tx-learn-path" aria-label="The way through this part"></ol>
           <p id="tx-learn-say" class="tx-learn-say" role="status"></p>
           <div id="tx-learn-keys" class="kb-wrap mini tx-learn-keys"></div>
           <div class="tx-learn-main">
             <button id="tx-learn-play" class="btn primary" type="button" data-on="false">Start</button>
             <button id="tx-learn-next" class="btn primary" type="button">Next keys</button>
-            <label class="field tx-learn-timed">Speed <select id="tx-learn-speed"><option value="40">40%</option><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
+            <button id="tx-learn-got" class="btn" type="button">Got it</button>
+            <label class="field tx-learn-timed">Speed <select id="tx-learn-speed"><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="75">75%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
           </div>
-          <div class="tx-learn-main">
+          <div class="tx-learn-more">
             <div class="jz-seg" role="radiogroup" aria-label="How to practise">
               <label><input class="visually-hidden" type="radio" name="tx-learn-how" value="play" checked> Play along</label>
               <label><input class="visually-hidden" type="radio" name="tx-learn-how" value="steps"> Key by key</label>
             </div>
-            <div id="tx-learn-hands" class="jz-seg" role="radiogroup" aria-label="Hands">
-              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="left"> Left</label>
-              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="both" checked> Both</label>
-              <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="right"> Right</label>
-            </div>
-          </div>
-          <div class="tx-learn-more">
-            <label class="jz-check"><input id="tx-learn-known" type="checkbox"> I can play this part</label>
-            <details class="tx-learn-options">
+            <details id="tx-learn-more" class="tx-learn-options">
               <summary>More</summary>
               <div>
+                <div id="tx-learn-hands" class="jz-seg" role="radiogroup" aria-label="Hands">
+                  <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="left"> Left</label>
+                  <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="both" checked> Both</label>
+                  <label><input class="visually-hidden" type="radio" name="tx-learn-hand" value="right"> Right</label>
+                </div>
+                <label class="field tx-learn-timed">You hear <select id="tx-learn-hear"><option value="mine" selected>what you play</option><option value="other">the other hand</option><option value="both">both hands</option><option value="beat">only the beat</option></select></label>
                 <label class="field">Part <select id="tx-learn-size"><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option><option value="0">Whole piece</option></select></label>
                 <label class="jz-check tx-learn-timed"><input id="tx-learn-faster" type="checkbox" checked> Faster each round</label>
                 <label class="jz-check tx-learn-timed"><input id="tx-learn-click" type="checkbox"> Click the beat</label>
+                <label class="jz-check"><input id="tx-learn-known" type="checkbox"> I can play this part</label>
                 <button id="tx-learn-connect" class="btn small" type="button" hidden>Connect a digital piano</button>
               </div>
             </details>

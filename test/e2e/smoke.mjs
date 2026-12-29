@@ -873,7 +873,43 @@ const PARTS = {
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-phone') });
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the panel fits on a phone');
     const room = await page.evaluate(() => 1 - document.querySelector('#tx-compare').getBoundingClientRect().height / innerHeight);
-    check(room > 0.4, `the sheet has room above it (${Math.round(100 * room)}% of the screen)`);
+    check(room > 0.35, `the sheet has room above it (${Math.round(100 * room)}% of the screen)`);
+    // The way through a part, and the notes that fall.
+    const way = () => page.$$eval('#tx-learn-path button', (els) => els.map((e) => `${e.textContent}${e.classList.contains('known') ? '+' : ''}${e.hasAttribute('aria-current') ? '*' : ''}`).join(' '));
+    /** How many points of the picture above the keys are blue (right hand) and violet (left hand), and what they look like. */
+    const fallen = () => page.$eval('.fall', (c) => {
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let [right, left, sum] = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 120) continue;
+        if (data[i + 2] > 150 && data[i + 1] > 1.6 * data[i]) [right, sum] = [right + 1, sum + i];
+        else if (data[i + 2] > 150 && data[i] > data[i + 1]) [left, sum] = [left + 1, sum + i];
+      }
+      return { right, left, sum };
+    });
+    check((await way()) === 'Right* Left Together Faster', `a way leads through the part (${await way()})`);
+    check((await fallen()).right > 100 && (await fallen()).left === 0, 'the first notes of the right hand lie ready above the keys');
+    await page.click('#tx-learn-play');
+    await page.waitForFunction(() => /^Round 1, speed 60%$/.test(document.querySelector('#tx-learn-say').textContent), null, { timeout: MINUTE });
+    const early = await fallen();
+    await page.waitForSelector('#tx-learn-keys .key.on', { timeout: MINUTE });
+    const later = await fallen();
+    check(early.sum !== later.sum && later.right > 100, 'they fall while it plays');
+    await page.click('#tx-learn-play');
+    await page.click('#tx-learn-got');
+    await page.waitForFunction(() => document.querySelector('#tx-learn-path [aria-current]').textContent === 'Left');
+    check((await way()) === 'Right+ Left* Together Faster' && (await fallen()).left > 100 && (await fallen()).right === 0, `"Got it" goes on to the left hand (${await way()})`);
+    await page.click('#tx-learn-got');
+    await page.click('#tx-learn-got');
+    check((await page.inputValue('#tx-learn-speed')) === '75', 'then both hands, slowly and faster');
+    await page.click('#tx-learn-got');
+    check((await way()) === 'Right* Left Together Faster Join' && (await page.$eval('#tx-learn-parts button', (e) => e.classList.contains('known'))), `and to the next part, which is joined with this one at the end (${await way()})`);
+    await page.click('#tx-learn-path li:last-child button');
+    check((await say()) === 'Bars 1 to 8. Press Start and play along.', 'joined: both parts');
+    await page.click('#tx-learn-parts button');
+    await page.click('.tx-learn-options summary');
+    await page.click('label:has(#tx-learn-known)'); // as if nothing had been learned
+    await page.click('.tx-learn-options summary');
     // Two bars of the left hand, round after round.
     await page.click('.tx-learn-options summary');
     await page.selectOption('#tx-learn-size', '2');
@@ -889,6 +925,8 @@ const PARTS = {
     check(true, 'the next round follows, a little faster');
     await page.click('#tx-learn-play');
     check((await lit()).length === 0 && (await page.textContent('#tx-learn-play')) === 'Start', 'and it stops');
+    check(!(await page.$eval('#tx-learn-more', (e) => e.open)), 'Start puts the settings away');
+    await page.click('.tx-learn-options summary');
     // Key by key, with a digital piano.
     await pick('tx-learn-hand', 'both');
     await pick('tx-learn-how', 'steps');
@@ -908,6 +946,14 @@ const PARTS = {
     await page.click('#language');
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0 && (await page.$$eval('#tx-learn .jz-seg, #tx-learn .jz-seg label', (els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1))) && /^Phím: /.test(await say()), `in Vietnamese, too (${await say()})`);
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'learn-vi') });
+    await page.click('#tx-learn-parts button:nth-child(2)'); // with the longest way
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      const cut = await page.$$eval('#tx-learn-path button, #tx-learn .btn, #tx-learn .jz-seg label, #tx-learn select', (els) => els.filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map((e) => e.textContent.trim().slice(0, 12)));
+      check(cut.length === 0, `every button can be read at ${width} px${cut.length ? ` (${cut})` : ''}`);
+    }
+    await page.setViewportSize(usual);
+    await page.click('#tx-learn-parts button');
     await page.click('#language');
     // What is learned.
     await page.click('label:has(#tx-learn-known)');

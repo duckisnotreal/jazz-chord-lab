@@ -1,16 +1,25 @@
-// "Learn this piece": short parts, one hand or both, slowly and then faster, or key by key. The controls are in the bar at the
-// bottom of the page with a keyboard of their own, so that the sheet and the keys are seen together.
+// "Learn this piece": short parts, and for each a way through it: one hand, the other, both slowly, both faster, and together with
+// the part before. The notes fall onto the keys, or it waits key by key. The controls are in the bar at the bottom of the page
+// with a keyboard of their own, so that the sheet and the keys are seen together.
 import { piano } from '../audio/piano.js';
 import { noteName } from '../music/theory.js';
 import { learnedOf } from '../practice/learned.js';
 import { canConnect, connectPiano } from '../practice/midi-in.js';
-import { createWaiter, handsOf, partsOf, roundOf, stepsOf } from '../practice/parts.js';
+import { comingKeys } from '../practice/fall.js';
+import { createWaiter, handsIn, handsOf, partsOf, roundOf, stepsOf } from '../practice/parts.js';
+import { joined, pathOf } from '../practice/path.js';
 import { createPracticePlayer } from '../practice/practice-player.js';
+import { createFall } from './fall.js';
 import { createKeyboard } from './keyboard.js';
 
 const FASTER = 0.05; // each round
 const WRONG = 500; // ms that a wrong key is shown
 const SOUND = 1.2; // s
+const SOON = 1.4; // s before a key is needed that it comes into view
+const GLIDE = 180; // ms from one step to the next
+const STEP_SPEED = 0.6; // how far the steps lie apart
+const NAMES = { right: 'Right', left: 'Left', slowly: 'Together', faster: 'Faster', join: 'Join' };
+const WHAT = { right: 'Right hand alone, slowly', left: 'Left hand alone, slowly', slowly: 'Both hands, slowly', faster: 'Both hands, faster', join: 'Together with the part before' };
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
@@ -21,14 +30,20 @@ export function createPractice($, { stage, pause, mark }) {
   const ui = {
     opens: [$('tx-learn-open'), $('tx-learn-bar')], box: $('tx-learn'), parts: $('tx-learn-parts'), say: $('tx-learn-say'), keys: $('tx-learn-keys'), hands: $('tx-learn-hands'), size: $('tx-learn-size'),
     speed: $('tx-learn-speed'), faster: $('tx-learn-faster'), click: $('tx-learn-click'), play: $('tx-learn-play'), next: $('tx-learn-next'), known: $('tx-learn-known'),
-    connect: $('tx-learn-connect'), close: $('tx-learn-close'), share: $('tx-learn-share'),
+    path: $('tx-learn-path'), got: $('tx-learn-got'), hear: $('tx-learn-hear'), more: $('tx-learn-more'), connect: $('tx-learn-connect'), close: $('tx-learn-close'), share: $('tx-learn-share'),
   };
   let sheet = null;
   let piece = '';
   let learned = null;
   let parts = [];
   let at = 0; // which part
+  let path = []; // the way through it
+  let place = 0; // where on it; -1: hand or speed were chosen by hand
+  let done = new Set(); // what was done of it
   let keyboard = null;
+  let fall = null; // the notes above the keys
+  let frame = 0;
+  let glide = null; // key by key: {from, to, since}, s in the round
   let waiter = null; // step by step
   let connected = false; // a digital piano tells which keys are pressed
   let speed = 1; // of this round
@@ -40,16 +55,43 @@ export function createPractice($, { stage, pause, mark }) {
   const barAt = (t) => Math.max(0, sheet.bars.findLastIndex((b) => b <= t + 0.03));
   const percent = (x) => `${Math.round(x * 100)}%`;
 
+  /** What is learned now: this part, or together with the one before. */
+  const now = () => (path[place]?.join ? joined(parts[at - 1], parts[at]) : parts[at]);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** What is above the keys while nothing plays: how the part begins, or the steps that are waited for. */
+  const resting = () => {
+    const steps = bySteps();
+    const round = roundOf(sheet, now(), { hands: hands(), speed: steps ? STEP_SPEED : Number(ui.speed.value) / 100 });
+    let t = 0;
+    if (steps && waiter) {
+      const to = waiter.step ? Math.max(0, (waiter.step.at - now().start) / STEP_SPEED) : round.seconds;
+      if (!glide || glide.to !== to) glide = { from: glide?.to ?? to, to, since: performance.now() };
+      const far = calm.matches ? 1 : Math.min(1, (performance.now() - glide.since) / GLIDE);
+      t = glide.from + (glide.to - glide.from) * (1 - (1 - far) ** 3);
+    }
+    return { t, rounds: [{ fall: round, from: 0 }], beat: 1, counting: false };
+  };
+  const paint = () => {
+    cancelAnimationFrame(frame);
+    if (!isOn() || !fall) return;
+    const view = player.view ?? resting();
+    if (player.view && calm.matches) view.t = Math.floor(view.t / view.beat) * view.beat; // from beat to beat instead of gliding
+    fall.draw(view);
+    if (player.playing) keyboard.bring(comingKeys(view.rounds, view.t, SOON));
+    if (player.playing || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);
+  };
+
   const player = createPracticePlayer(stage, {
     onTime(t) {
       if (t === null) return keyboard.clear();
-      const part = parts[at];
-      mark(Math.min(part.to - 1, barAt(t)), true);
+      mark(Math.min(now().to - 1, barAt(t)), true);
       const which = hands();
       keyboard.highlight(sheet.notes.filter((x) => x.start <= t && t < x.end && (which === 'both' || (x.cls === 'lh') === (which === 'left'))));
     },
     onRound(k) {
       ui.say.textContent = `Round ${k + 1}, speed ${percent(speed)}`;
+      if (k === 0) paint();
     },
   });
 
@@ -60,19 +102,69 @@ export function createPractice($, { stage, pause, mark }) {
       if (i === at) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
     }
-    const now = ui.parts.children[at];
-    ui.parts.scrollTo({ left: now.offsetLeft - (ui.parts.clientWidth - now.offsetWidth) / 2 });
+    const chip = ui.parts.children[at];
+    ui.parts.scrollTo({ left: chip.offsetLeft - (ui.parts.clientWidth - chip.offsetWidth) / 2 });
     ui.known.checked = learned.has(part);
     ui.share.textContent = `${percent(learned.share)} learned`;
-    mark(part.from, 'bring');
+    ui.path.replaceChildren(...path.map(({ id }, i) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = NAMES[id];
+      button.title = WHAT[id];
+      const known = done.has(i) || learned.has(part);
+      button.classList.toggle('known', known);
+      button.setAttribute('aria-pressed', String(known));
+      if (i === place) button.setAttribute('aria-current', 'step');
+      button.addEventListener('click', () => {
+        goTo(i);
+        settle();
+      });
+      li.append(button);
+      return li;
+    }));
+    mark(now().from, 'bring');
+  };
+  /** One stage of the way: it chooses the hand and the speed. */
+  const goTo = (i) => {
+    place = i;
+    const { hands: which, speed: slow } = path[i];
+    ui.box.querySelector(`input[name="tx-learn-hand"][value="${which}"]`).checked = true;
+    ui.speed.value = String(slow);
+  };
+  /** Another part, from the beginning of its way. */
+  const open = (i) => {
+    at = i;
+    path = pathOf(handsIn(sheet, parts[at]), at > 0);
+    done = new Set();
+    goTo(0);
+  };
+  /** This can be played: on to what comes next. */
+  const gotIt = () => {
+    if (place >= 0) done.add(place);
+    const next = path.findIndex((_, i) => !done.has(i));
+    if (place >= 0 && next >= 0) {
+      goTo(next);
+      return settle();
+    }
+    learned.set(parts[at], true);
+    const left = parts.findIndex((p) => !learned.has(p));
+    if (left >= 0) {
+      open(left);
+      return settle();
+    }
+    halt();
+    showPart();
+    ui.say.textContent = 'You can play the whole piece. Bravo!';
   };
   const barsOf = ({ from, to }) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1} to ${to}`);
   const invite = () => {
-    ui.say.textContent = `${barsOf(parts[at])}. Press Start and play along.`;
+    ui.say.textContent = `${barsOf(now())}. Press Start and play along.`;
   };
 
   const showStep = () => {
     const { step } = waiter;
+    paint();
     if (!step) {
       ui.say.textContent = connected && !waiter.wrong ? 'Well done: no wrong key in this part!' : 'That was the whole part. Once more?';
       keyboard.clear();
@@ -83,7 +175,8 @@ export function createPractice($, { stage, pause, mark }) {
     ui.say.textContent = `Keys: ${step.keys.map((k) => noteName(k.midi)).join(' ')}`;
   };
   const beginSteps = () => {
-    waiter = createWaiter(stepsOf(sheet, parts[at], hands()));
+    waiter = createWaiter(stepsOf(sheet, now(), hands()));
+    glide = null;
     if (waiter.step) return showStep();
     ui.say.textContent = 'This hand has nothing to play here.';
     keyboard.clear();
@@ -120,22 +213,42 @@ export function createPractice($, { stage, pause, mark }) {
     waiter = null;
     const steps = bySteps();
     ui.box.dataset.how = steps ? 'steps' : 'play';
-    showPart();
-    keyboard.clear();
+    ui.hear.querySelector('[value="other"]').disabled = ui.hands.hidden || hands() === 'both';
+    if (ui.hear.selectedOptions[0].disabled) ui.hear.value = 'mine';
+    keys();
+    showPart(); // when the panel is as high as it will be
     if (steps) beginSteps();
     else if (playing) start();
     else invite();
+    paint();
+  };
+  /** The keys that this needs, in whole octaves: fewer keys are larger keys. */
+  let range = '';
+  const keys = () => {
+    const midis = roundOf(sheet, now(), { hands: hands(), speed: 1 }).show.map((x) => x.midi);
+    if (!midis.length) midis.push(60);
+    const low = Math.max(21, 12 * Math.floor(Math.min(...midis) / 12));
+    const high = Math.min(108, Math.max(low + 24, 12 * Math.floor(Math.max(...midis) / 12) + 12));
+    keyboard?.clear();
+    if (range === `${low} ${high}` && fall) return;
+    range = `${low} ${high}`;
+    fall?.close();
+    keyboard = createKeyboard(ui.keys, { low, high, onTap: (midi) => bySteps() && press(midi) });
+    fall = createFall(ui.keys, { low, high });
   };
   const start = () => {
-    const part = parts[at];
+    const part = now();
     const which = hands();
     const from = Number(ui.speed.value) / 100;
+    const top = Math.max(from, (path[place]?.top ?? 100) / 100);
     speed = from;
+    ui.more.open = false; // now the sheet and the keys count
     ui.play.textContent = 'Stop';
     ui.play.dataset.on = 'true';
     player.start((k) => {
-      speed = ui.faster.checked ? Math.max(from, Math.min(1, from + k * FASTER)) : Number(ui.speed.value) / 100;
-      return { round: roundOf(sheet, part, { hands: which, speed }), start: part.start, speed, perBar: sheet.perBar, click: ui.click.checked };
+      speed = ui.faster.checked ? Math.min(top, from + k * FASTER) : Number(ui.speed.value) / 100;
+      const hear = ui.hear.value;
+      return { round: roundOf(sheet, part, { hands: which, speed, hear }), start: part.start, speed, perBar: sheet.perBar, click: ui.click.checked || hear === 'beat' };
     });
   };
 
@@ -149,11 +262,12 @@ export function createPractice($, { stage, pause, mark }) {
       button.textContent = String(i + 1);
       button.setAttribute('aria-label', `Part ${i + 1}: ${barsOf(part)}`);
       button.addEventListener('click', () => {
-        at = i;
+        open(i);
         settle();
       });
       return button;
     }));
+    open(at);
   };
   const toggle = (on) => {
     if (on) pause();
@@ -162,22 +276,23 @@ export function createPractice($, { stage, pause, mark }) {
     ui.box.hidden = !on;
     ui.box.parentElement.classList.toggle('learning', on);
     for (const open of ui.opens) open.setAttribute('aria-expanded', String(on));
-    if (!on) return mark(null);
+    if (!on) {
+      cancelAnimationFrame(frame);
+      return mark(null);
+    }
     const both = handsOf(sheet);
     ui.hands.hidden = !(both.left && both.right);
-    const midis = sheet.notes.map((x) => x.midi);
-    // Whole octaves around all that is played: fewer keys are larger keys.
-    keyboard = createKeyboard(ui.keys, { low: Math.max(21, 12 * Math.floor(Math.min(...midis) / 12)), high: Math.min(108, 12 * Math.floor(Math.max(...midis) / 12) + 12), onTap: (midi) => bySteps() && press(midi) });
+    range = '';
     cut(0);
     // Go on where something is left to learn.
-    at = Math.max(0, parts.findIndex((p) => !learned.has(p)));
+    open(Math.max(0, parts.findIndex((p) => !learned.has(p))));
     settle();
   };
 
   let opened = ui.opens[0]; // the button that was pressed
-  for (const open of ui.opens) {
-    open.addEventListener('click', () => {
-      opened = open;
+  for (const button of ui.opens) {
+    button.addEventListener('click', () => {
+      opened = button;
       toggle(!isOn());
     });
   }
@@ -191,19 +306,22 @@ export function createPractice($, { stage, pause, mark }) {
     halt();
     keyboard.clear();
     invite();
+    paint();
   });
   ui.next.addEventListener('click', goOn);
+  ui.got.addEventListener('click', gotIt);
   ui.box.addEventListener('change', (e) => {
     if (e.target === ui.known) {
       learned.set(parts[at], ui.known.checked);
       if (ui.known.checked && at + 1 < parts.length) {
-        at++;
+        open(at + 1);
         return settle();
       }
       return showPart();
     }
     if (e.target === ui.size) cut(parts[at].from);
-    if (e.target === ui.click || e.target === ui.faster) return; // from the next round on
+    if ([ui.click, ui.faster, ui.hear].includes(e.target)) return; // from the next round on
+    if (e.target === ui.speed || e.target.name === 'tx-learn-hand') place = -1; // not the way, but as somebody likes
     settle();
   });
   ui.connect.hidden = !canConnect();
@@ -239,7 +357,7 @@ export function createPractice($, { stage, pause, mark }) {
     },
     /** A tap on a bar of the sheet. */
     goTo(bar) {
-      at = Math.max(0, parts.findIndex((p) => bar < p.to));
+      open(Math.max(0, parts.findIndex((p) => bar < p.to)));
       settle();
     },
     /** A new sheet. @param {import('../practice/parts.js').Sheet} next @param {string} name one version of one song */
