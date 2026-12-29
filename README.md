@@ -53,7 +53,7 @@ Go to **Jazzier** and type one chord or a whole song, such as `C Am F G`. You ge
 - **How jazzy?** Smooth adds 7ths, Jazzy adds 9ths and 13ths, Spicy adds altered notes.
 - **Add passing chords** puts a dominant chord in front of chords that have none.
 - Press a chord to see its notes, hear it next to your original, and pick another version.
-- After transcribing a song, **Make these chords jazzier** sends its chords here.
+- After transcribing a song, **Tools**, then **Make these chords jazzier** sends its chords here.
 
 ## Arrange for a band
 
@@ -62,7 +62,7 @@ Go to **Band** and type chords with `|` between the bars, such as `Dm9 | G13 | C
 - Pick a style (swing, bossa nova, ballad, jazz waltz) and a tempo. **Try another version** writes new parts.
 - Switch your own instrument off and play along. Press a bar to start there.
 - Give the score a name, and download it as PDF, as MusicXML, or as MIDI with a track for each player.
-- After transcribing a song, **Arrange it for a band** brings its chords and its melody here; from **Jazzier**, use **Play with a band**.
+- After transcribing a song, **Tools**, then **Arrange it for a band** brings its chords and its melody here; from **Jazzier**, use **Play with a band**.
 
 ## Tiếng Việt
 
@@ -81,8 +81,8 @@ A piano transcription model (Transkun, about 27 MB, loaded once) finds the notes
 - **Play** above the sheet plays what is written on a recorded concert grand, as hard as the keys were struck and with the pedal of the recording: while it is down, the other strings ring along. Switch to **As played** and you hear every note the site heard, exactly when and how it was played, on a piano whose tone is brought close to the one in the recording, or to **Recording** for the original. All three stay at the same place, so you can judge how close the sheet is. Tap a bar to start there.
 - **Full or easy:** *Easy* writes the tune alone in the right hand, without notes that come too fast, and under it each chord as one hand can hold it. The player, the PDF and the other files follow the version that is shown.
 - **Another key:** *Key* moves the whole song, for a singer or for fewer flats: the sheet, the chord names, the voicings, the band score and the files. **As played** sounds in the new key as well; only the recording stays in its own.
-- **Fix the barlines:** if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
-- **Tap the beat:** where the beat itself is wrong, press Start and tap along with the recording on every beat, from a beat 1 on: the whole song, or only the part that is wrong. A finger that is late or uneven does no harm: the beat goes to the notes that were meant (`src/analysis/tapped.js`). The sheet is written again with your beat.
+- **Fix the barlines** (in **Tools**): if beat 1 is in the wrong place, tap the bar where it goes wrong and move the barlines a beat earlier or later from there on. The notes stay as they are.
+- **Tap the beat** (in **Tools**): where the beat itself is wrong, press Start and tap along with the recording on every beat, from a beat 1 on: the whole song, or only the part that is wrong. A finger that is late or uneven does no harm: the beat goes to the notes that were meant (`src/analysis/tapped.js`). The sheet is written again with your beat.
 - Where the player waits or hurries, the barlines follow, and where they clearly slow down the sheet says "rit.". If the song moves to another key, the sheet gets a new key signature.
 - **½×** and **2×** beside the tempo: many songs can be counted slow or fast. If the notes look too short or too long, one tap writes the sheet the other way.
 - Give the sheet a name, and download it as PDF, MusicXML or MIDI, or print it. **MIDI as played** is the performance itself: every note at its own time and as hard as it was struck, with the pedal.

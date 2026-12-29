@@ -29,6 +29,9 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+/** The tools of the sheet are folded away until somebody wants them. */
+const openTools = (page) => page.evaluate(() => document.querySelector('#tx-tools').hidden && document.querySelector('#tx-tools-open').click());
+
 /** Press a download and look at the file. For a PDF: how many pages, and whether it is whole. */
 async function saved(page, press) {
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: MINUTE }), press()]);
@@ -212,6 +215,7 @@ const PARTS = {
     check(await late.$eval('#tx-cmp-play', (el) => el.dataset.on === 'true'), 'compare: moving the slider while the sounds load does not stop it');
 
     // Changing the split re-runs the arrangement without re-detecting.
+    await openTools(page);
     await page.selectOption('#tx-split', '55');
     await page.waitForFunction(() => document.querySelector('#tx-dl-xml')?.dataset.split === '55', null, {
       timeout: 30_000,
@@ -276,6 +280,7 @@ const PARTS = {
     say(`screenshot: ${SCREENSHOT}`);
 
     // The chart goes to the Jazzier tab.
+    await openTools(page);
     await page.click('#tx-jazzier');
     await page.waitForSelector('#jazzier:not([hidden]) .jz-chord');
     check((await page.inputValue('#jz-input')).startsWith('Dm9 G'), 'the transcribed chords are sent to the Jazzier tab');
@@ -444,6 +449,7 @@ const PARTS = {
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
     const tempo = () => page.$eval('#tx-tempo', (el) => parseInt(el.placeholder, 10));
     const auto = await tempo();
+    await openTools(page);
     await page.click('#tx-beat-open');
     check((await page.isVisible('#tx-beat-pad')) && (await page.isHidden('#tx-cmp-play')), 'only the pad is there');
     await page.click('#tx-beat-pad');
@@ -472,6 +478,7 @@ const PARTS = {
     say(`${auto} beats a minute, tapped ${tapped}`);
     check(Math.abs(tapped - auto / 2) < 2, `the sheet has the tapped beat (${auto}, now ${tapped})`);
     check((await page.$$eval('#tx-chart .chart-chord', (els) => els.slice(0, 8).map((e) => e.dataset.symbol).join(' '))) === 'D A Bm F#m G D G A', 'with the same chords, now one on each beat');
+    await openTools(page);
     await page.click('#tx-beat-open');
     await page.click('#tx-beat-auto');
     await page.waitForFunction((bpm) => parseInt(document.querySelector('#tx-tempo').placeholder, 10) === bpm, auto, { timeout: TIMEOUT });
@@ -966,6 +973,57 @@ const PARTS = {
     check(workers.size === 1, 'one worker: a phone has no room for helpers');
   },
 
+  /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
+  async layout({ base, open, check }) {
+    const song = async (page) => {
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+      await page.setInputFiles('#tx-file', join(FIXTURES, 'ii-v-i.wav'));
+      await page.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
+      await page.waitForFunction(() => /version/.test(document.querySelector('#tx-song-ear').textContent), null, { timeout: TIMEOUT });
+      await page.evaluate(() => scrollTo(0, 0));
+    };
+    const paper = (page) => page.$eval('#tx-score', (el) => Math.round(el.getBoundingClientRect().top + scrollY));
+    /** What is wider than the screen, or hangs over the edge of the card it belongs to. */
+    const outside = (page) => page.evaluate((wide) => [...document.querySelectorAll('main *, header *')].filter((el) => {
+      if (!el.checkVisibility() || el.closest('.kb-wrap, .tx-chart-wrap, .tx-score-paper, .ci-line, .tx-learn-parts, .visually-hidden, svg')) return false;
+      const r = el.getBoundingClientRect();
+      const card = el.parentElement.closest('.card, .tx-tools, .tx-compare')?.getBoundingClientRect();
+      return r.width > 1 && (r.right > wide + 1 || r.left < -1 || (card && r.right > card.right + 1));
+    }).map((el) => el.id || el.className || el.textContent.slice(0, 20)).slice(0, 5), page.viewportSize().width);
+    const [phone, computer] = await Promise.all([open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } }), open({ context: { viewport: { width: 1366, height: 768 } } })]);
+    await Promise.all([song(phone), song(computer)]);
+    check((await paper(computer)) < 680, `the sheet begins on the first screen of a computer (${await paper(computer)})`);
+    check((await paper(phone)) < 660, `and soon on a phone (${await paper(phone)})`);
+    const thumb = await phone.evaluate(() => {
+      const [tabs, player] = ['.tabs', '#tx-compare'].map((q) => document.querySelector(q).getBoundingClientRect());
+      const hit = [...document.querySelectorAll('.tabs a')].every((a) => { const r = a.getBoundingClientRect(); return r.height >= 44 && a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+      return { hit, bottom: Math.round(innerHeight - tabs.bottom), gap: Math.round(tabs.top - player.bottom), high: Math.round(innerHeight - player.top) };
+    });
+    check(thumb.hit && thumb.bottom === 0 && Math.abs(thumb.gap) <= 1 && thumb.high < 170, `the tabs lie under the thumb, and the player stands on them (${JSON.stringify(thumb)})`);
+    await Promise.all([openTools(phone), openTools(computer)]);
+    check(await phone.isVisible('#tx-ideas') && await phone.isVisible('#tx-dl-midi') && await computer.isVisible('#tx-print'), 'all tools are one tap away');
+    for (const language of ['English', 'Vietnamese']) {
+      if (language === 'Vietnamese') await Promise.all([phone, computer].map((p) => p.click('#language')));
+      check((await outside(computer)).length === 0, `${language}, computer: nothing sticks out (${await outside(computer)})`);
+      for (const width of [390, 360, 320]) {
+        await phone.setViewportSize({ width, height: 664 });
+        for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
+          await phone.tap(`[data-tab="${tab}"]`);
+          await phone.waitForSelector(`#${tab}:not([hidden])`);
+          const bad = await outside(phone);
+          check(bad.length === 0, `${language}, ${width} px, ${tab}: nothing sticks out${bad.length ? ` (${bad})` : ''}`);
+        }
+      }
+    }
+    await phone.tap('[data-tab="transcribe"]');
+    await phone.tap('#tx-learn-bar');
+    check(await phone.isHidden('.tabs') && await phone.isVisible('#tx-learn-play'), 'learning has the whole lower edge for itself');
+    await phone.evaluate(() => (location.hash = '#ear'));
+    await phone.waitForSelector('.tabs', { state: 'visible' });
+    check(true, 'and on another page the tabs are there again');
+  },
+
   /** Somebody sings to the piano, and only the small ears can listen: they get the recording without the voice. */
   async singing({ base, open, check }) {
     const song = async (file, before = async () => {}, { model = false, ear = 'pocket' } = {}) => {
@@ -1308,6 +1366,7 @@ const PARTS = {
     const first = await sheet();
     check(onOne(first) === 3, 'the chords stand on beat 1');
 
+    await openTools(page);
     await page.tap('#tx-bars-open');
     check((await page.textContent('#tx-bars-from')).startsWith('Tap the bar'), 'it says what to do');
     const room = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, low: Math.min(...['earlier', 'later', 'done'].map((x) => document.querySelector(`#tx-bars-${x}`).getBoundingClientRect().height)) }));
@@ -1349,7 +1408,7 @@ const PARTS = {
     await page.tap('#tx-bars-done');
     check(await page.isHidden('#tx-bars'), 'Done puts the buttons away');
     // A name, and the download pressed at once, with the keyboard still open.
-    await page.tap('#tx-tools summary');
+    await openTools(page);
     await page.tap('#tx-name');
     await page.keyboard.press('Control+A');
     await page.keyboard.type('Nắng ấm');
@@ -1367,7 +1426,7 @@ const PARTS = {
     };
     const finished = () => page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
     const names = () => page.locator('#tx-library .lib-name').allTextContents();
-    const tools = () => page.evaluate(() => { document.querySelector('#tx-tools').open = true; });
+    const tools = () => openTools(page);
     const sheet = () => page.evaluate(async () => (await fetch(document.querySelector('#tx-dl-xml').href)).text());
     const file = join(FIXTURES, 'ii-v-i.wav');
     await ready();
@@ -1415,6 +1474,7 @@ const PARTS = {
     await finished();
     await page.waitForSelector('#tx-song-kept:not([hidden])', { timeout: MINUTE });
     check((await page.textContent('#tx-song-kept')) === 'Kept in My sheets.' && (await names()).length === 1, 'the same recording again takes the place of a sheet that nobody has changed');
+    await openTools(page);
     await page.tap('#tx-bars-open');
     const moved = await changed(() => page.tap('#tx-bars-later'));
     await page.tap('#tx-new');

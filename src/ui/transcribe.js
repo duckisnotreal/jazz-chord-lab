@@ -161,7 +161,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
-    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'),
+    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'), toolsOpen: $('tx-tools-open'),
     tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), key: $('tx-key'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), ideas: $('tx-ideas'), next: $('tx-next'), band: $('tx-band'),
   };
@@ -1367,7 +1367,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   ui.micSteps.hidden = !state.mic;
   ui.record.hidden = !(state.mic && canUseMicrophone());
   ui.record.addEventListener('click', () => account.mayStart() && startListening(''));
-  ui.tools.open = matchMedia('(min-width: 48rem)').matches;
+  ui.toolsOpen.addEventListener('click', () => {
+    ui.tools.hidden = !ui.tools.hidden;
+    ui.toolsOpen.setAttribute('aria-expanded', String(!ui.tools.hidden));
+  });
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
     const url = normalizeUrl(ui.link.value);
