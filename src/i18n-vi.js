@@ -9,7 +9,7 @@ export const ENTRIES = [
   ['Band', 'Phối khí'],
   ['Sections', 'Các mục'],
   ['Sheet music from your piano recordings', 'Bản nhạc từ bản thu piano của bạn'],
-  ['Upload a recording of a piano alone and get the notes, the chord names and a clean score to print. Singing or other instruments make it less exact.', 'Tải lên bản thu chỉ có tiếng piano để nhận nốt nhạc, tên hợp âm và bản nhạc đẹp để in. Nếu có giọng hát hoặc nhạc cụ khác, kết quả sẽ kém chính xác hơn.'],
+  ['Upload a piano song and get the notes, the chord names and a clean score to print. If somebody sings, the piano sheet leaves the singing out.', 'Tải lên một bài piano để nhận nốt nhạc, tên hợp âm và bản nhạc sạch để in. Nếu có người hát, bản nhạc piano sẽ bỏ phần hát ra.'],
   ['Made by Liber', 'Sản phẩm của Liber'],
 
   // Login
@@ -197,7 +197,10 @@ export const ENTRIES = [
   ['Make these chords jazzier', 'Làm các hợp âm này jazz hơn'],
   ['Arrange it for a band', 'Phối khí cho ban nhạc'],
   ['Piano score', 'Bản nhạc piano'],
-  ['Tempo, name and more downloads', 'Tốc độ, tên và tải về khác'],
+  ['Tools', 'Công cụ'],
+  ['Rhythm and hands', 'Nhịp và hai tay'],
+  ['Name and files', 'Tên và tệp'],
+  ['More with these chords', 'Làm thêm với các hợp âm này'],
   ['Fix the barlines', 'Sửa vạch nhịp'],
   ['Tap the beat', 'Gõ theo nhịp'],
   ['Chords', 'Hợp âm'],

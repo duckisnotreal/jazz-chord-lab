@@ -12,6 +12,7 @@ const PULSE = 120; // ms
  */
 export function createTapAlong($, { start, stop, heardAt, onTaps, onAutomatic }) {
   const ui = { open: $('tx-beat-open'), doubt: $('tx-beat-doubt'), box: $('tx-beat'), say: $('tx-beat-say'), pad: $('tx-beat-pad'), word: $('tx-beat-word'), count: $('tx-beat-count'), done: $('tx-beat-done'), auto: $('tx-beat-auto'), cancel: $('tx-beat-cancel') };
+  const home = ui.open.parentElement;
   let taps = null; // null: the music does not play yet
   let tapped = false; // the sheet has a tapped beat
 
@@ -96,6 +97,7 @@ export function createTapAlong($, { start, stop, heardAt, onTaps, onAutomatic })
       ui.open.hidden = !can;
       ui.doubt.hidden = !(can && doubt && !given);
       ui.open.classList.toggle('primary', !ui.doubt.hidden);
+      (ui.doubt.hidden ? home : ui.doubt.parentElement).append(ui.open); // next to what the page says about it, or with the other tools
       if (!taps) show();
     },
     clear() {
