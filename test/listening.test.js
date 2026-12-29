@@ -61,7 +61,12 @@ test('createListening: a note is seen when the needle has passed it, and it rest
   picture(400);
   assert.deepEqual(notes().map((x) => x.colour), ['--rh', '--lh']);
   assert.ok(notes()[0].y < notes()[1].y, 'high notes are high');
-  view.to(0.02); // the exact ear begins once more
+  view.to(0.02); // a second ear listens once more: what is known stays
+  picture(400);
+  assert.deepEqual(notes().map((x) => x.colour), ['--rh', '--lh']);
+  view.add([{ midi: 72, start: 3, end: 4 }]);
+  assert.equal(view.notes, 3, 'struck again when it ends');
+  view.begin(new Float32Array(1000).fill(0.3), 100); // the singer was taken out
   assert.equal(view.notes, 0);
   view.end();
   assert.equal(canvas.hidden, true);

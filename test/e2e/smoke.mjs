@@ -89,6 +89,28 @@ async function part(name, base, run) {
   }
 }
 
+/** Looks again and again at the picture of the song that is listened to. window.seen: what is said meanwhile, and how many points are brass (the sound), blue and violet (notes). */
+const lookAtListening = (page) => page.evaluate(() => {
+  window.seen = [];
+  const canvas = document.querySelector('#tx-listening');
+  const look = () => {
+    if (!canvas.hidden && canvas.width) {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      const n = { brass: 0, blue: 0, violet: 0 };
+      for (let i = 0; i < data.length; i += 12) { // every third point
+        if (data[i + 3] < 60) continue;
+        const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+        if (r > b + 30) n.brass++;
+        else if (b > r + 60 && g > r + 40) n.blue++;
+        else if (b > g + 50) n.violet++;
+      }
+      window.seen.push({ ...n, text: document.querySelector('#tx-status-text').textContent, bar: document.querySelector('#tx-progress').checkVisibility() });
+    }
+    setTimeout(look, 120);
+  };
+  look();
+});
+
 /** Dm9 G13 Cmaj9 with a tune, played on the recorded piano of the site: what the full model takes for a piano. */
 async function uploadPiano(page) {
   await page.evaluate(async () => {
@@ -1031,28 +1053,10 @@ const PARTS = {
       await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
       check(await page.isHidden('#tx-listening'), 'nothing to see before there is a song');
       await page.evaluate(() => {
-        window.seen = [];
         window.written = 0;
-        const score = document.querySelector('#tx-score');
-        score.addEventListener('animationstart', (e) => e.animationName === 'write' && window.written++);
-        const canvas = document.querySelector('#tx-listening');
-        const look = () => {
-          if (!canvas.hidden && canvas.width) {
-            const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-            const n = { blue: 0, violet: 0, brass: 0 };
-            for (let i = 0; i < data.length; i += 4) {
-              const [r, g, b, a] = data.slice(i, i + 4);
-              if (a < 60) continue;
-              if (r > b + 30) n.brass++;
-              else if (b > r + 60 && g > r + 40) n.blue++;
-              else if (b > g + 50) n.violet++;
-            }
-            window.seen.push({ ...n, percent: Number(/(\d+)%/.exec(document.querySelector('#tx-status-text').textContent)?.[1] ?? 0), bar: document.querySelector('#tx-progress').checkVisibility() });
-          }
-          setTimeout(look, 60);
-        };
-        look();
+        document.querySelector('#tx-score').addEventListener('animationstart', (e) => e.animationName === 'write' && window.written++);
       });
+      await lookAtListening(page);
       await uploadPiano(page);
       await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: MINUTE });
       return page.evaluate(() => window.seen);
@@ -1233,6 +1237,7 @@ const PARTS = {
         const status = document.querySelector('#tx-status-text');
         new MutationObserver(() => window.said.add(status.textContent.replace(/ \d+%$/, ''))).observe(status, { childList: true, characterData: true, subtree: true });
       });
+      await lookAtListening(page);
       await page.setInputFiles('#tx-file', join(FIXTURES, file));
       await page.waitForFunction((e) => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score-area').dataset.ear === e && document.querySelector('#tx-status').hidden, ear, { timeout: TIMEOUT });
       const xml = await page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
@@ -1242,6 +1247,8 @@ const PARTS = {
         strikes: (xml.match(/<note>(?:(?!<\/note>).)*<pitch>(?:(?!<\/note>).)*/gs) ?? []).filter((x) => !x.includes('<tie type="stop"')).length,
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
         again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
+        // The most notes in the picture while something was said; not the first look, it may still show what was before.
+        seen: Object.fromEntries(await page.evaluate(() => ['Finding notes', 'Taking the singing out', 'Listening once more'].map((said) => [said, window.seen.filter((x) => x.text.startsWith(said)).slice(1).map((x) => x.blue + x.violet)]))),
         parts: [...parts].sort().join(' '),
         page,
       };
@@ -1261,6 +1268,9 @@ const PARTS = {
     ]);
     const exact = await song('sung.wav', twice, { model: true, ear: 'close' }); // by itself: five networks run on the processor here
     check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
+    const looks = without.seen['Taking the singing out'];
+    check(looks.length > 0 && looks.every((n) => n === 0), `while the voice is taken out no note is in the picture (${looks.length} looks, at most ${Math.max(0, ...looks)} points)`);
+    check(Math.max(0, ...without.seen['Finding notes']) > 30, `and then the piano's (${Math.max(0, ...without.seen['Finding notes'])} points)`);
     check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
     check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
     check(without.parts === 'parts/rest voice-model', `the small ears listen to it twice, without the voice and without the band (${without.parts})`);

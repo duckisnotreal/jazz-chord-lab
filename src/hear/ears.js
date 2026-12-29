@@ -130,14 +130,14 @@ export const canFollow = () => Boolean(speed && speed.engine !== 'wasm' && speed
 export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds * BP_SR) / HOP / STEP + 1);
 
 /**
- * The close ear on a whole recording.
+ * The close ear on a whole recording. `onNotes` gets what it finds while it listens, for somebody who watches.
  * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[], sung:boolean}|null>} null when stopped, or when this does not
  *   sound like a piano to it (then the quick ear is better); pedal: when the right pedal is down; sung: somebody sings to it,
  *   which is not in the notes
  */
 export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
   await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
-  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, onNotes: (found) => again || onNotes(found.map(inTime)), again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
+  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, onNotes: (found) => onNotes(found.map(inTime)), again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
   const { notes, pedal = [], engine, seconds } = await listen(pcm, onProgress);
   if (!notes || shouldStop()) return null;
