@@ -554,7 +554,10 @@ const PARTS = {
       await jz.mouse.up();
     }
     check((await jz.evaluate(() => window.presses)) === 2, 'a press at the very edge of a button counts');
-    check((await jz.locator('.ring').count()) > 0, 'a ring goes out from the place that was pressed');
+    check((await jz.locator('.ring').count()) === 0, 'what makes no sound only sinks');
+    await jz.click('#jz-play-new');
+    check((await jz.locator('.ring').count()) > 0, 'a ring goes out from what makes a sound');
+    await jz.click('#jz-play-new'); // and stop
     await jz.waitForTimeout(900);
     check((await jz.locator('.ring').count()) === 0, 'and is taken away again');
     const marks = await jz.evaluate(() => {

@@ -336,8 +336,8 @@
 
       <div id="jz-result">
         <div class="jz-play">
-          <button id="jz-play-new" class="btn primary" type="button">&#9654; Play jazzier</button>
-          <button id="jz-play-old" class="btn" type="button">&#9654; Play original</button>
+          <button id="jz-play-new" class="btn primary" type="button" data-sounds>&#9654; Play jazzier</button>
+          <button id="jz-play-old" class="btn" type="button" data-sounds>&#9654; Play original</button>
           <button id="jz-copy" class="btn" type="button">Copy chords</button>
           <a id="jz-band" class="btn" href="#band">Play with a band</a>
           <span id="jz-copied" class="muted" role="status"></span>
@@ -428,8 +428,8 @@
           <p id="ear-level-name" class="eyebrow"></p>
           <p id="ear-prompt" class="ear-prompt">Press Play to hear a chord.</p>
           <div class="ear-controls">
-            <button id="ear-play" class="btn primary big" type="button">Play</button>
-            <button id="ear-replay" class="btn" type="button" disabled>Replay</button>
+            <button id="ear-play" class="btn primary big" type="button" data-sounds>Play</button>
+            <button id="ear-replay" class="btn" type="button" data-sounds disabled>Replay</button>
           </div>
           <div id="ear-choices" class="ear-choices" role="group" aria-label="Answers"></div>
           <div id="ear-notes-bar" class="ear-notes-bar" hidden>
@@ -441,7 +441,7 @@
           <div id="ear-feedback" class="ear-feedback" role="status" aria-live="polite" hidden>
             <p id="ear-result" class="ear-result"></p>
             <p id="ear-detail" class="ear-detail"></p>
-            <button id="ear-next" class="btn primary" type="button">Next</button>
+            <button id="ear-next" class="btn primary" type="button" data-sounds>Next</button>
           </div>
           <p class="muted small ear-keys">Keyboard: Space replays, 1&ndash;4 pick an answer.</p>
         </div>
