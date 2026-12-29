@@ -24,6 +24,7 @@ import { tappedBeats } from '../analysis/tapped.js';
 import { createBarFix } from './bar-fix.js';
 import { createTapAlong } from './tap-along.js';
 import { createCompare } from './compare.js';
+import { createListening } from './listening.js';
 import { createPractice } from './practice.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
@@ -218,12 +219,17 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
 
   // --- What the page is about now --------------------------------------------
   // start: choose a song; busy: it is worked on; done. `results`: there is something to show.
+  const listening = createListening($('tx-listening'));
+  $('tx-score').addEventListener('animationend', () => delete $('tx-score').dataset.fresh);
   const setStage = (stage) => {
     root.dataset.stage = stage;
+    if (stage !== 'busy') listening.end();
     ui.cancel.textContent = state.arr ? 'Keep this version' : 'Cancel';
   };
   const showResults = (on) => {
+    if (on && root.dataset.results !== 'true') $('tx-score').dataset.fresh = 'true'; // it is written before one's eyes, once
     root.dataset.results = String(on);
+    if (on) listening.end();
   };
   const setSong = (name, seconds = 0) => {
     ui.songName.textContent = name;
@@ -795,6 +801,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       }
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
+      if (!state.cache?.notes.length) listening.begin(pcm22, BP_SR);
       let shown = false;
       const show = async (heard, close, { second, pedal, singer = singerNotes(tuneLine, tune) } = {}) => {
         const notes = withoutTune(heard, tuneLine, tune);
@@ -819,9 +826,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         detectNotes(
           pcm,
           (f) => {
-            if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+            if (stale()) return;
+            setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+            listening.to(f);
           },
-          { shouldStop: () => stale() || Boolean(singer?.surely), tune, onLines: singer?.take },
+          { onNotes: (found) => !stale() && listening.add(found), shouldStop: () => stale() || Boolean(singer?.surely), tune, onLines: singer?.take },
         ),
       );
       /** @returns {Promise<boolean>} whether it had to find out what is left without a singer: until then `sound` is null */
@@ -852,7 +861,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       const onItsWay = (f, left) => {
         if (stale() || state.retry) return; // an error with its Try again button stays
         const percent = `${Math.round(f * 100)}%`;
-        if (!state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        if (!state.cache?.notes.length) {
+          listening.to(f);
+          return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        }
         setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
       };
       /**
@@ -1000,6 +1012,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         exclusive,
         shouldStop: stale,
         onProgress: progress,
+        onNotes: (found) => !stale() && listening.add(found),
         onVoice: (f) => !stale() && !state.retry && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 100 }),
         onAgain: (f) => !stale() && !state.retry && setStatus(`Listening once more without the singing ${Math.round(f * 100)}%`, { progress: f * 100 }),
       }).catch((err) => {

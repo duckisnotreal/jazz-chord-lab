@@ -88,7 +88,7 @@ export function createPractice($, { stage, pause, mark }) {
     if (player.view && calm.matches) view.t = Math.floor(view.t / view.beat) * view.beat; // from beat to beat instead of gliding
     fall.draw(view);
     if (player.playing) keyboard.bring(comingKeys(view.rounds, view.t, SOON));
-    if (player.playing || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);
+    if (player.playing || fall.moving || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);
   };
 
   const player = createPracticePlayer(stage, {
@@ -104,6 +104,7 @@ export function createPractice($, { stage, pause, mark }) {
     },
   });
 
+  let just = -1; // the stage that was done a moment ago
   const showPart = () => {
     const part = parts[at];
     for (const [i, button] of [...ui.parts.children].entries()) {
@@ -124,6 +125,7 @@ export function createPractice($, { stage, pause, mark }) {
       const known = done.has(i) || learned.has(part);
       button.classList.toggle('known', known);
       button.setAttribute('aria-pressed', String(known));
+      if (i === just) button.classList.add('just');
       if (i === place) button.setAttribute('aria-current', 'step');
       button.addEventListener('click', () => {
         goTo(i);
@@ -132,6 +134,7 @@ export function createPractice($, { stage, pause, mark }) {
       li.append(button);
       return li;
     }));
+    just = -1;
     mark(now().from, 'bring');
   };
   /** One stage of the way: it chooses the hand and the speed. */
@@ -150,12 +153,13 @@ export function createPractice($, { stage, pause, mark }) {
   };
   /** This can be played: on to what comes next. */
   const gotIt = () => {
-    if (place >= 0) done.add(place);
+    if (place >= 0) done.add((just = place));
     const next = path.findIndex((_, i) => !done.has(i));
     if (place >= 0 && next >= 0) {
       goTo(next);
       return settle();
     }
+    just = -1;
     learned.set(parts[at], true);
     const left = parts.findIndex((p) => !learned.has(p));
     if (left >= 0) {
@@ -196,7 +200,10 @@ export function createPractice($, { stage, pause, mark }) {
     if (!waiter.step) return beginSteps();
     const { step } = waiter;
     const what = waiter.press(midi);
-    if (what === 'next') return showStep();
+    if (what === 'next') {
+      fall.hit(step.keys);
+      return showStep();
+    }
     // The keys that are still missing, and for a moment the wrong one.
     const missing = new Set(waiter.missing);
     const rest = step.keys.map((k) => ({ ...k, amp: missing.has(k.midi) ? 1 : 0.35 }));

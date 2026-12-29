@@ -16,6 +16,7 @@ const ONSET_THRESH = 0.5;
 const FRAME_THRESH = 0.3;
 /** Minimum note length 0.11 s in model frames (Basic Pitch drops notes of <= this many frames). */
 export const MIN_NOTE_FRAMES = Math.round(0.11 * FPS);
+const BACK = 90; // frames, about 1 s: a note may have begun before the last ones
 const DEDUPE_SEC = 0.05;
 const CHUNK_SEC = 30;
 const CHUNK_OVERLAP = 2;
@@ -177,7 +178,9 @@ function aborted() {
  * @param {Float32Array} pcm22k
  * @param {(f:number)=>void} [onProgress] fraction 0..1
  * `opts.onLines` gets the tones that the model follows, on three lines for each key, stretch by stretch (hear/singing.js).
- * @param {{shouldStop?:()=>boolean, engine?:any, tune?:number, onLines?:(rows:number[][])=>void}} [opts]
+ * `opts.onNotes` gets what was found every few seconds, for somebody who watches: a note may come again, and longer. The list
+ * that is returned is the one to work with.
+ * @param {{shouldStop?:()=>boolean, engine?:any, tune?:number, onLines?:(rows:number[][])=>void, onNotes?:(notes:Note[])=>void}} [opts]
  * @returns {Promise<Note[]>}
  */
 export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
@@ -198,6 +201,14 @@ export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
     const slice = tune === 1 ? heard : retune(heard, tune);
     const frames = [];
     const onsets = [];
+    let told = 0; // frames
+    const tell = (offset) => {
+      const from = Math.max(0, told - BACK);
+      told = frames.length;
+      const found = outputToNotesPoly(frames.slice(from), onsets.slice(from), ONSET_THRESH, FRAME_THRESH, MIN_NOTE_FRAMES);
+      const events = noteFramesToTime(found.map((x) => ({ ...x, startFrame: x.startFrame + from })));
+      opts.onNotes(eventsToNotes(events).map((x) => ({ ...x, start: x.start / tune + offset, end: x.end / tune + offset })));
+    };
     // Basic Pitch does not dispose its tensors; scope each chunk so long files don't leak.
     tf.engine().startScope();
     try {
@@ -207,6 +218,7 @@ export async function detectNotes(pcm22k, onProgress = () => {}, opts = {}) {
           frames.push(...f);
           onsets.push(...o);
           opts.onLines?.(lines);
+          if (opts.onNotes) tell(start);
         },
         (p) => onProgress((k + p) / chunks.length),
       );

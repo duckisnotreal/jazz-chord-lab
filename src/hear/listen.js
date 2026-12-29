@@ -12,7 +12,7 @@ const createAsker = (url) => {
    * One job for the worker. `transfer` = buffers it may take over. patience: seconds in sight without a word from it, after
    * which it is closed; an engine that never answers would hold up this song and all later ones.
    */
-  const ask = (message, transfer = [], { onProgress = () => {}, onLoading = () => {}, shouldStop = null, patience = Infinity } = {}) => new Promise((resolve, reject) => {
+  const ask = (message, transfer = [], { onProgress = () => {}, onLoading = () => {}, onNotes = () => {}, shouldStop = null, patience = Infinity } = {}) => new Promise((resolve, reject) => {
     worker ??= new Worker(url, { type: 'module' });
     const w = worker;
     const id = ++jobs;
@@ -38,6 +38,7 @@ const createAsker = (url) => {
       if (data.id !== id) return;
       if (data.loading !== undefined) onLoading(data.loading);
       else if (data.progress !== undefined) onProgress(data.progress);
+      else if (data.notes) onNotes(data.notes);
       else if (data.error) done(reject, Object.assign(new Error(data.error), { unable: data.unable }));
       else done(resolve, { ...data.done, engine: data.engine });
     };

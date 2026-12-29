@@ -135,9 +135,9 @@ export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds
  *   sound like a piano to it (then the quick ear is better); pedal: when the right pedal is down; sung: somebody sings to it,
  *   which is not in the notes
  */
-export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
+export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
   await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
-  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
+  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, onNotes: (found) => again || onNotes(found.map(inTime)), again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
   const { notes, pedal = [], engine, seconds } = await listen(pcm, onProgress);
   if (!notes || shouldStop()) return null;

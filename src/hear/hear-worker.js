@@ -215,7 +215,7 @@ const jobs = {
     const all = await withEngine(post, engine, async (listener) => {
       const helpers = current.engine === 'wasm' && pcm.length > PIECE * HOP ? callHelpers(pcm) : null;
       try {
-        return await listener.listen(pcm, { heard, helpers: helpers?.hear, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), shouldStop: () => id <= stopped });
+        return await listener.listen(pcm, { heard, helpers: helpers?.hear, onPiece: (s) => took.push(s), onProgress: (f) => post({ progress: f }), onNotes: (notes) => post({ notes }), shouldStop: () => id <= stopped });
       } finally {
         helpers?.close();
       }

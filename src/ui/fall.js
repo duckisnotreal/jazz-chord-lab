@@ -5,6 +5,7 @@ import { keySpan } from './keyboard.js';
 export const LOOK = 3; // s that are in sight
 const ROUND = 4; // px
 const LEAST = 7; // px: a short note is still seen
+const HIT = 420; // ms that a string is seen to swing after its key was right
 const NAMED = 15; // px: a note this wide and high carries its name
 
 /** @param {HTMLElement} el the container of the keyboard; the canvas goes above the keys @param {{low:number, high:number, nameOf:(midi:number)=>string}} range nameOf: without
@@ -19,6 +20,7 @@ export function createFall(el, { low, high, nameOf }) {
   const style = getComputedStyle(el);
   const [right, left] = ['--rh', '--lh'].map((name) => style.getPropertyValue(name).trim());
   let last = null;
+  let hits = []; // {midi, cls, since}
 
   const draw = (view) => {
     last = view;
@@ -58,6 +60,23 @@ export function createFall(el, { low, high, nameOf }) {
         pen.fillText(nameOf(x.midi), (from + width / 2) * w, bottom - 4);
       }
     }
+    // A key that was right: its string swings, wide at first and then less, as strings do.
+    const now = performance.now();
+    hits = hits.filter((x) => now - x.since < HIT);
+    for (const x of hits) {
+      const age = (now - x.since) / HIT;
+      const { left: from, width } = keySpan(x.midi, low, high);
+      const middle = (from + width / 2) * w;
+      const swing = 5 * (1 - age) ** 2 * Math.sin(age * 34);
+      pen.globalAlpha = 1 - age;
+      pen.strokeStyle = x.cls === 'lh' ? left : right;
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.moveTo(middle, h);
+      pen.quadraticCurveTo(middle + swing * 2, h / 2, middle, 0);
+      pen.stroke();
+      pen.globalAlpha = 1;
+    }
     const count = view.counting ? countOf(view.t, view.beat, view.rounds[0].fall.perBar) : null;
     if (count) {
       pen.font = '300 56px Anybody, "Be Vietnam Pro", system-ui, sans-serif';
@@ -67,5 +86,17 @@ export function createFall(el, { low, high, nameOf }) {
   };
   const size = new ResizeObserver(() => draw(last));
   size.observe(canvas);
-  return { draw, close: () => size.disconnect() };
+  return {
+    draw,
+    /** These keys were right. @param {{midi:number, cls?:string}[]} keys */
+    hit(keys) {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      hits.push(...keys.map(({ midi, cls }) => ({ midi, cls, since: performance.now() })));
+    },
+    /** Whether something still moves by itself. */
+    get moving() {
+      return hits.length > 0;
+    },
+    close: () => size.disconnect(),
+  };
 }
