@@ -2,6 +2,7 @@
 // of any phone. It keeps what it heard until the quick ear is ready too. When
 // somebody sings, it takes the voice and the band out of the recording first.
 import { cleanNotes } from '../analysis/clean.js';
+import { strikesOf } from '../practice/by-ear.js';
 import { agreement } from './agree.js';
 import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes, weighed, weighedLeft } from './judge.js';
@@ -71,6 +72,11 @@ const jobs = {
     if (!heard) return { heard: null };
     last = { id, heard, tune };
     return { heard: id };
+  },
+  /** The keys that are struck in a short stretch of sound, for somebody who practises. */
+  async strikes({ pcm }) {
+    const { ear } = await getModel(() => {});
+    return { strikes: strikesOf(await ear.listen(toPocketRate(pcm, SR, 1))) };
   },
   /** What is left of a recording. @param {{way:keyof typeof WAYS}} job */
   async separate({ id, pcm, way }, post) {

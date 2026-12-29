@@ -95,6 +95,10 @@ export function createWaiter(steps) {
     get step() {
       return steps[k] ?? null;
     },
+    /** The keys of the step after it. */
+    get soon() {
+      return (steps[k + 1]?.keys ?? []).map((x) => x.midi);
+    },
     /** How many of how many are done. */
     get done() {
       return k;

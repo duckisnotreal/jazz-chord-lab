@@ -178,7 +178,8 @@ async function capture(tab, onPcm, env) {
  * echo cancelling would remove the music the phone itself plays. Call it
  * inside the click.
  * @param {(chunk:Float32Array, sr:number)=>void} onPcm
- * @param {{nav?:any, AudioContext?:any, AudioWorkletNode?:any, resumeMs?:number}} [env] browser objects (for tests)
+ * @param {{chunk?:number, nav?:any, AudioContext?:any, AudioWorkletNode?:any, resumeMs?:number}} [env] chunk: s of sound at a time;
+ *   browser objects (for tests)
  * @returns {Promise<{stop:()=>void, ended:Promise<void>}>}
  */
 export async function openMicrophone(onPcm, env = {}) {
@@ -216,7 +217,7 @@ async function tapStream(stream, ctx, onPcm, env) {
     source = ctx.createMediaStreamSource(stream);
     tap = new Worklet(ctx, 'pcm-tap', {
       numberOfOutputs: 1,
-      processorOptions: { chunk: Math.round(ctx.sampleRate * CHUNK_SEC) },
+      processorOptions: { chunk: Math.round(ctx.sampleRate * (env.chunk ?? CHUNK_SEC)) },
     });
     // A silent path to the destination keeps the worklet pulled (no echo:
     // the tab itself still plays its sound).

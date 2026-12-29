@@ -23,8 +23,17 @@ export function tabFromHash(hash) {
   return TABS.includes(name) ? name : 'transcribe';
 }
 
+const ARRIVE = 400; // ms, longer than the movement in styles.css
+let arrived = 0;
 function showTab(name) {
   const before = document.querySelector('[data-tab][aria-current]');
+  const way = before ? TABS.indexOf(name) - TABS.indexOf(before.dataset.tab) : 0;
+  if (way) {
+    const main = document.querySelector('main');
+    main.dataset.from = way > 0 ? 'right' : 'left';
+    clearTimeout(arrived);
+    arrived = setTimeout(() => delete main.dataset.from, ARRIVE); // what comes later on this page does not come from the side
+  }
   for (const t of TABS) {
     const section = document.getElementById(t);
     if (section) section.hidden = t !== name;

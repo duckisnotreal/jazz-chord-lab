@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests, pocketStrikes } from './listen.js';
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 import { singerNotes } from './sung-notes.js';
@@ -130,14 +130,14 @@ export const canFollow = () => Boolean(speed && speed.engine !== 'wasm' && speed
 export const timeFor = (seconds, { seconds: each }) => each * Math.ceil((seconds * BP_SR) / HOP / STEP + 1);
 
 /**
- * The close ear on a whole recording.
+ * The close ear on a whole recording. `onNotes` gets what it finds while it listens, for somebody who watches.
  * @returns {Promise<{notes:Note[], pedal:{start:number, end:number}[], sung:boolean}|null>} null when stopped, or when this does not
  *   sound like a piano to it (then the quick ear is better); pedal: when the right pedal is down; sung: somebody sings to it,
  *   which is not in the notes
  */
-export async function hearClosely(pcm, tune, { onProgress, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
+export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, onVoice = () => {}, onAgain = () => {}, shouldStop, exclusive }) {
   await warmUp(); // on a phone it may have been closed since: it is tried out again, or one hiccup would count as "cannot do it"
-  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
+  const listen = (sound, on, again) => guarded(() => hearPiano(tune === 1 ? sound : retune(sound, tune), { onProgress: on, onNotes: (found) => onNotes(found.map(inTime)), again, shouldStop, phone: isPhone(), patience: patience() })).catch(noticeUnable);
   const inTime = (x) => ({ ...x, start: x.start / tune, end: x.end / tune });
   const { notes, pedal = [], engine, seconds } = await listen(pcm, onProgress);
   if (!notes || shouldStop()) return null;
@@ -194,6 +194,9 @@ export function warmPocket(onLoading = () => {}) {
   pocket.catch(() => (pocket = null)).finally(() => pocketLoading.clear());
   return pocket;
 }
+
+/** The keys that are struck in a short stretch of sound; warmPocket() comes first. @param {Float32Array} pcm at BP_SR */
+export const hearKeys = (pcm) => guards.pocket.run(() => pocketStrikes(pcm)).then((x) => x.strikes);
 
 /**
  * The recording without the singer.

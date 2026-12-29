@@ -149,15 +149,21 @@ export function createListener(tf, w, opts) {
     },
     /**
      * @param {Float32Array} pcm mono at HEAR_SR, tuned to A = 440 Hz
-     * @param {Parameters<typeof hearAll>[2] & {helpers?:((k:number)=>Promise<any>)[]}} [opts] onPiece: a piece with sound was heard, and
-     *   how long that took; helpers: they hear pieces of the same recording at the same time
+     * @param {Parameters<typeof hearAll>[2] & {helpers?:((k:number)=>Promise<any>)[], onNotes?:(notes:import('../music/theory.js').Note[])=>void}} [opts] onPiece: a piece with sound was heard, and
+     *   how long that took; helpers: they hear pieces of the same recording at the same time; onNotes: what one piece says, for somebody
+     *   who watches: the next piece may know better
      * @returns {Promise<{notes:import('../music/theory.js').Note[], pedal:{start:number, end:number}[]}|null>} null when
      *   stopped; pedal: when the right pedal is down, s
      */
     async listen(pcm, opts = {}) {
       const plan = planPieces(pcm.length);
       const hear = (k) => hearPiece(pcm, plan[k], opts.shouldStop ?? (() => false));
-      const pieces = await (opts.helpers?.length ? hearTogether(plan.length, [hear, ...opts.helpers], opts) : hearAll(plan.length, hear, opts));
+      const told = (listen) => (opts.onNotes ? async (k) => {
+        const piece = await listen(k);
+        if (piece) opts.onNotes(settle([piece], PIECE, pcm.length / HOP));
+        return piece;
+      } : listen);
+      const pieces = await (opts.helpers?.length ? hearTogether(plan.length, [hear, ...opts.helpers].map(told), opts) : hearAll(plan.length, told(hear), opts));
       if (!pieces) return null;
       const loud = pieces.filter(Boolean);
       return { notes: settle(loud, PIECE, pcm.length / HOP), pedal: settlePedal(loud, PIECE) };

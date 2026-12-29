@@ -89,6 +89,28 @@ async function part(name, base, run) {
   }
 }
 
+/** Looks again and again at the picture of the song that is listened to. window.seen: what is said meanwhile, and how many points are brass (the sound), blue and violet (notes). */
+const lookAtListening = (page) => page.evaluate(() => {
+  window.seen = [];
+  const canvas = document.querySelector('#tx-listening');
+  const look = () => {
+    if (!canvas.hidden && canvas.width) {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      const n = { brass: 0, blue: 0, violet: 0 };
+      for (let i = 0; i < data.length; i += 12) { // every third point
+        if (data[i + 3] < 60) continue;
+        const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+        if (r > b + 30) n.brass++;
+        else if (b > r + 60 && g > r + 40) n.blue++;
+        else if (b > g + 50) n.violet++;
+      }
+      window.seen.push({ ...n, text: document.querySelector('#tx-status-text').textContent, bar: document.querySelector('#tx-progress').checkVisibility() });
+    }
+    setTimeout(look, 120);
+  };
+  look();
+});
+
 /** Dm9 G13 Cmaj9 with a tune, played on the recorded piano of the site: what the full model takes for a piano. */
 async function uploadPiano(page) {
   await page.evaluate(async () => {
@@ -532,7 +554,10 @@ const PARTS = {
       await jz.mouse.up();
     }
     check((await jz.evaluate(() => window.presses)) === 2, 'a press at the very edge of a button counts');
-    check((await jz.locator('.ring').count()) > 0, 'a ring goes out from the place that was pressed');
+    check((await jz.locator('.ring').count()) === 0, 'what makes no sound only sinks');
+    await jz.click('#jz-play-new');
+    check((await jz.locator('.ring').count()) > 0, 'a ring goes out from what makes a sound');
+    await jz.click('#jz-play-new'); // and stop
     await jz.waitForTimeout(900);
     check((await jz.locator('.ring').count()) === 0, 'and is taken away again');
     const marks = await jz.evaluate(() => {
@@ -951,6 +976,11 @@ const PARTS = {
       await page.setViewportSize({ width, height: 640 });
       const cut = await page.$$eval('#tx-learn-path button, #tx-learn .btn, #tx-learn .jz-seg label, #tx-learn select', (els) => els.filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map((e) => e.textContent.trim().slice(0, 12)));
       check(cut.length === 0, `every button can be read at ${width} px${cut.length ? ` (${cut})` : ''}`);
+      const long = await page.$eval('#tx-learn-ear-word', (el) => ['Nghe tôi đàn', 'Đang tải 100%', 'Chờ một chút', 'Listen to me', 'Loading 100%'].filter((word) => {
+        el.textContent = word;
+        return [...el.closest('.tx-learn-main').querySelectorAll('.btn')].some((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth || e.offsetHeight > 52));
+      }));
+      check(long.length === 0, `and whatever the microphone says${long.length ? ` (${long})` : ''}`);
     }
     await page.setViewportSize(usual);
     await page.click('#tx-learn-parts button');
@@ -1019,6 +1049,131 @@ const PARTS = {
     check(workers.size === 1, 'one worker: a phone has no room for helpers');
   },
 
+  /** While the site listens one sees the song and the notes in it; what moves, moves once and for a reason, and not for those who want it calm. */
+  async listening({ base, open, check, say }) {
+    const watch = async (page) => {
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+      check(await page.isHidden('#tx-listening'), 'nothing to see before there is a song');
+      await page.evaluate(() => {
+        window.written = 0;
+        document.querySelector('#tx-score').addEventListener('animationstart', (e) => e.animationName === 'write' && window.written++);
+      });
+      await lookAtListening(page);
+      await uploadPiano(page);
+      await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: MINUTE });
+      return page.evaluate(() => window.seen);
+    };
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } });
+    const seen = await watch(page);
+    const most = (of) => Math.max(0, ...seen.map((x) => x[of]));
+    say(`${seen.length} looks: ${most('brass')} points of sound, ${most('blue')} of the right hand, ${most('violet')} of the left`);
+    check(most('brass') > 200, 'the sound of the song is seen');
+    check(most('blue') > 30 && most('violet') > 30, 'and the notes of both hands in it');
+    check(seen.every((x) => !x.bar), 'no second bar for the same thing');
+    check(await page.isHidden('#tx-listening'), 'the sheet takes its place');
+    await page.waitForFunction(() => window.written && !document.querySelector('#tx-score').dataset.fresh);
+    const lines = await page.$$eval('#tx-score svg', (els) => els.length);
+    await page.click('.jz-seg label:has([value="easy"])');
+    await page.waitForTimeout(700);
+    check((await page.evaluate(() => window.written)) === lines, 'the sheet is written once, not at every change');
+    // Tabs: from the side where they lie, and nothing afterwards.
+    await page.evaluate(() => {
+      window.ways = [];
+      const main = document.querySelector('main');
+      new MutationObserver(() => main.dataset.from && window.ways.push(`${main.dataset.from} ${document.documentElement.scrollWidth - innerWidth}`)).observe(main, { attributeFilter: ['data-from'] });
+    });
+    const way = () => page.waitForFunction(() => window.ways.shift()).then((x) => x.jsonValue());
+    await page.click('[data-tab="band"]');
+    check((await way()) === 'right 0', 'Band comes from the right, and makes the page no wider');
+    await page.waitForFunction(() => !document.querySelector('main').dataset.from);
+    await page.click('[data-tab="chords"]');
+    check((await way()) === 'left 0', 'Chords from the left');
+    // Calm.
+    const calm = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined, reducedMotion: 'reduce' } });
+    await watch(calm);
+    await calm.click('[data-tab="band"]');
+    check((await calm.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length + window.written)) === 0, 'nothing moves for those who want it calm');
+  },
+
+  /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */
+  async byear({ base, open, check, say }) {
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (window.noMicrophone) throw new DOMException('no', 'NotAllowedError');
+        const { createMix, loadSounds, strike } = await import('/src/band/player.js');
+        const ctx = new AudioContext();
+        const room = ctx.createMediaStreamDestination();
+        const hiss = ctx.createBufferSource(); // no room is silent
+        hiss.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        hiss.buffer.getChannelData(0).forEach((_, i, all) => (all[i] = (Math.random() - 0.5) * 0.002));
+        hiss.loop = true;
+        hiss.connect(room);
+        hiss.start();
+        const piano = await loadSounds(ctx, 'piano');
+        const mix = createMix(new Proxy(ctx, { get: (c, k) => (k === 'destination' ? room : typeof c[k] === 'function' ? c[k].bind(c) : c[k]) }));
+        window.playKeys = (midis) => midis.forEach((midi) => strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.6 }, ctx.currentTime + 0.02, 0.7));
+        window.stillOpen = () => room.stream.getAudioTracks().some((t) => t.readyState === 'live');
+        return room.stream;
+      };
+    });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.click('#tx-learn-open');
+    check(await page.isHidden('#tx-learn-ear'), 'while the page plays it does not listen');
+    await page.click('#tx-learn label:has([value="steps"])');
+    const said = () => page.textContent('#tx-learn-say');
+    check((await said()) === 'Keys: F\u266F5', `the first key (${await said()})`);
+    await page.click('#tx-learn-ear');
+    await page.waitForSelector('#tx-learn-ear[data-state="on"]', { timeout: MINUTE });
+    check((await page.innerText('#tx-learn-ear')).trim() === 'Listening', 'the microphone is on, and the page says so');
+    const press = async (midis, wait = 1200) => {
+      const began = Date.now();
+      const before = await said();
+      await page.evaluate((m) => window.playKeys(m), midis);
+      await page.waitForFunction((b) => document.querySelector('#tx-learn-say').textContent !== b, before, { timeout: wait * SLOW }).catch(() => {});
+      return Date.now() - began;
+    };
+    await page.waitForTimeout(400);
+    const took = await press([78], 5000);
+    check((await said()) === 'Keys: E5', `the right key was heard, and it goes on (${await said()})`);
+    say(`after ${took} ms`);
+    await press([75], 2500);
+    check((await said()) === 'Keys: E5', 'a wrong key next to it does not');
+    const names = [];
+    for (const midi of [76, 74, 73, 71]) {
+      await page.waitForTimeout(500);
+      await press([midi], 5000);
+      names.push((await said()).replace('Keys: ', ''));
+    }
+    check(names.join(' ') === 'D5 C\u266F5 B4 A4', `key after key, spelled as in D major (${names.join(' ')})`);
+    // Both hands: a chord.
+    await page.click('#tx-learn-path li:nth-child(3) button');
+    const chord = await page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => Number(e.dataset.midi)));
+    await page.waitForTimeout(600);
+    await press(chord.slice(0, 1), 2000);
+    const half = await page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => `${e.dataset.midi}:${e.style.getPropertyValue('--amp')}`).join(' '));
+    check(chord.length === 2 && half === `${chord[0]}:0.35 ${chord[1]}:1.00`, `one key of two: it shows which one is missing (${chord}: ${half}, ${await said()})`);
+    const first = await said();
+    await page.waitForTimeout(400);
+    await press(chord.slice(1), 5000);
+    check((await said()) !== first, 'and goes on when that one comes');
+    // Its own piano is not somebody playing.
+    const own = await said();
+    await page.click('#tx-learn-next');
+    check((await said()) !== own, 'the button still goes on');
+    await page.click('#tx-learn label:has([value="play"])');
+    check(!(await page.evaluate(() => window.stillOpen())), 'the microphone is off as soon as the page plays');
+    await page.click('#tx-learn label:has([value="steps"])');
+    await page.evaluate(() => (window.noMicrophone = true));
+    await page.click('#tx-learn-ear');
+    await page.waitForFunction(() => /microphone is blocked/.test(document.querySelector('#tx-learn-say').textContent));
+    check((await page.getAttribute('#tx-learn-ear', 'data-state')) === 'off', 'a blocked microphone is said, and nothing hangs');
+  },
+
   /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
   async layout({ base, open, check }) {
     const song = async (page) => {
@@ -1056,6 +1211,7 @@ const PARTS = {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
           await phone.tap(`[data-tab="${tab}"]`);
+          await phone.waitForFunction((t) => !document.getElementById(t).hidden && !document.querySelector('main').dataset.from, tab); // it comes from the side
           await phone.waitForSelector(`#${tab}:not([hidden])`);
           const bad = await outside(phone);
           check(bad.length === 0, `${language}, ${width} px, ${tab}: nothing sticks out${bad.length ? ` (${bad})` : ''}`);
@@ -1084,6 +1240,7 @@ const PARTS = {
         const status = document.querySelector('#tx-status-text');
         new MutationObserver(() => window.said.add(status.textContent.replace(/ \d+%$/, ''))).observe(status, { childList: true, characterData: true, subtree: true });
       });
+      await lookAtListening(page);
       await page.setInputFiles('#tx-file', join(FIXTURES, file));
       await page.waitForFunction((e) => document.querySelector('#transcribe').dataset.stage === 'done' && document.querySelector('#tx-score-area').dataset.ear === e && document.querySelector('#tx-status').hidden, ear, { timeout: TIMEOUT });
       const xml = await page.$eval('#tx-dl-xml', async (link) => (await fetch(link.href)).text());
@@ -1093,6 +1250,8 @@ const PARTS = {
         strikes: (xml.match(/<note>(?:(?!<\/note>).)*<pitch>(?:(?!<\/note>).)*/gs) ?? []).filter((x) => !x.includes('<tie type="stop"')).length,
         out: await page.evaluate(() => window.said.has('Taking the singing out')),
         again: await page.evaluate(() => window.said.has('Listening once more without the singing')),
+        // The most notes in the picture while something was said; not the first look, it may still show what was before.
+        seen: Object.fromEntries(await page.evaluate(() => ['Finding notes', 'Taking the singing out', 'Listening once more'].map((said) => [said, window.seen.filter((x) => x.text.startsWith(said)).slice(1).map((x) => x.blue + x.violet)]))),
         parts: [...parts].sort().join(' '),
         page,
       };
@@ -1112,6 +1271,9 @@ const PARTS = {
     ]);
     const exact = await song('sung.wav', twice, { model: true, ear: 'close' }); // by itself: five networks run on the processor here
     check(without.out && without.ear.startsWith('Good version without the singing.'), `the voice is taken out (${without.ear})`);
+    const looks = without.seen['Taking the singing out'];
+    check(looks.length > 0 && looks.every((n) => n === 0), `while the voice is taken out no note is in the picture (${looks.length} looks, at most ${Math.max(0, ...looks)} points)`);
+    check(Math.max(0, ...without.seen['Finding notes']) > 30, `and then the piano's (${Math.max(0, ...without.seen['Finding notes'])} points)`);
     check(without.chords.startsWith('Dm9 G13 Cmaj9'), `the chords are right (${without.chords})`);
     check(without.strikes >= 30 && without.strikes <= 48, `${without.strikes} notes on the sheet; the piano plays 36`);
     check(without.parts === 'parts/rest voice-model', `the small ears listen to it twice, without the voice and without the band (${without.parts})`);

@@ -24,6 +24,7 @@ import { tappedBeats } from '../analysis/tapped.js';
 import { createBarFix } from './bar-fix.js';
 import { createTapAlong } from './tap-along.js';
 import { createCompare } from './compare.js';
+import { createListening } from './listening.js';
 import { createPractice } from './practice.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
@@ -218,12 +219,17 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
 
   // --- What the page is about now --------------------------------------------
   // start: choose a song; busy: it is worked on; done. `results`: there is something to show.
+  const listening = createListening($('tx-listening'));
+  $('tx-score').addEventListener('animationend', () => delete $('tx-score').dataset.fresh);
   const setStage = (stage) => {
     root.dataset.stage = stage;
+    if (stage !== 'busy') listening.end();
     ui.cancel.textContent = state.arr ? 'Keep this version' : 'Cancel';
   };
   const showResults = (on) => {
+    if (on && root.dataset.results !== 'true') $('tx-score').dataset.fresh = 'true'; // it is written before one's eyes, once
     root.dataset.results = String(on);
+    if (on) listening.end();
   };
   const setSong = (name, seconds = 0) => {
     ui.songName.textContent = name;
@@ -624,7 +630,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     $('tx-score-heading').textContent = sheet.part ? PARTS[sheet.part].heading : 'Piano score';
     compare.show(sheet, cache.src, { ...mine, moved: heard() }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
     tellChords();
-    practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`);
+    practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`, sheet.key ?? arr.key);
     offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it
@@ -795,6 +801,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       }
       const tune = estimateTuning(pcm22, BP_SR);
       const src = { pcm: pcm22, sr: BP_SR, tune };
+      /** Only as long as there is no sheet: the sound that is listened to, and so far no note of it. */
+      const seeSound = (pcm) => !stale() && !state.cache?.notes.length && listening.begin(pcm, BP_SR);
+      seeSound(pcm22);
       let shown = false;
       const show = async (heard, close, { second, pedal, singer = singerNotes(tuneLine, tune) } = {}) => {
         const notes = withoutTune(heard, tuneLine, tune);
@@ -819,9 +828,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         detectNotes(
           pcm,
           (f) => {
-            if (!stale()) setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+            if (stale()) return;
+            setStatus(`Finding notes ${Math.round(f * 100)}%`, { progress: f * 80 });
+            listening.to(f);
           },
-          { shouldStop: () => stale() || Boolean(singer?.surely), tune, onLines: singer?.take },
+          { onNotes: (found) => !stale() && listening.add(found), shouldStop: () => stale() || Boolean(singer?.surely), tune, onLines: singer?.take },
         ),
       );
       /** @returns {Promise<boolean>} whether it had to find out what is left without a singer: until then `sound` is null */
@@ -834,12 +845,18 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         const sung = !stale() && singer.sings;
         if (sung) {
           sound = null;
+          seeSound(pcm22); // what was found is the singer's as well
           const left = await onlyInstruments(pcm22, {
             shouldStop: stale,
-            onProgress: (f) => !stale() && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 }),
+            onProgress: (f) => {
+              if (stale()) return;
+              setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 60 });
+              listening.to(f);
+            },
           }).catch(() => null); // then with it
           sound = left?.pcm ?? pcm22;
           tuneLine = left?.line ?? null;
+          seeSound(sound);
         }
         light = stale() || (heard && sound === pcm22) ? heard : await quickEar(sound);
         return sung;
@@ -852,7 +869,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       const onItsWay = (f, left) => {
         if (stale() || state.retry) return; // an error with its Try again button stays
         const percent = `${Math.round(f * 100)}%`;
-        if (!state.cache?.notes.length) return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        if (!state.cache?.notes.length) {
+          listening.to(f);
+          return setStatus(`Listening closely ${percent}`, { progress: 10 + f * 70 });
+        }
         setStatus(`This is a first version. A more exact one is on its way: ${percent}, about ${Math.max(1, Math.round(left))} min left`, { progress: f * 100 });
       };
       /**
@@ -865,7 +885,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         let done = null; // 0..1
         let began = 0;
         let starts;
-        let listening;
+        let begun;
         const say = () => {
           if (!light) return;
           if (done === null) loading();
@@ -873,7 +893,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         };
         const pocketEar = (pcm) => {
           [done, began] = [null, 0];
-          listening = new Promise((resolve) => (starts = resolve));
+          begun = new Promise((resolve) => (starts = resolve));
           const wanted = () => pcm === sound && !stale();
           return hearInPocket(pcm, tune, {
             left: pcm !== pcm22,
@@ -898,7 +918,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
           if (stale()) return;
           if (sung) pocket = pocketEar(sound); // it was stopped: once more, without the voice
           say();
-          await within(Promise.race([pocket, listening]), STARTS);
+          await within(Promise.race([pocket, begun]), STARTS);
           if ((done === null || (await within(pocket, ALMOST)) === undefined) && !stale()) {
             first = true;
             await show(light, false);
@@ -996,12 +1016,29 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         rescue = quickly().then(() => progress(0), () => {});
       }, STUCK);
       let failed = false;
+      let round = '';
+      /** Somebody sings: the notes of the first round are the singer's as well. */
+      const newRound = (name) => {
+        if (round !== name) seeSound(pcm22);
+        round = name;
+      };
       const close = await hearClosely(pcm22, tune, {
         exclusive,
         shouldStop: stale,
         onProgress: progress,
-        onVoice: (f) => !stale() && !state.retry && setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 100 }),
-        onAgain: (f) => !stale() && !state.retry && setStatus(`Listening once more without the singing ${Math.round(f * 100)}%`, { progress: f * 100 }),
+        onNotes: (found) => !stale() && listening.add(found),
+        onVoice: (f) => {
+          if (stale() || state.retry) return;
+          setStatus(`Taking the singing out ${Math.round(f * 100)}%`, { progress: f * 100 });
+          newRound('voice');
+          listening.to(f);
+        },
+        onAgain: (f) => {
+          if (stale() || state.retry) return;
+          setStatus(`Listening once more without the singing ${Math.round(f * 100)}%`, { progress: f * 100 });
+          newRound('again');
+          listening.to(f);
+        },
       }).catch((err) => {
         if (stale()) throw err;
         failed = true;

@@ -1,11 +1,16 @@
 // "Learn this piece": short parts, and for each a way through it: one hand, the other, both slowly, both faster, and together with
 // the part before. The notes fall onto the keys, or it waits key by key. The controls are in the bar at the bottom of the page
 // with a keyboard of their own, so that the sheet and the keys are seen together.
+import { createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
-import { noteName } from '../music/theory.js';
+import { hearKeys, warmPocket } from '../hear/ears.js';
+import { canUseMicrophone, describeMicFailure, openMicrophone } from '../input/capture.js';
+import { noteName, prettySymbol } from '../music/theory.js';
 import { learnedOf } from '../practice/learned.js';
 import { canConnect, connectPiano } from '../practice/midi-in.js';
+import { createFollower } from '../practice/by-ear.js';
 import { comingKeys } from '../practice/fall.js';
+import { EAR_SR, createKeyEar } from '../practice/key-ear.js';
 import { createWaiter, handsIn, handsOf, partsOf, roundOf, stepsOf } from '../practice/parts.js';
 import { joined, pathOf } from '../practice/path.js';
 import { createPracticePlayer } from '../practice/practice-player.js';
@@ -15,6 +20,8 @@ import { createKeyboard } from './keyboard.js';
 const FASTER = 0.05; // each round
 const WRONG = 500; // ms that a wrong key is shown
 const SOUND = 1.2; // s
+const HALL = 0.6; // s that the page's own sound may linger in the room
+const CHUNK = 0.05; // s of the microphone at a time
 const SOON = 1.4; // s before a key is needed that it comes into view
 const GLIDE = 180; // ms from one step to the next
 const STEP_SPEED = 0.6; // how far the steps lie apart
@@ -30,9 +37,10 @@ export function createPractice($, { stage, pause, mark }) {
   const ui = {
     opens: [$('tx-learn-open'), $('tx-learn-bar')], box: $('tx-learn'), parts: $('tx-learn-parts'), say: $('tx-learn-say'), keys: $('tx-learn-keys'), hands: $('tx-learn-hands'), size: $('tx-learn-size'),
     speed: $('tx-learn-speed'), faster: $('tx-learn-faster'), click: $('tx-learn-click'), play: $('tx-learn-play'), next: $('tx-learn-next'), known: $('tx-learn-known'),
-    path: $('tx-learn-path'), got: $('tx-learn-got'), hear: $('tx-learn-hear'), more: $('tx-learn-more'), connect: $('tx-learn-connect'), close: $('tx-learn-close'), share: $('tx-learn-share'),
+    path: $('tx-learn-path'), got: $('tx-learn-got'), hear: $('tx-learn-hear'), more: $('tx-learn-more'), ear: $('tx-learn-ear'), earWord: $('tx-learn-ear-word'), connect: $('tx-learn-connect'), close: $('tx-learn-close'), share: $('tx-learn-share'),
   };
   let sheet = null;
+  let key; // of the piece: C sharp in D major, D flat in A flat major
   let piece = '';
   let learned = null;
   let parts = [];
@@ -46,6 +54,7 @@ export function createPractice($, { stage, pause, mark }) {
   let glide = null; // key by key: {from, to, since}, s in the round
   let waiter = null; // step by step
   let connected = false; // a digital piano tells which keys are pressed
+  let ear = null; // or the microphone: {key, stop}
   let speed = 1; // of this round
 
   const isOn = () => !ui.box.hidden;
@@ -79,7 +88,7 @@ export function createPractice($, { stage, pause, mark }) {
     if (player.view && calm.matches) view.t = Math.floor(view.t / view.beat) * view.beat; // from beat to beat instead of gliding
     fall.draw(view);
     if (player.playing) keyboard.bring(comingKeys(view.rounds, view.t, SOON));
-    if (player.playing || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);
+    if (player.playing || fall.moving || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);
   };
 
   const player = createPracticePlayer(stage, {
@@ -95,6 +104,7 @@ export function createPractice($, { stage, pause, mark }) {
     },
   });
 
+  let just = -1; // the stage that was done a moment ago
   const showPart = () => {
     const part = parts[at];
     for (const [i, button] of [...ui.parts.children].entries()) {
@@ -115,6 +125,7 @@ export function createPractice($, { stage, pause, mark }) {
       const known = done.has(i) || learned.has(part);
       button.classList.toggle('known', known);
       button.setAttribute('aria-pressed', String(known));
+      if (i === just) button.classList.add('just');
       if (i === place) button.setAttribute('aria-current', 'step');
       button.addEventListener('click', () => {
         goTo(i);
@@ -123,6 +134,7 @@ export function createPractice($, { stage, pause, mark }) {
       li.append(button);
       return li;
     }));
+    just = -1;
     mark(now().from, 'bring');
   };
   /** One stage of the way: it chooses the hand and the speed. */
@@ -141,12 +153,13 @@ export function createPractice($, { stage, pause, mark }) {
   };
   /** This can be played: on to what comes next. */
   const gotIt = () => {
-    if (place >= 0) done.add(place);
+    if (place >= 0) done.add((just = place));
     const next = path.findIndex((_, i) => !done.has(i));
     if (place >= 0 && next >= 0) {
       goTo(next);
       return settle();
     }
+    just = -1;
     learned.set(parts[at], true);
     const left = parts.findIndex((p) => !learned.has(p));
     if (left >= 0) {
@@ -166,17 +179,18 @@ export function createPractice($, { stage, pause, mark }) {
     const { step } = waiter;
     paint();
     if (!step) {
-      ui.say.textContent = connected && !waiter.wrong ? 'Well done: no wrong key in this part!' : 'That was the whole part. Once more?';
+      ui.say.textContent = (connected || ear) && !waiter.wrong ? 'Well done: no wrong key in this part!' : 'That was the whole part. Once more?';
       keyboard.clear();
       return;
     }
     mark(barAt(step.at), true);
     keyboard.highlight(step.keys);
-    ui.say.textContent = `Keys: ${step.keys.map((k) => noteName(k.midi)).join(' ')}`;
+    ui.say.textContent = `Keys: ${step.keys.map((k) => prettySymbol(noteName(k.midi, key))).join(' ')}`;
   };
   const beginSteps = () => {
     waiter = createWaiter(stepsOf(sheet, now(), hands()));
     glide = null;
+    if (ear) follower.begin(ear.key.now());
     if (waiter.step) return showStep();
     ui.say.textContent = 'This hand has nothing to play here.';
     keyboard.clear();
@@ -186,19 +200,83 @@ export function createPractice($, { stage, pause, mark }) {
     if (!waiter.step) return beginSteps();
     const { step } = waiter;
     const what = waiter.press(midi);
-    if (what === 'next') return showStep();
+    if (what === 'next') {
+      fall.hit(step.keys);
+      return showStep();
+    }
     // The keys that are still missing, and for a moment the wrong one.
     const missing = new Set(waiter.missing);
     const rest = step.keys.map((k) => ({ ...k, amp: missing.has(k.midi) ? 1 : 0.35 }));
     keyboard.highlight(what === 'wrong' ? [...rest, { midi, cls: 'extra' }] : rest);
     if (what === 'wrong') setTimeout(() => waiter?.step === step && keyboard.highlight(rest), WRONG);
   };
+  const follower = createFollower({ waiter: () => (isOn() && bySteps() ? waiter : null), press: (midi) => press(midi) });
   /** Without a digital piano: hear these keys, and on to the next. Inside a tap. */
   const goOn = () => {
     if (!waiter.step) return beginSteps();
+    ear?.key.ignore(SOUND + HALL);
     piano.playChord(waiter.step.keys.map((k) => k.midi), SOUND);
     waiter.skip();
+    if (ear) follower.begin(ear.key.now());
     showStep();
+  };
+
+  /** Off, on its way, or listening. @param {'off'|'coming'|'on'} state @param {string} word */
+  const showEar = (state, word) => {
+    ui.ear.dataset.state = state;
+    ui.ear.setAttribute('aria-pressed', String(state !== 'off'));
+    ui.earWord.textContent = word;
+    ui.ear.style.removeProperty('--level');
+  };
+  let earRun = 0;
+  const closeEar = () => {
+    earRun++;
+    ear?.stop();
+    ear = null;
+    showEar('off', 'Listen to me');
+  };
+  /** The microphone hears which keys are pressed. Inside a tap. */
+  const openEar = async () => {
+    const mine = ++earRun;
+    showEar('coming', 'One moment');
+    const hearing = createKeyEar({
+      ask: hearKeys,
+      onHeard: (strikes, t) => follower.take(strikes, t),
+      onLevel: (level) => ui.ear.style.setProperty('--level', level.toFixed(2)),
+    });
+    let resampler = null;
+    let ready = false;
+    try {
+      // The microphone first: Safari only opens it inside the tap.
+      const mic = openMicrophone((chunk, sr) => {
+        resampler ??= createResampler(sr, EAR_SR);
+        const pcm = resampler.push(chunk);
+        if (ready) hearing.push(pcm);
+      }, { chunk: CHUNK });
+      const model = warmPocket((f) => mine === earRun && f < 1 && showEar('coming', `Loading ${percent(f)}`)).then(() => null, () => 'model');
+      const tap = await mic;
+      const stop = () => {
+        hearing.close();
+        tap.stop();
+      };
+      if (mine !== earRun) return stop();
+      ear = { key: hearing, stop };
+      tap.ended.then(() => ear?.key === hearing && closeEar());
+      if ((await model) === 'model') {
+        closeEar();
+        ui.say.textContent = "The ear for the keys didn't load. Try again, or go on with Next keys.";
+        return;
+      }
+      if (mine !== earRun) return;
+      ready = true;
+      follower.begin(0);
+      showEar('on', 'Listening');
+      if (waiter?.step) showStep();
+    } catch (err) {
+      if (mine !== earRun) return;
+      closeEar();
+      ui.say.textContent = describeMicFailure(err);
+    }
   };
 
   const halt = () => {
@@ -213,6 +291,7 @@ export function createPractice($, { stage, pause, mark }) {
     waiter = null;
     const steps = bySteps();
     ui.box.dataset.how = steps ? 'steps' : 'play';
+    if (!steps) closeEar(); // it would hear the page itself
     ui.hear.querySelector('[value="other"]').disabled = ui.hands.hidden || hands() === 'both';
     if (ui.hear.selectedOptions[0].disabled) ui.hear.value = 'mine';
     keys();
@@ -234,7 +313,7 @@ export function createPractice($, { stage, pause, mark }) {
     range = `${low} ${high}`;
     fall?.close();
     keyboard = createKeyboard(ui.keys, { low, high, onTap: (midi) => bySteps() && press(midi) });
-    fall = createFall(ui.keys, { low, high });
+    fall = createFall(ui.keys, { low, high, nameOf: (midi) => prettySymbol(noteName(midi, key)).replace(/-?\d+$/, '') });
   };
   const start = () => {
     const part = now();
@@ -277,6 +356,7 @@ export function createPractice($, { stage, pause, mark }) {
     ui.box.parentElement.classList.toggle('learning', on);
     for (const open of ui.opens) open.setAttribute('aria-expanded', String(on));
     if (!on) {
+      closeEar();
       cancelAnimationFrame(frame);
       return mark(null);
     }
@@ -324,6 +404,10 @@ export function createPractice($, { stage, pause, mark }) {
     if (e.target === ui.speed || e.target.name === 'tx-learn-hand') place = -1; // not the way, but as somebody likes
     settle();
   });
+  ui.ear.hidden = !canUseMicrophone();
+  ui.ear.addEventListener('click', () => (ui.ear.dataset.state === 'off' ? openEar() : closeEar()));
+  closeEar();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && closeEar()); // nobody practises: the microphone is off
   ui.connect.hidden = !canConnect();
   ui.connect.addEventListener('click', async () => {
     try {
@@ -349,7 +433,11 @@ export function createPractice($, { stage, pause, mark }) {
       (bySteps() ? ui.next : ui.play).click();
     }
   });
-  window.addEventListener('hashchange', () => isOn() && halt());
+  window.addEventListener('hashchange', () => {
+    if (!isOn()) return;
+    halt();
+    closeEar();
+  });
 
   return {
     get on() {
@@ -360,12 +448,14 @@ export function createPractice($, { stage, pause, mark }) {
       open(Math.max(0, parts.findIndex((p) => bar < p.to)));
       settle();
     },
-    /** A new sheet. @param {import('../practice/parts.js').Sheet} next @param {string} name one version of one song */
-    take(next, name) {
+    /** A new sheet. @param {import('../practice/parts.js').Sheet} next @param {string} name one version of one song @param {any} [inKey] */
+    take(next, name, inKey) {
+      key = inKey;
       const again = isOn() && name === piece && next.bars.length === sheet.bars.length;
       const bar = again ? parts[at].from : 0;
       sheet = next;
       piece = name;
+      range = ''; // the names on the notes may be others now
       learned = learnedOf(piece, sheet.bars.length);
       for (const open of ui.opens) open.hidden = !sheet.notes.length;
       if (!isOn()) return;

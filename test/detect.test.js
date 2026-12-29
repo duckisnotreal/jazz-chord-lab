@@ -133,3 +133,23 @@ test('mergeChunkNotes: a note ringing into the next chunk extends only the lates
   ]);
   assert.deepEqual(out.map((x) => [x.start, x.end]), [[28, 30], [30.02, 31.5]]);
 });
+
+test('detectNotes: tells what it finds while it listens, in s of the song', async () => {
+  const quiet = () => new Array(88).fill(0);
+  const engine = {
+    ...fakeEngine([]),
+    bp: {
+      async evaluateModel(slice, onFrames) {
+        for (let i = 0; i < 3; i++) onFrames(Array.from({ length: 170 }, quiet), Array.from({ length: 170 }, quiet));
+      },
+    },
+    // One note 100 frames after where it begins to look.
+    outputToNotesPoly: (frames) => [{ startFrame: Math.min(100, frames.length), durationFrames: 20, pitchMidi: 60, amplitude: 0.5 }],
+    noteFramesToTime: (found) => found.map((x) => ({ ...x, startTimeSeconds: x.startFrame / 100, durationSeconds: 0.2 })),
+  };
+  const told = [];
+  await detectNotes(new Float32Array(40 * BP_SR), undefined, { engine, tune: 1, onNotes: (notes) => told.push(notes[0].start) });
+  // The first stretch begins at 0; it looks again from about 1 s before what is new.
+  assert.deepEqual(told.slice(0, 3).map((t) => +t.toFixed(2)), [1, 1.8, 3.5]);
+  assert.ok(told.length === 6 && told[3] > 20, 'the second stretch begins later in the song');
+});
