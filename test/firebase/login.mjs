@@ -758,7 +758,7 @@ const PARTS = {
     check((await sheet(computer)) === written, 'and it is the same sheet');
     await left(computer, '3 free songs left');
     check(true, 'opening it costs no song');
-    await computer.evaluate(() => { document.querySelector('#tx-tools').open = true; });
+    await computer.click('#tx-tools-open');
     await computer.fill('#tx-name', 'Một bản nhạc');
     await computer.waitForFunction(() => document.querySelector('#tx-song-name').textContent === 'Một bản nhạc');
     await sent(computer);
