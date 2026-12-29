@@ -92,7 +92,7 @@ export const ENTRIES = [
   ['Change something', 'Sửa lại'],
   ['Type the email of the account, or its User UID from Firebase.', 'Hãy nhập email của tài khoản, hoặc User UID trong Firebase.'],
   ['Type how many songs, from 1 to 1,000,000.', 'Hãy nhập số bài, từ 1 đến 1.000.000.'],
-  ['No account with this email was found. The person has to open Noctave and log in once, then it works.', 'Không tìm thấy tài khoản nào có email này. Người đó cần mở Noctave và đăng nhập một lần, sau đó sẽ được.'],
+  ['This email is not on your list yet. The person has to open Noctave once more while logged in, or reload it. The User UID from Firebase works at once.', 'Email này chưa có trong danh sách của bạn. Người đó cần mở lại Noctave khi đang đăng nhập, hoặc tải lại trang. User UID trong Firebase thì dùng được ngay.'],
   ['Accounts cannot be found by email yet: the database needs its new rules, see docs/login-setup.md. The User UID from Firebase works already.', 'Chưa thể tìm tài khoản bằng email: cơ sở dữ liệu cần quy tắc mới, xem docs/login-setup.md. User UID trong Firebase thì dùng được ngay.'],
   ['{songs} given to {email}.', 'Đã cộng {songs} cho {email}.'],
   ['Nobody has this code', 'Không ai có mã này'],

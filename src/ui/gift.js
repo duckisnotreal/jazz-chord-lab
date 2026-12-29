@@ -48,7 +48,7 @@ export function initGift($, account, { turnTo, withService, say }) {
     if (!(await withService(async (service) => { found = await service.find(to); }))) return;
     if (!found.uid) {
       return say(found.isOld ? 'Accounts cannot be found by email yet: the database needs its new rules, see docs/login-setup.md. The User UID from Firebase works already.'
-        : 'No account with this email was found. The person has to open Noctave and log in once, then it works.', true);
+        : 'This email is not on your list yet. The person has to open Noctave once more while logged in, or reload it. The User UID from Firebase works at once.', true);
     }
     gift = { to: found, songs, id: crypto.randomUUID() };
     draw();

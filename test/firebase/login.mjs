@@ -631,7 +631,7 @@ const PARTS = {
     await gift('mai', 12);
     await note(admin, 'Type the email of the account');
     await gift('nobody@example.com', 12);
-    await note(admin, 'No account with this email was found');
+    await note(admin, 'This email is not on your list yet');
     await gift('Mai@example.com', '67,000');
     await asked('mai@example.com', 0, '67000 songs');
     await picture(admin, 'gift');
