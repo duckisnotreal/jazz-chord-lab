@@ -1019,6 +1019,84 @@ const PARTS = {
     check(workers.size === 1, 'one worker: a phone has no room for helpers');
   },
 
+  /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */
+  async byear({ base, open, check, say }) {
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (window.noMicrophone) throw new DOMException('no', 'NotAllowedError');
+        const { createMix, loadSounds, strike } = await import('/src/band/player.js');
+        const ctx = new AudioContext();
+        const room = ctx.createMediaStreamDestination();
+        const hiss = ctx.createBufferSource(); // no room is silent
+        hiss.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        hiss.buffer.getChannelData(0).forEach((_, i, all) => (all[i] = (Math.random() - 0.5) * 0.002));
+        hiss.loop = true;
+        hiss.connect(room);
+        hiss.start();
+        const piano = await loadSounds(ctx, 'piano');
+        const mix = createMix(new Proxy(ctx, { get: (c, k) => (k === 'destination' ? room : typeof c[k] === 'function' ? c[k].bind(c) : c[k]) }));
+        window.playKeys = (midis) => midis.forEach((midi) => strike(ctx, mix, piano, { id: 'piano', midi, amp: 0.6 }, ctx.currentTime + 0.02, 0.7));
+        window.stillOpen = () => room.stream.getAudioTracks().some((t) => t.readyState === 'live');
+        return room.stream;
+      };
+    });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.click('#tx-learn-open');
+    check(await page.isHidden('#tx-learn-ear'), 'while the page plays it does not listen');
+    await page.click('#tx-learn label:has([value="steps"])');
+    const said = () => page.textContent('#tx-learn-say');
+    check((await said()) === 'Keys: F\u266F5', `the first key (${await said()})`);
+    await page.click('#tx-learn-ear');
+    await page.waitForSelector('#tx-learn-ear[data-state="on"]', { timeout: MINUTE });
+    check((await page.innerText('#tx-learn-ear')).trim() === 'Listening', 'the microphone is on, and the page says so');
+    const press = async (midis, wait = 1200) => {
+      const began = Date.now();
+      const before = await said();
+      await page.evaluate((m) => window.playKeys(m), midis);
+      await page.waitForFunction((b) => document.querySelector('#tx-learn-say').textContent !== b, before, { timeout: wait * SLOW }).catch(() => {});
+      return Date.now() - began;
+    };
+    await page.waitForTimeout(400);
+    const took = await press([78], 5000);
+    check((await said()) === 'Keys: E5', `the right key was heard, and it goes on (${await said()})`);
+    say(`after ${took} ms`);
+    await press([75], 2500);
+    check((await said()) === 'Keys: E5', 'a wrong key next to it does not');
+    const names = [];
+    for (const midi of [76, 74, 73, 71]) {
+      await page.waitForTimeout(500);
+      await press([midi], 5000);
+      names.push((await said()).replace('Keys: ', ''));
+    }
+    check(names.join(' ') === 'D5 C\u266F5 B4 A4', `key after key, spelled as in D major (${names.join(' ')})`);
+    // Both hands: a chord.
+    await page.click('#tx-learn-path li:nth-child(3) button');
+    const chord = await page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => Number(e.dataset.midi)));
+    await page.waitForTimeout(600);
+    await press(chord.slice(0, 1), 2000);
+    const half = await page.$$eval('#tx-learn-keys .key.on', (els) => els.map((e) => `${e.dataset.midi}:${e.style.getPropertyValue('--amp')}`).join(' '));
+    check(chord.length === 2 && half === `${chord[0]}:0.35 ${chord[1]}:1.00`, `one key of two: it shows which one is missing (${chord}: ${half}, ${await said()})`);
+    const first = await said();
+    await page.waitForTimeout(400);
+    await press(chord.slice(1), 5000);
+    check((await said()) !== first, 'and goes on when that one comes');
+    // Its own piano is not somebody playing.
+    const own = await said();
+    await page.click('#tx-learn-next');
+    check((await said()) !== own, 'the button still goes on');
+    await page.click('#tx-learn label:has([value="play"])');
+    check(!(await page.evaluate(() => window.stillOpen())), 'the microphone is off as soon as the page plays');
+    await page.click('#tx-learn label:has([value="steps"])');
+    await page.evaluate(() => (window.noMicrophone = true));
+    await page.click('#tx-learn-ear');
+    await page.waitForFunction(() => /microphone is blocked/.test(document.querySelector('#tx-learn-say').textContent));
+    check((await page.getAttribute('#tx-learn-ear', 'data-state')) === 'off', 'a blocked microphone is said, and nothing hangs');
+  },
+
   /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
   async layout({ base, open, check }) {
     const song = async (page) => {

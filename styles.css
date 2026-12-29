@@ -672,7 +672,13 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-learn-options[open] { flex: 1 0 100%; }
 .tx-learn-options > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
 .tx-learn-main .jz-seg { width: auto; }
-.tx-learn[data-how="steps"] :is(.tx-learn-timed, #tx-learn-play), .tx-learn[data-how="play"] #tx-learn-next { display: none; }
+.tx-learn[data-how="steps"] :is(.tx-learn-timed, #tx-learn-play), .tx-learn[data-how="play"] :is(#tx-learn-next, #tx-learn-ear) { display: none; }
+/* The microphone: the disc behind it is as large as the room is loud, so one sees that it hears */
+.tx-learn-ear { font-variant-numeric: tabular-nums; }
+.tx-learn-ear svg { flex: none; width: 1.35rem; height: 1.35rem; border-radius: 50%; overflow: visible; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; }
+.tx-learn-ear[data-state="on"] { border-color: var(--rh); color: #d6f1ff; }
+.tx-learn-ear[data-state="on"] svg { box-shadow: 0 0 0 calc(var(--level, 0) * 0.75rem) rgb(69 195 245 / 0.28); transition: box-shadow 90ms linear; }
+.tx-learn-ear[data-state="coming"] svg { opacity: 0.5; }
 body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24rem; }
 @media (min-width: 48rem) { /* all the buttons in one row */
   .tx-learn { grid-template-columns: auto 1fr; }
@@ -891,6 +897,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-learn-keys .kb { height: 4rem; min-width: calc(var(--whites) * 15px); }
   .fall { min-width: calc(var(--whites) * 15px); }
   .tx-learn-main .btn { min-width: 0; padding-inline: 0.6rem; }
+  .tx-learn[data-how="steps"] .tx-learn-main .btn { flex: 1 1 0; font-size: 0.94rem; }
   .tx-learn-path button { padding: 0; font-size: 0.8rem; }
   .tx-learn-path .known::before { content: none; } /* the gold line says it; there is no room for more */
   .tx-learn:has(.tx-learn-options[open]) .fall { display: none; }

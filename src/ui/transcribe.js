@@ -624,7 +624,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     $('tx-score-heading').textContent = sheet.part ? PARTS[sheet.part].heading : 'Piano score';
     compare.show(sheet, cache.src, { ...mine, moved: heard() }, state.file, state.by ? prettySymbol(shortKey(state.own.key)) : '');
     tellChords();
-    practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`);
+    practice.take(compare.sheet, `${cache.song || cache.title} ${version()}`, sheet.key ?? arr.key);
     offerVersions(true);
     tapAlong.take({ given: Boolean(cache.given), can: cache.notes.length > 0, doubt: Boolean(arr.doubt) });
     const ear = cache.second ? 'pocket' : cache.close ? 'close' : 'quick'; // which ear wrote it

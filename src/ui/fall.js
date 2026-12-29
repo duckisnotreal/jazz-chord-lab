@@ -1,5 +1,4 @@
 // Draws the notes that fall onto the keys of the learning panel (browser), on a canvas that is as wide as the keyboard.
-import { noteName } from '../music/theory.js';
 import { countOf, inSight } from '../practice/fall.js';
 import { keySpan } from './keyboard.js';
 
@@ -8,8 +7,9 @@ const ROUND = 4; // px
 const LEAST = 7; // px: a short note is still seen
 const NAMED = 15; // px: a note this wide and high carries its name
 
-/** @param {HTMLElement} el the container of the keyboard; the canvas goes above the keys @param {{low:number, high:number}} range */
-export function createFall(el, { low, high }) {
+/** @param {HTMLElement} el the container of the keyboard; the canvas goes above the keys @param {{low:number, high:number, nameOf:(midi:number)=>string}} range nameOf: without
+ *   its octave */
+export function createFall(el, { low, high, nameOf }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'fall';
   canvas.setAttribute('aria-hidden', 'true');
@@ -55,7 +55,7 @@ export function createFall(el, { low, high }) {
       pen.globalAlpha = 1;
       if (wide >= NAMED && high_ >= NAMED) {
         pen.fillStyle = '#0c0a10';
-        pen.fillText(noteName(x.midi).replace(/-?\d+$/, '').replace('#', '\u266F').replace(/(?<=[A-G])b/, '\u266D'), (from + width / 2) * w, bottom - 4);
+        pen.fillText(nameOf(x.midi), (from + width / 2) * w, bottom - 4);
       }
     }
     const count = view.counting ? countOf(view.t, view.beat, view.rounds[0].fall.perBar) : null;

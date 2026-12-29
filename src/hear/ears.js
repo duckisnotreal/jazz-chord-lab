@@ -7,7 +7,7 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests, pocketStrikes } from './listen.js';
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 import { singerNotes } from './sung-notes.js';
@@ -194,6 +194,9 @@ export function warmPocket(onLoading = () => {}) {
   pocket.catch(() => (pocket = null)).finally(() => pocketLoading.clear());
   return pocket;
 }
+
+/** The keys that are struck in a short stretch of sound; warmPocket() comes first. @param {Float32Array} pcm at BP_SR */
+export const hearKeys = (pcm) => guards.pocket.run(() => pocketStrikes(pcm)).then((x) => x.strikes);
 
 /**
  * The recording without the singer.
