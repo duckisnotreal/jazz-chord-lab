@@ -4,6 +4,7 @@ import { FREE_SONGS } from '../account/limits.js';
 import { within } from '../hear/download.js';
 import { currentLanguage } from '../i18n.js';
 import { initBuy } from './buy.js';
+import { initGift } from './gift.js';
 import { initShop } from './shop.js';
 
 const LOOK_AGAIN = 4000; // ms between two looks whether the address was confirmed
@@ -61,7 +62,7 @@ export function initAccount($, account) {
     enter: $('ac-enter'), google: $('ac-google'), inside: $('ac-inside'), form: $('ac-form'), email: $('ac-email'), password: $('ac-password'),
     submit: $('ac-submit'), change: $('ac-switch'), forgot: $('ac-forgot'),
     confirm: $('ac-confirm'), confirmed: $('ac-confirmed'), resend: $('ac-resend'), other: $('ac-other'),
-    in: $('ac-in'), leave: $('ac-leave'), waiting: $('ac-waiting'), privacy: $('ac-privacy'), shop: $('ac-shop'), choose: $('pay-choose'), pay: $('pay-now'), payments: $('shop'),
+    in: $('ac-in'), leave: $('ac-leave'), waiting: $('ac-waiting'), privacy: $('ac-privacy'), shop: $('ac-shop'), gift: $('ac-gift'), presents: $('gift'), choose: $('pay-choose'), pay: $('pay-now'), payments: $('shop'),
   };
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
@@ -103,8 +104,8 @@ export function initAccount($, account) {
     ui.enter.hidden = isIn || unconfirmed || busy;
     ui.confirm.hidden = !unconfirmed;
     ui.in.hidden = !isIn || Boolean(view);
-    for (const part of [ui.choose, ui.pay, ui.payments]) part.hidden = part !== view?.el;
-    ui.shop.hidden = !admin;
+    for (const part of [ui.choose, ui.pay, ui.payments, ui.presents]) part.hidden = part !== view?.el;
+    ui.shop.hidden = ui.gift.hidden = !admin;
     ui.privacy.hidden = Boolean(view);
     if (view) {
       ui.title.textContent = view.title();
@@ -207,6 +208,7 @@ export function initAccount($, account) {
   const parts = { turnTo, redraw: () => draw(account.state), withService: (work, done) => withService(work, done, ANSWER), say };
   const buy = initBuy($, account, parts);
   const shop = initShop($, account, parts);
+  initGift($, account, parts);
   for (const button of ui.box.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {
       const from = $(button.dataset.copy);

@@ -83,6 +83,16 @@ service cloud.firestore {
       }
     }
 
+    // Which address an account has, so that the admin finds it to give songs. Each person writes down the own one,
+    // and nobody but the admin can read it.
+    match /accounts/{uid} {
+      allow read: if isAdmin();
+      allow create, update: if verified() && isMe(uid)
+        && request.resource.data.keys().hasOnly(['email', 'at'])
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.at == request.time;
+    }
+
     // ---- Songs that are paid for ----
     // What is for sale, and the bank account for the money: the admin sets it on the page.
     match /shop/open {

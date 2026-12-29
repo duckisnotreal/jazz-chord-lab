@@ -1,7 +1,7 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
 import { download, within } from '../hear/download.js';
-import { newMonth } from './limits.js';
+import { newMonth, paidLeft } from './limits.js';
 import { UNKNOWN, textMark } from './marks.js';
 import { cashierMail, newCode, newKey } from './pay.js';
 
@@ -14,6 +14,8 @@ import { cashierMail, newCode, newKey } from './pay.js';
 const PARTS = ['app', 'auth', 'firestore-lite'].map((part) => new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
 const HELPER = 8000; // ms to wait for Google's helper
 const NEWEST = 100; // orders that the admin sees
+const SAME_MAIL = 10; // accounts with one address: more than one when somebody closed an account and made another
+const LISTED = 'noctave-listed'; // in this browser: the account that was written down
 /** Fetched first: a browser does not try an import again that failed once, and a fetch can be tried again. */
 const library = async () => {
   await Promise.all(PARTS.map((url) => download(url)));
@@ -103,6 +105,14 @@ export async function createService(config) {
       throw err;
     }),
     used,
+    /** Write down the address of this account, once in each browser: then the admin finds it to give songs. */
+    async enlist() {
+      const { uid, email } = auth.currentUser;
+      const mine = `${uid} ${email}`;
+      if (localStorage.getItem(LISTED) === mine) return;
+      await S.setDoc(S.doc(db, 'accounts', uid), { email: email.toLowerCase(), at: S.serverTimestamp() });
+      localStorage.setItem(LISTED, mine);
+    },
     /** Whether this person already has a sheet of this song. */
     knows: async (song) => (await read('people', auth.currentUser.uid, 'songs', song)).exists(),
     /**
@@ -198,6 +208,37 @@ export async function createService(config) {
       write.update(place, { state: 'paid', paid: at, hand: at, came: price, got: songs });
       write.set(S.doc(db, 'bought', seen.uid), { songs: S.increment(songs) }, { merge: true });
       write.set(S.doc(S.collection(db, 'payments')), { uid: seen.uid, code: now.code, email: now.email, songs, price, at });
+    }),
+    /**
+     * Whose account this is, and how many songs it has beside the free ones.
+     * @param {string} text an address, or the uid of an account
+     * @returns {Promise<{uid:string, email:string, left:number, isOld?:boolean}>} uid is empty when there is none; isOld: the rules
+     *   of the database do not know the list of the accounts yet
+     */
+    async find(text) {
+      let [uid, email, isOld] = [text, '', false];
+      if (text.includes('@')) {
+        email = text.toLowerCase();
+        const by = async (place) => (await S.getDocs(S.query(S.collection(db, place), S.where('email', '==', email), S.limit(SAME_MAIL)))).docs;
+        const listed = by('accounts').catch((err) => {
+          if (err.code !== 'permission-denied') throw err;
+          isOld = true;
+          return [];
+        });
+        const all = (await Promise.all([listed, by('orders')])).flat().map((doc) => ({ uid: doc.id, at: doc.data().at.toMillis() }));
+        uid = all.sort((a, b) => b.at - a.at)[0]?.uid ?? '';
+      }
+      return { uid, email, left: uid ? paidLeft((await read('bought', uid)).data()) : 0, isOld };
+    },
+    /**
+     * Songs as a present. Written in the books, too, and only once for each `id`: after a lost answer the admin may press again.
+     * @param {{uid:string, email:string}} to @param {number} songs @param {string} id
+     */
+    present: ({ uid, email }, songs, id) => S.runTransaction(db, async (write) => {
+      const slip = S.doc(db, 'payments', `gift-${id}`);
+      if ((await write.get(slip)).exists()) return;
+      write.set(slip, { uid, email, songs, price: 0, at: S.serverTimestamp() });
+      write.set(S.doc(db, 'bought', uid), { songs: S.increment(songs) }, { merge: true });
     }),
     /** This person says that the money is on its way, but it never came. @param {string} uid */
     refuse: (uid) => S.updateDoc(S.doc(db, 'orders', uid), { state: 'open' }),
