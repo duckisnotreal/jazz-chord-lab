@@ -492,6 +492,7 @@
       <button id="ac-buy" class="btn primary" type="button" hidden>Buy songs</button>
       <button id="ac-paid" class="btn" type="button" hidden>I have paid</button>
       <button id="ac-shop" class="btn primary" type="button" hidden>Payments</button>
+      <button id="ac-gift" class="btn" type="button" hidden>Give songs</button>
       <button id="ac-leave" class="btn" type="button">Log out</button>
     </div>
     <form id="pay-choose" class="pay" hidden>
@@ -523,6 +524,23 @@
         <button id="pay-sent" class="btn primary" type="button">I have paid</button>
         <button id="pay-back" class="ac-link" type="button">Change the number of songs</button>
         <button id="pay-unpaid" class="ac-link" type="button" hidden>I have not paid yet</button>
+      </div>
+    </div>
+    <div id="gift" class="pay" hidden>
+      <form id="gift-form" class="ac-form" novalidate>
+        <label>Email of the account
+          <input id="gift-who" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <label>How many songs
+          <input id="gift-many" type="text" inputmode="numeric" autocomplete="off">
+        </label>
+        <button class="btn primary" type="submit">Next</button>
+      </form>
+      <div id="gift-sure" class="pay" hidden>
+        <p><b id="gift-to" class="gift-to" translate="no"></b></p>
+        <p id="gift-has" class="muted"></p>
+        <button id="gift-give" class="btn primary" type="button"></button>
+        <button id="gift-back" class="ac-link" type="button">Change something</button>
       </div>
     </div>
     <div id="shop" class="pay" hidden>

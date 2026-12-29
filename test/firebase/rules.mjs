@@ -129,6 +129,28 @@ const newcomer = (email = `${randomUUID()}@example.com`, verified = true) => {
   }
   check(!(await commit(admin.who, [put('admin/me', { x: 1 })])), 'and nobody writes there');
 }
+// Who has which address: the admin gives songs by it
+{
+  const admin = newcomer('admin@example.com');
+  const email = `Mai-${randomUUID()}@Example.com`;
+  const a = newcomer(email);
+  const b = newcomer();
+  const own = { email: email.toLowerCase() };
+  const list = (who, address) => call(`${ROOT}:runQuery`, who, { structuredQuery: { from: [{ collectionId: 'accounts' }], where: { fieldFilter: { field: { fieldPath: 'email' }, op: 'EQUAL', value: field(address) } } } });
+  check(await commit(a.who, [put(`accounts/${a.uid}`, own)]) && await commit(a.who, [put(`accounts/${a.uid}`, own)]), 'a person writes down the own address, also twice');
+  check(!(await commit(a.who, [put(`accounts/${a.uid}`, { email: 'somebody.else@example.com' })])), 'not another address');
+  check(!(await commit(b.who, [put(`accounts/${a.uid}`, own)])) && !(await commit(b.who, [put(`accounts/${b.uid}`, own)])), 'nor for somebody else, nor the address of somebody else');
+  check(!(await commit(a.who, [put(`accounts/${a.uid}`, { ...own, songs: 99 })])) && !(await commit(a.who, [put(`accounts/${a.uid}`, own, [])])), 'and nothing more or less');
+  const secret = newcomer('later@example.com', false);
+  check(!(await commit(secret.who, [put(`accounts/${secret.uid}`, { email: 'later@example.com' })])), 'not before the address is confirmed');
+  check((await list(admin.who, own.email)).body.filter((x) => x.document).length === 1, 'the admin finds the account by it');
+  check(!(await list(b.who, own.email)).ok && !(await list(a.who, own.email)).ok && !(await read(b.who, `accounts/${a.uid}`)).ok && !(await read(null, `accounts/${a.uid}`)).ok, 'and nobody else');
+  check(!(await commit(a.who, [{ delete: `${ROOT}/accounts/${a.uid}` }])), 'it stays');
+  // A present, as the page writes it
+  const present = (who, id) => commit(who, [put(`payments/gift-${id}`, { uid: a.uid, email: own.email, songs: 12, price: 0 }), { update: { name: `${ROOT}/bought/${a.uid}`, fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'songs', increment: { integerValue: '12' } }] }]);
+  check(!(await present(a.who, 'x')) && !(await present(b.who, 'x')), 'nobody makes a present to oneself or to others');
+  check(await present(admin.who, 'x') && (await read(a.who, `bought/${a.uid}`)).body.fields.songs.integerValue === '12', 'only the admin does');
+}
 // Songs that are paid for
 const PACK = { songs: 2, price: 10000 };
 const code = () => `NOC${Array.from({ length: 5 }, () => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 31)]).join('')}`;

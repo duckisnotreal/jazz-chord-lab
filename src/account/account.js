@@ -95,7 +95,9 @@ export function createAccount({ connect, marks = async () => ({ device: await de
     here = null;
     try {
       const [admin, songs] = await Promise.all([patiently(() => service.isAdmin()), count()]);
-      if (own === turn) set({ phase: 'in', uid, email, admin, ...(admin ? { left: Infinity, limit: '', bought: 0 } : songs) });
+      if (own !== turn) return;
+      set({ phase: 'in', uid, email, admin, ...(admin ? { left: Infinity, limit: '', bought: 0 } : songs) });
+      if (!admin) service.enlist().catch(() => {}); // tried again with the next visit; nobody has to wait for it
     } catch {
       if (own === turn) set({ phase: 'lost' });
     }

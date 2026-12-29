@@ -5,6 +5,7 @@ import { FREE_SONGS, NETWORK_DAYS, NETWORK_SONGS, paidLeft, songsLeft } from '..
 import { UNKNOWN, deviceMark, networkMark, networkOf, newSongMark, songMark } from '../src/account/marks.js';
 import { OPEN, createAccount } from '../src/account/account.js';
 import { FIREBASE } from '../src/account/config.js';
+import { readGift } from '../src/ui/gift.js';
 
 const DAY = 24 * 3600 * 1000;
 const hex = (c) => c.repeat(64);
@@ -130,6 +131,11 @@ function fakeService({ used = {}, admin = false } = {}) {
       service.counted++;
     },
     again: async () => { service.line(); return service.person; },
+    listed: [],
+    enlist: async () => {
+      if (service.closed) throw code('permission-denied');
+      service.listed.push(service.person.uid);
+    },
   };
   return service;
 }
@@ -352,4 +358,26 @@ test('a counted song keeps its sheet after logging out, and no other song gets o
   assert.deepEqual([await account.may(hex('1')), await account.take(hex('1'))], [true, 'yes']); // its better version
   assert.deepEqual([await account.may(hex('2')), await account.take(hex('2'))], [false, 'no']);
   assert.equal(service.counted, 1);
+});
+
+test('an account writes itself down for the admin, and nobody notices when the database does not take it', async () => {
+  const visit = async (person, from = {}, closed = false) => {
+    const service = Object.assign(fakeService(from), { person, closed });
+    const account = open(service);
+    await account.start();
+    return [account.state.phase, service.listed.join()];
+  };
+  assert.deepEqual(await visit(ANNA), ['in', 'a']);
+  assert.deepEqual(await visit({ ...ANNA, verified: false }), ['unconfirmed', ''], 'not before the address is confirmed');
+  assert.deepEqual(await visit(ANNA, {}, true), ['in', ''], 'the rules are older than this page');
+  assert.deepEqual(await visit(ANNA, { admin: true }), ['in', ''], 'the admin has no limit');
+});
+
+test('songs as a present: what may be typed', () => {
+  assert.deepEqual(readGift(' Mai@Example.com ', '12'), { to: 'Mai@Example.com', songs: 12 });
+  assert.deepEqual(readGift('mai@example.com', '67,000'), { to: 'mai@example.com', songs: 67000 });
+  assert.deepEqual(readGift('mai@example.com', '67.000'), { to: 'mai@example.com', songs: 67000 }, 'as it is written in Vietnam');
+  assert.equal(readGift('q2vXyT7bRkS9mN4pLw8ZaC1dEf53', '1').songs, 1, 'a User UID');
+  for (const who of ['', 'mai', 'mai@example', 'mai @example.com']) assert.match(readGift(who, '1').problem, /email/, who);
+  for (const many of ['', '0', '-3', 'x', '1000001', '2 or 3']) assert.match(readGift('mai@example.com', many).problem, /how many/, many);
 });

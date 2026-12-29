@@ -608,6 +608,80 @@ const PARTS = {
     check(true, 'the button leads to the new one');
     await old.context().close();
 
+    // Songs as a present.
+    const friend = await device({ phone: true, network: '198.51.100.203' });
+    await left(friend, 'Log in first. 4 songs are free.');
+    await join1(friend, 'mai@example.com');
+    await confirmMail('mai@example.com');
+    await left(friend, '4 free songs left');
+    const gift = async (who, many) => {
+      await admin.fill('#gift-who', who);
+      await admin.fill('#gift-many', String(many));
+      await admin.tap('#gift-form button');
+    };
+    const asked = async (who, had, songs) => {
+      await admin.waitForSelector('#gift-sure:not([hidden])', { timeout: 20_000 });
+      check((await text(admin, '#gift-to')) === who && (await text(admin, '#gift-has')) === `Paid songs left until now: ${had}` && (await text(admin, '#gift-give')) === `Give ${songs}`, `first the admin sees who that is: ${who}, ${had} songs until now`);
+    };
+    await admin.evaluate(() => document.querySelector('#ac-dialog').close());
+    await admin.tap('#ac-open');
+    await picture(admin, 'gift-button');
+    await admin.tap('#ac-gift');
+    check((await text(admin, '#ac-title')) === 'Give songs', 'the admin can give songs');
+    await gift('mai', 12);
+    await note(admin, 'Type the email of the account');
+    await gift('nobody@example.com', 12);
+    await note(admin, 'No account with this email was found');
+    await gift('Mai@example.com', '67,000');
+    await asked('mai@example.com', 0, '67000 songs');
+    await picture(admin, 'gift');
+    await admin.tap('#gift-back');
+    check((await admin.inputValue('#gift-who')) === 'Mai@example.com', 'what was typed is still there');
+    await gift('mai@example.com', 12);
+    await asked('mai@example.com', 0, '12 songs');
+    // The songs are given, but the answer gets lost: the admin presses again.
+    const swallow = async (route) => { await route.fetch(); await route.abort(); };
+    await admin.context().route(/documents:commit/, swallow);
+    await admin.tap('#gift-give');
+    await admin.waitForSelector('#ac-note.problem:not([hidden])', { timeout: 60_000 });
+    await admin.context().unroute(/documents:commit/, swallow);
+    await admin.waitForFunction(() => !document.querySelector('#ac-dialog').classList.contains('busy'));
+    await admin.tap('#gift-give');
+    await note(admin, '12 songs given to mai@example.com.');
+    errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)));
+    await friend.reload();
+    await left(friend, '4 free and 12 paid songs left');
+    check(true, 'the songs are there, and only once');
+    await gift('hoa@example.com', 1); // who ordered before, and is found all the same
+    await asked('hoa@example.com', 5, '1 song');
+    // A database that was set up before there was the list of accounts.
+    const rules = await readFile(join(ROOT, 'firebase/firestore.rules'), 'utf8');
+    const setRules = async (content) => {
+      const res = await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content }] } }) });
+      if (!res.ok) throw new Error(`rules: ${await res.text()}`);
+    };
+    const older = rules.replace(/ {4}match \/accounts[\s\S]*?\n {4}\}\n/, '');
+    check(older.length < rules.length - 200, 'the older rules');
+    await setRules(older);
+    await admin.tap('#gift-back');
+    await gift('mai@example.com', 1);
+    await note(admin, 'the database needs its new rules');
+    const { userInfo } = await (await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, { method: 'POST', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: '{}' })).json();
+    const { localId } = userInfo.find((x) => x.email === 'mai@example.com');
+    await gift(localId, 1);
+    await asked(localId, 12, '1 song');
+    await admin.tap('#gift-give');
+    await note(admin, `1 song given to ${localId}.`);
+    await friend.reload();
+    await left(friend, '4 free and 13 paid songs left');
+    check(true, 'with older rules the User UID does it');
+    await setRules(rules);
+    await friend.context().close();
+    await admin.evaluate(() => document.querySelector('#ac-dialog').close());
+    await admin.tap('#ac-open');
+    await admin.tap('#ac-shop');
+    await admin.waitForSelector('#shop:not([hidden])');
+
     // The shop closes; what was bought stays.
     if (!(await admin.isVisible('#shop-on'))) await admin.tap('#shop-set summary');
     await admin.uncheck('#shop-on');
@@ -632,6 +706,11 @@ const PARTS = {
     check((await text(admin, '#ac-title')) === 'Thanh toán' && (await text(buyer, '#ac-lead')) === 'Còn 5 bài đã mua', 'the same in Vietnamese');
     check(await admin.evaluate(() => { const box = document.querySelector('#ac-dialog'); return box.scrollWidth <= box.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), 'the payments fit the smallest phone');
     await picture(admin, 'shop-vi');
+    await admin.evaluate(() => document.querySelector('#ac-dialog').close());
+    await admin.tap('#ac-open');
+    await admin.tap('#ac-gift');
+    check((await text(admin, '#ac-title')) === 'Tặng bài' && (await admin.evaluate(() => { const box = document.querySelector('#ac-dialog'); return box.scrollWidth <= box.clientWidth; })), 'and so does giving songs');
+    await picture(admin, 'gift-vi');
   },
 
   /** "My sheets" on two devices of one person, and what another person sees. */
