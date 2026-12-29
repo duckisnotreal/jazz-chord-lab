@@ -8,7 +8,7 @@ import { speakerDelay } from '../audio/sound.js';
 
 const EVERY = 40; // ms
 const SOON = 0.12; // s from the last sound that was needed to the first click
-const AHEAD = 2.5; // s before a round ends that the next one gets ready
+const AHEAD = 3.6; // s before a round ends that the next one gets ready, and is seen coming
 const CLICKS = 0.3; // s ahead that clicks are given to the audio clock
 const LETS_GO = 0.5; // s that a round may ring on into the next
 
@@ -109,6 +109,13 @@ export function createPracticePlayer(stage, { onTime, onRound }) {
     stop,
     get playing() {
       return Boolean(run);
+    },
+    /** What is heard at this moment and comes next: the rounds, when each begins, and now. null when nothing plays. */
+    get view() {
+      if (!run) return null;
+      const { on, now, next } = run;
+      const t = on.ctx.currentTime - speakerDelay() - now.at;
+      return { t, rounds: [{ fall: now.round, from: 0 }, ...(next ? [{ fall: next.round, from: now.ends - now.at }] : [])], beat: (now.round.beats[1] ?? now.round.seconds) - now.round.beats[0], counting: run.k === 0 && t < 0 };
     },
   };
 }
