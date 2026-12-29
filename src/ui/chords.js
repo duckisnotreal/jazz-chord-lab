@@ -5,7 +5,7 @@ import { chordTones, parseSymbol } from '../music/chords.js';
 import { keyOfChords, readChords, voiceChords } from '../music/jazzier.js';
 import { keyName, prettySymbol } from '../music/theory.js';
 import { suggestVoicings } from '../music/voicings.js';
-import { voicingCard } from './voicing-panel.js';
+import { rememberVoicings, voicingCard } from './voicing-panel.js';
 
 const BEAT = 1; // s for each chord of a row
 const STYLES = { soft: 'Soft', jazzy: 'Jazzy', spicy: 'Spicy' };
@@ -105,10 +105,14 @@ export function initChords(root, library) {
     ui.line.scrollTo({ left: now.offsetLeft - (ui.line.clientWidth - now.offsetWidth) / 2 });
   };
 
+  const before = rememberVoicings();
   const drawVoicings = () => {
     const symbol = chord();
     ui.voicingsOf.textContent = `Voicings for ${prettySymbol(symbol)}`;
-    ui.voicings.replaceChildren(...suggestVoicings(symbol).map((v) => voicingCard(v.name, [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1 }))], key(), asChord(symbol), playNotes)));
+    ui.voicings.replaceChildren(...suggestVoicings(symbol).map((v) => {
+      const notes = [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1 }))];
+      return voicingCard(v.name, notes, key(), asChord(symbol), playNotes, '', before(v.name, notes.map((x) => x.midi)));
+    }));
   };
 
   /** Where the chord goes, with what is known about each. */

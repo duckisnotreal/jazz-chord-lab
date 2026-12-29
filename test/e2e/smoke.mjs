@@ -1096,6 +1096,43 @@ const PARTS = {
     check((await calm.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length + window.written)) === 0, 'nothing moves for those who want it calm');
   },
 
+  /** Voices go from chord to chord, keys go down when they are heard, and the time runs through the bar; and nothing of it for those who want it calm. */
+  async voices({ base, open, check }) {
+    const count = (page) => page.evaluate(() => {
+      window.glides = 0;
+      new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.classList?.contains('kb-glide') || n.querySelector?.('.kb-glide')) window.glides += 1; }).observe(document.body, { childList: true, subtree: true });
+    });
+    const moving = (page, q) => page.evaluate((sel) => document.getAnimations().filter((x) => x.effect.target.matches?.(sel)).length, q);
+    const page = await open();
+    await page.goto(`${base}/#jazzier`);
+    await page.waitForSelector('.jz-chord');
+    await page.click('.jz-chord >> nth=2');
+    await count(page);
+    await page.click('.jz-choices .btn[aria-pressed="false"] >> nth=0');
+    await page.waitForFunction(() => window.glides > 0);
+    check(true, 'another choice: the voices go there');
+    await page.waitForFunction(() => !document.querySelector('.kb-glide'));
+    check((await page.locator('.jz-pair .voicing-card:last-child .key.on').count()) > 2, 'and the keys are lit when they have arrived');
+    await page.click('.jz-pair .voicing-card:last-child .play');
+    check((await moving(page, '.key')) > 0, 'the keys go down when they are heard');
+    await page.goto(`${base}/#band`);
+    await page.waitForSelector('.bd-bar');
+    await page.uncheck('#bd-count');
+    await page.click('#bd-play');
+    await page.waitForSelector('.bd-bar.sounding', { timeout: TIMEOUT });
+    const run = await page.$eval('.bd-bar.sounding', (el) => [getComputedStyle(el, '::after').animationName, parseFloat(getComputedStyle(el, '::after').animationDuration)]);
+    check(run[0] === 'run' && Math.abs(run[1] - (4 * 60) / 140) < 0.02, `the time runs through the bar, as long as it lasts (${run[1].toFixed(2)} s)`);
+    await page.click('#bd-play');
+    const calm = await open({ context: { reducedMotion: 'reduce' } });
+    await calm.goto(`${base}/#jazzier`);
+    await calm.waitForSelector('.jz-chord');
+    await count(calm);
+    await calm.click('.jz-chord >> nth=2');
+    await calm.click('.jz-choices .btn[aria-pressed="false"] >> nth=0');
+    await calm.click('.jz-pair .voicing-card:last-child .play');
+    check((await calm.evaluate(() => window.glides)) === 0 && (await moving(calm, '.key')) === 0, 'calm: the keys light up and nothing moves');
+  },
+
   /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */
   async byear({ base, open, check, say }) {
     const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });

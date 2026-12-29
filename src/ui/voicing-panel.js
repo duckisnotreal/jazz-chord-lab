@@ -18,8 +18,21 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-/** One voicing: its name, its keys and its notes. onPlay gets the notes. */
-export function voicingCard(title, notes, key, chord, onPlay, cls = '') {
+/**
+ * Remembers the voicings that were shown, so that those of the next chord come from them.
+ * @returns {(name:string, midis:number[])=>number[]|undefined} tells what stood under this name before, and keeps the new one
+ */
+export function rememberVoicings() {
+  const last = new Map();
+  return (name, midis) => {
+    const before = last.get(name);
+    last.set(name, midis);
+    return before;
+  };
+}
+
+/** One voicing: its name, its keys and its notes. onPlay gets the notes; from: the keys that the hands come from. */
+export function voicingCard(title, notes, key, chord, onPlay, cls = '', from = undefined) {
   const box = el('article', `voicing-card ${cls}`.trim());
   const head = el('div', 'voicing-head');
   head.append(el('h4', '', title));
@@ -28,7 +41,10 @@ export function voicingCard(title, notes, key, chord, onPlay, cls = '') {
     const play = el('button', 'play', '\u25B6');
     play.type = 'button';
     play.setAttribute('aria-label', `Play ${title}`);
-    play.addEventListener('click', () => onPlay(midis));
+    play.addEventListener('click', () => {
+      onPlay(midis);
+      kb.press(midis);
+    });
     head.append(play);
   }
   box.append(head);
@@ -38,6 +54,7 @@ export function voicingCard(title, notes, key, chord, onPlay, cls = '') {
   const kb = createKeyboard(kbEl, { low, high, labels: false });
   box.append(kbEl);
   kb.highlight(notes);
+  if (from) kb.glide(from);
   box.append(el('p', 'voicing-notes', midis.map((m) => prettySymbol(noteName(m, key, chord))).join(' ') || 'No notes'));
   return box;
 }
@@ -47,6 +64,7 @@ export function voicingCard(title, notes, key, chord, onPlay, cls = '') {
  * @param {{onPlay:(midis:number[])=>void, onIdeas?:(span:ChordSpan)=>void}} opts onIdeas: passing chords and more are asked for
  */
 export function createVoicingPanel(root, { onPlay, onIdeas }) {
+  const before = rememberVoicings();
   /**
    * Show the voicings for a span (null hides the panel).
    * @param {ChordSpan|null} span
@@ -76,7 +94,7 @@ export function createVoicingPanel(root, { onPlay, onIdeas }) {
     if (symbol) {
       for (const v of suggestVoicings(symbol)) {
         const notes = [...v.lh.map((midi) => ({ midi, amp: 1, cls: 'lh' })), ...v.rh.map((midi) => ({ midi, amp: 1 }))];
-        grid.append(voicingCard(v.name, notes, key, span.chord, onPlay));
+        grid.append(voicingCard(v.name, notes, key, span.chord, onPlay, '', before(v.name, notes.map((x) => x.midi))));
       }
     }
     root.append(grid);

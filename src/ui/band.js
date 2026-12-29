@@ -60,6 +60,7 @@ export function initBand(root) {
     const before = ui.bars.children[state.bar];
     const follow = !before || inView(before);
     state.bar = bar;
+    ui.bars.style.setProperty('--lasts', `${(state.song.per * 60) / state.bpm}s`);
     ui.bars.querySelectorAll('.bd-bar').forEach((b, i) => b.classList.toggle('sounding', i === bar));
     const now = ui.bars.children[bar];
     if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });

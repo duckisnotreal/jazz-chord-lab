@@ -508,6 +508,9 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .key { position: absolute; top: 0; }
 .kb::before { content: ""; position: absolute; inset: 0 0 auto; z-index: 2; height: 3px; background: var(--felt); } /* the felt along the keys */
 .key::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(255 255 255 / 0.45), transparent 55%) var(--tone, var(--rh)); opacity: 0; }
+.kb-glide { position: absolute; top: 0; border-radius: 0 0 4px 4px; background: linear-gradient(rgb(255 255 255 / 0.45), transparent 55%) var(--tone, var(--rh)); pointer-events: none; }
+.kb-glide.lh { --tone: var(--lh); }
+.kb-glide.new { --tone: var(--new); }
 .key.on::after { opacity: calc(0.35 + 0.65 * var(--amp, 1)); }
 .key.on.lh { --tone: var(--lh); }
 .key.white {
@@ -553,6 +556,10 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .chart-chord[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .chart-chord[data-unsure="true"] { border-style: dashed; }
 :is(.chart-chord, .jz-chord, .bd-bar).sounding { background: linear-gradient(rgb(69 195 245 / 0.24) 0 0) var(--surface); border-color: var(--rh); box-shadow: 0 0 1.4rem -0.4rem var(--rh); }
+/* The time of the bar runs through it */
+:is(.jz-chord, .bd-bar) { position: relative; }
+:is(.jz-chord, .bd-bar).sounding::after { content: ""; position: absolute; inset: auto 0.5rem 4px; height: 3px; border-radius: 3px; background: var(--rh); transform-origin: 0 50%; animation: run var(--lasts, 2s) linear infinite; }
+@keyframes run { from { transform: scaleX(0); } }
 .chart-chord.sounding :is(.chart-time, .chart-unsure) { color: inherit; }
 .chart-symbol { font-family: var(--display); font-stretch: 125%; font-size: 1.2rem; font-weight: 400; }
 .chart-unsure { margin-left: 0.3rem; color: var(--accent-text); }
@@ -1097,9 +1104,10 @@ body { --nav: 0px; }
 .bd-volume { width: 100%; min-height: 44px; accent-color: var(--accent); }
 .bd-volume:disabled { opacity: 0.35; }
 .bd-score { margin-bottom: 1rem; }
-.bd-score summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
-.bd-score summary::before { content: '\25B8'; margin-right: 0.5rem; }
-.bd-score[open] summary::before { content: '\25BE'; }
+.bd-score summary { min-height: 44px; display: flex; align-items: center; gap: 0.6rem; cursor: pointer; font-weight: 700; list-style: none; }
+.bd-score summary::-webkit-details-marker { display: none; }
+.bd-score summary::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--fade); }
+.bd-score[open] summary::before { rotate: 45deg; }
 
 @media (max-width: 640px) {
   .bd-bar { font-size: 0.9rem; padding-inline: 0.5rem; }
@@ -1109,7 +1117,7 @@ body { --nav: 0px; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::backdrop { transition: none !important; }
   :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level) { translate: none !important; }
-  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
+  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
 }
 
 @media (forced-colors: active) {

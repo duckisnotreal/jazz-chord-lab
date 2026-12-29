@@ -94,6 +94,7 @@ export function initJazzier(root) {
     await piano.playSequence(row, BEAT_SEC).catch(() => {});
     if (turn !== state.turn || root.hidden) return;
     const light = (n) => ui.list.querySelectorAll('.jz-chord').forEach((b, i) => b.classList.toggle('sounding', i === n));
+    ui.list.style.setProperty('--lasts', `${BEAT_SEC}s`);
     cards.forEach((card, i) => state.timers.push(setTimeout(() => light(card), i * BEAT_SEC * 1000)));
     state.timers.push(setTimeout(quiet, cards.length * BEAT_SEC * 1000 + 300));
   };
@@ -140,16 +141,21 @@ export function initJazzier(root) {
     placeDetail();
   };
 
-  const kbCard = (title, symbol, voicing, isNew) => {
+  let shown = null; // {place, midis}: the chord whose details were open last
+  const kbCard = (title, symbol, voicing, isNew, from) => {
     const box = el('article', 'voicing-card');
     const head = el('div', 'voicing-head');
-    const play = button('play', '\u25B6', () => playOne(all(voicing)));
+    const play = button('play', '\u25B6', () => {
+      playOne(notes);
+      kb.press(notes);
+    });
     play.setAttribute('aria-label', `Play ${title}`);
     head.append(el('h4', '', title), play);
     const kbEl = el('div', 'kb-wrap mini');
     const kb = createKeyboard(kbEl, { low: Math.min(KB_LOW, ...voicing.lh), high: KB_HIGH, labels: false });
     const notes = all(voicing);
     kb.highlight(notes.map((midi) => ({ midi, amp: 1, cls: isNew(midi) ? 'new' : voicing.lh.includes(midi) ? 'lh' : '' })));
+    if (from) kb.glide(from);
     const parsed = { symbol, ...parseSymbol(symbol), tones: chordTones(symbol) };
     box.append(head, kbEl, el('p', 'voicing-notes', notes.map((m) => prettySymbol(noteName(m, undefined, parsed))).join(' ')));
     return box;
@@ -166,7 +172,10 @@ export function initJazzier(root) {
     if (before) pair.append(kbCard(prettySymbol(step.from), step.from, voiceChords([step.from])[0], () => false));
     const isNew = (midi) => Boolean(before) && parseSymbol(to).root === parseSymbol(step.from).root && !before.includes(pc(midi));
     const voicing = voiceChords(state.picks)[i];
-    pair.append(kbCard(prettySymbol(to), to, voicing, isNew));
+    // From the plain chord to the jazzy one; from one choice to the next while this chord stays open.
+    const from = shown?.place === place(i) ? shown.midis : step.from ? all(voiceChords([step.from])[0]) : undefined;
+    pair.append(kbCard(prettySymbol(to), to, voicing, isNew, from));
+    shown = { place: place(i), midis: all(voicing) };
     parts.push(pair);
     if (all(voicing).some(isNew)) {
       const legend = el('p', 'jz-legend');
