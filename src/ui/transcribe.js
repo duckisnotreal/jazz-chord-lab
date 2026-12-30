@@ -1135,8 +1135,8 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   });
   ui.fresh.addEventListener('click', () => {
     compare.pause();
-    // A sheet that is in "My sheets" can be opened again: the page starts clean.
-    if (library.get(state.cache?.song)) resetResults();
+    // A sheet that is in "My sheets" can be opened again, and so can the example: the page starts clean.
+    if (state.cache?.example || library.get(state.cache?.song)) resetResults();
     setStage('start');
     root.scrollIntoView();
   });

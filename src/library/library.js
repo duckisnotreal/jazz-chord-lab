@@ -206,6 +206,11 @@ export function createLibrary({ store, cloud = () => null, now = Date.now, soon 
       }
       return unpack(paper);
     },
+    /** The same for a look at it: null when it is not on this device. Nothing is fetched. @param {string} id */
+    async peek(id) {
+      const paper = await paperOf(id);
+      return paper ? unpack(paper) : null;
+    },
     /** @param {string} id */
     async remove(id) {
       if (cards.has(id)) await change(id, { gone: true, newPaper: false });

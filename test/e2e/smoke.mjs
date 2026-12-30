@@ -451,7 +451,7 @@ const PARTS = {
     check((await inKey(0, 'Canon in D.musicxml')) === 'D A Bm F#m G' && (await lit(9)) === own, 'and back in its own key');
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'the keys fit on a phone');
     await page.click('#tx-new');
-    check((await page.isVisible('#tx-example')) && (await page.isVisible('#tx-pick')), 'New song goes back to the start');
+    check((await page.isVisible('#tx-example')) && (await page.isVisible('#tx-pick')) && (await page.isHidden('#tx-compare')), 'New song goes back to the start, and the player goes with the song');
     // It cannot be fetched: said, and tried again.
     await page.route(/example\/canon\.json/, (route) => route.fulfill({ status: 404, body: '' }));
     await page.click('#tx-example');
@@ -1690,6 +1690,9 @@ const PARTS = {
     check(/^0:0\d\s*\d+ bpm\s*\d+\/\d+\/20\d\d$/.test((await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')), `how long, how fast, and from when (${(await page.locator('.lib-about').innerText()).replace(/\n/g, ' ')})`);
     const size = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, high: document.querySelector('.lib-open').getBoundingClientRect().height }));
     check(size.over <= 0 && size.high >= 44, 'it fits the phone and a thumb');
+    await page.locator('.lib-picture').scrollIntoViewIfNeeded();
+    await page.waitForSelector('.lib-picture[data-drawn="true"]');
+    check(await page.$eval('.lib-picture', (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 4 === 3 && v).length > 100), 'with a picture of its notes');
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'library') });
 
     await ready();
@@ -1809,6 +1812,25 @@ const PARTS = {
     check(/Missing:/.test(detail) || /Correct/.test(await ear.textContent('#ear-result')), `notes feedback names missing notes (${detail})`);
     check((await ear.$$('#ear-keyboard .key.on.missing')).length > 0, 'missing notes are marked on the keyboard');
     await ear.screenshot({ path: SCREENSHOT.replace('transcribe', 'ear'), fullPage: true });
+    // On a phone everything has its place: nobody scrolls from question to question.
+    const phone = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } });
+    await phone.goto(`${base}/#ear`);
+    await phone.waitForSelector('#ear[data-ready="true"] .ear-level');
+    await phone.tap('.ear-level[data-level="L3"]');
+    await phone.waitForFunction(() => document.querySelector('.ear-main').getBoundingClientRect().top >= 0);
+    await phone.waitForTimeout(500);
+    await phone.tap('#ear-play');
+    const place = () => phone.evaluate(() => ['.ear-choices', '#ear-keyboard', '.ear-controls'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top)).join());
+    const asked = await place();
+    const four = await phone.locator('.ear-choice').count();
+    await phone.tap('.ear-choice >> nth=0');
+    const then = await place();
+    check(then === asked, `nothing jumps when the answer comes (${asked}, ${then})`);
+    const edges = await phone.evaluate(() => [document.querySelector('#ear-next').getBoundingClientRect().bottom, document.querySelector('.tabs').getBoundingClientRect().top, scrollY].map(Math.round));
+    check(four === 4 && edges[0] <= edges[1], `with four answers Next is in view (${edges})`);
+    await phone.tap('#ear-next');
+    await phone.tap('.ear-choice >> nth=1');
+    check((await phone.locator('.ear-history :is(.right, .wrong)').count()) === 2, 'two answers, two strings');
   },
 };
 

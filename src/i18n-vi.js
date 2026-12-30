@@ -582,6 +582,7 @@ export const ENTRIES = [
   ['Check', 'Kiểm tra'],
   ['Clear', 'Xóa'],
   ['Next', 'Tiếp'],
+  ['{n} in a row', '{n} câu đúng liên tiếp'],
   ['Correct', 'Đúng rồi'],
   ['Not quite', 'Chưa đúng'],
   ['Correct answer', 'Đáp án đúng'],

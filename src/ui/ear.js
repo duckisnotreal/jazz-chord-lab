@@ -21,7 +21,7 @@ export function initEar(root) {
   const ui = {
     list: $('ear-level-list'), levelName: $('ear-level-name'), prompt: $('ear-prompt'),
     play: $('ear-play'), replay: $('ear-replay'), choices: $('ear-choices'),
-    notesBar: $('ear-notes-bar'), check: $('ear-check'), clear: $('ear-clear'), picked: $('ear-picked'),
+    row: $('ear-row'), history: $('ear-history'), check: $('ear-check'), clear: $('ear-clear'), picked: $('ear-picked'),
     kb: $('ear-keyboard'), feedback: $('ear-feedback'), result: $('ear-result'), detail: $('ear-detail'),
     next: $('ear-next'), score: $('ear-score'), streak: $('ear-streak'), best: $('ear-best'),
     accuracy: $('ear-accuracy'),
@@ -33,8 +33,15 @@ export function initEar(root) {
   let question = null;
   let answered = false;
   let picked = new Set(); // MIDI notes tapped on the keyboard
-  let keyboard = null;
   let timers = [];
+
+  // One keyboard, always there: nothing jumps when the answer comes.
+  const keyboard = createKeyboard(ui.kb, { low: 36, high: 88, onTap });
+  /** What can be done now, always in the same place: Play, Check or Next, and none while an answer is chosen. */
+  const offer = (what) => {
+    for (const b of [ui.play, ui.check, ui.next]) b.hidden = b !== what;
+    ui.clear.hidden = what !== ui.check;
+  };
 
   const level = () => LEVELS.find((l) => l.id === state.current) ?? LEVELS[0];
 
@@ -64,7 +71,11 @@ export function initEar(root) {
           el('span', 'ear-level-name', l.name),
           el('span', 'ear-level-meta muted', acc === null ? 'New' : `${Math.round(acc * 100)}%`),
         );
-        b.addEventListener('click', () => chooseLevel(l.id));
+        b.addEventListener('click', () => {
+          chooseLevel(l.id);
+          const top = root.querySelector('.ear-main');
+          if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        });
         li.append(b);
         return li;
       }),
@@ -78,6 +89,9 @@ export function initEar(root) {
     ui.best.textContent = String(state.best);
     const acc = recentAccuracy(state, state.current);
     ui.accuracy.textContent = acc === null ? '\u2014' : `${Math.round(acc * 100)}% (last ${Math.min(HISTORY, l?.history.length ?? 0)})`;
+    ui.row.textContent = state.streak > 1 ? `${state.streak} in a row` : '';
+    // The last answers as strings: a long one was right.
+    ui.history.replaceChildren(...Array.from({ length: HISTORY }, (_, i) => el('span', { true: 'right', false: 'wrong' }[l?.history[i]] ?? '')));
     ui.levelName.textContent = `Level ${LEVELS.indexOf(level()) + 1}: ${level().name}`;
   }
 
@@ -94,19 +108,19 @@ export function initEar(root) {
     question = null;
     answered = false;
     picked = new Set();
-    ui.prompt.textContent = 'Press Play to hear a chord.';
+    ask('Press Play to hear a chord.');
     ui.choices.replaceChildren();
-    ui.notesBar.hidden = true;
-    ui.kb.hidden = true;
-    ui.feedback.hidden = true;
-    ui.play.hidden = false;
-    ui.play.disabled = false;
+    keyboard.clear();
+    offer(ui.play);
     ui.replay.disabled = true;
   }
 
-  function showKeyboard() {
-    ui.kb.hidden = false;
-    keyboard = createKeyboard(ui.kb, { low: 36, high: 88, onTap });
+  /** The question; the answer takes its place later. */
+  function ask(text) {
+    ui.prompt.textContent = text;
+    ui.prompt.hidden = false;
+    ui.picked.textContent = '';
+    ui.feedback.hidden = true;
   }
 
   function onTap(midi) {
@@ -132,15 +146,12 @@ export function initEar(root) {
     question = makeQuestion(state.current);
     answered = false;
     picked = new Set();
-    ui.prompt.textContent = question.prompt;
-    ui.feedback.hidden = true;
-    ui.play.hidden = true;
+    ask(question.prompt);
+    keyboard.clear();
     ui.replay.disabled = false;
     ui.choices.replaceChildren();
-    ui.notesBar.hidden = question.kind !== 'notes';
-    ui.kb.hidden = true;
+    offer(question.kind === 'notes' ? ui.check : null);
     if (question.kind === 'notes') {
-      showKeyboard();
       renderPicked();
     } else {
       question.choices.forEach((c, i) => {
@@ -150,9 +161,9 @@ export function initEar(root) {
         b.append(el('span', 'ear-choice-key', String(i + 1)));
         const label = question.kind === 'progression' ? prettySymbol(c) : question.kind === 'inversion' ? c : qualityLabel(c);
         b.append(el('span', 'ear-choice-label', label));
-        if (question.kind === 'quality' || question.kind === 'extension') {
-          if (c) b.append(el('span', 'ear-choice-sym muted', prettySymbol(c)));
-        }
+        // Room for "Correct answer" is there from the start.
+        const symbol = (question.kind === 'quality' || question.kind === 'extension') && c;
+        b.append(el('span', 'ear-choice-sym muted', symbol ? prettySymbol(c) : '\u00a0'));
         b.addEventListener('click', () => answer(c, b));
         ui.choices.append(b);
       });
@@ -167,10 +178,11 @@ export function initEar(root) {
     ui.result.className = `ear-result ${result.correct ? 'right' : 'wrong'}`;
     ui.detail.textContent = extra;
     ui.feedback.hidden = false;
-    ui.check.disabled = true;
-    ui.clear.disabled = true;
+    ui.prompt.hidden = true;
+    offer(ui.next);
     renderLevels();
     renderStats();
+    ui.history.querySelector(':is(.right, .wrong):not(:has(~ :is(.right, .wrong)))')?.classList.add('new');
     ui.next.focus({ preventScroll: true });
   }
 
@@ -191,7 +203,6 @@ export function initEar(root) {
   }
 
   function showAnswerOnKeyboard() {
-    showKeyboard();
     const chords = question.play;
     const light = (i) => {
       keyboard.highlight(chords[i].map((midi) => ({ midi, amp: 1 })));
@@ -212,7 +223,6 @@ export function initEar(root) {
     const played = question.play[0];
     const missing = new Set(result.missing ?? []);
     const extra = new Set(result.extra ?? []);
-    showKeyboard();
     keyboard.highlight([
       ...played.map((midi) => ({ midi, amp: 1, cls: missing.has(pc(midi)) ? 'missing' : 'ok' })),
       ...given.filter((m) => extra.has(pc(m))).map((midi) => ({ midi, amp: 1, cls: 'extra' })),
