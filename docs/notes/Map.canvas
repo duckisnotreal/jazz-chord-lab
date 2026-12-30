@@ -194,6 +194,15 @@
    "width": 420,
    "height": 260,
    "file": "Wishes.md"
+  },
+  {
+   "id": "c41d7e09a5b26f83",
+   "type": "file",
+   "x": 1760,
+   "y": 1390,
+   "width": 420,
+   "height": 260,
+   "file": "Design.md"
   }
  ],
  "edges": [
