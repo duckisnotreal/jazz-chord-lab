@@ -22,7 +22,9 @@ A website that turns piano recordings into sheet music with chord names, and hel
 
 - Noctave's own style in `docs/notes/Wishes.md` comes first. Skills only help to carry it out: `ui-ux-pro-max` to check a page (`--domain ux`, one question at a time, not `--design-system`), `gsap-*` when a movement has several steps.
 - GSAP (28 KB packed) is not in the site yet. Take it in through `scripts/vendor.mjs` with the first movement that CSS and `src/ui/motion.js` cannot do well. Movement to the music keeps running on the sound's own clock.
-- 21st.dev makes React components, and Noctave has no React: use it for ideas only. Lenis (smooth wheel scrolling on computers) would get in the way of the pages that scroll along with the music; try it only on a page without a player.
+- `react-bits` and `21st` offer React components, and Noctave has no React: take one idea at a time and write it again in plain JS and CSS, small, in Noctave's colours. React Bits can be read without its site: the list is `public/llms.txt` and the code `public/r/NAME-JS-CSS.json` in https://raw.githubusercontent.com/DavidHDev/react-bits/main/. Its licence allows use as part of a site, not passing the components on as a collection.
+- 21st.dev: `DO_NOT_TRACK=1 npx -y @21st-dev/cli find "..."`. Searching is free, a component's code needs a login. Never run its `setup`, `publish` or `init` unasked, and send no private things in a search.
+- Lenis (smooth wheel scrolling on computers) would get in the way of the pages that scroll along with the music; try it only on a page without a player.
 
 ## Saving tokens
 
