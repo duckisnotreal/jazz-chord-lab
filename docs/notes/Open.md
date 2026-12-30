@@ -12,6 +12,7 @@ tags: [noctave, todo]
 
 ## The pages
 
+- [ ] Does the owner want the look of the demo on the real site? See [[Design#The demo page]]
 - [ ] Chords page: much shorter, one thing at a time
 - [ ] Band page: tidier
 - [ ] The many small files as one, only if opening feels slow with mobile data
