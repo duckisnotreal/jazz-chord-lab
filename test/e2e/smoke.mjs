@@ -1238,7 +1238,7 @@ const PARTS = {
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.click('#tx-example');
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-    await page.click('#tx-learn-open');
+    await page.click('#tx-learn-bar');
     check(await page.isHidden('#tx-learn-ear'), 'while the page plays it does not listen');
     await page.click('#tx-learn label:has([value="steps"])');
     const said = () => page.textContent('#tx-learn-say');
