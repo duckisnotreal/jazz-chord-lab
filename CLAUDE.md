@@ -1,0 +1,25 @@
+# Noctave
+
+A website that turns piano recordings into sheet music with chord names, and helps to learn the piece. Static, vanilla ES modules, no build step. The notes in `docs/notes` are an Obsidian vault; read a note only when the task needs it.
+
+| Task | Note |
+|---|---|
+| anything visible, or what to do next | `docs/notes/Wishes.md`, `docs/notes/Open.md` |
+| notes, singers, chords, beat | `docs/notes/Hearing.md` |
+| where something is in the code | `docs/notes/How it works.md`, or `scripts/code-map.sh NAME` |
+| before a pull request or publishing | `docs/notes/Testing and publishing.md` |
+
+## Always
+
+- Answer the owner in plain English, short, without jargon. Say what is live and what is not.
+- Merging to `main` publishes the site at once. Only merge what has passed `scripts/check-all.sh login`.
+- Every visible text needs its Vietnamese line in `src/i18n-vi.js` (whole sentence, once). No words in CSS `content`.
+- Never commit private things: addresses, keys, bank details, recordings of the owner.
+- After adding an import run `node scripts/preload.mjs`. Commit before `npm test`: one test reads `git ls-files`.
+- Measure before and after a change to the hearing, on recordings that nothing was learned from.
+
+## Saving tokens
+
+- `scripts/code-map.sh settleTwice` shows where a function is, what it calls and who calls it (Graphify, about 150 tokens). Give it exact names: plain questions find the wrong files.
+- Read parts of files (`sed -n`), and cut long output.
+- One update with several changes is better than several updates. Do not subscribe to pull requests: the checks can be read once at the end.
