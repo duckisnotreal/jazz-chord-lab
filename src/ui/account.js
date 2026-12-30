@@ -85,18 +85,17 @@ export function initAccount($, account) {
     const { phase, email, admin, left, limit, bought } = state;
     const isIn = phase === 'in';
     if (!isIn) view = null;
-    ui.open.hidden = phase === 'loading' && !email;
+    ui.open.toggleAttribute('data-waits', phase === 'loading' && !email);
     ui.open.textContent = isIn ? email[0]?.toUpperCase() ?? '?' : 'Log in';
     ui.open.classList.toggle('ac-me', isIn);
     if (isIn) ui.open.setAttribute('aria-label', 'Your account');
     else ui.open.removeAttribute('aria-label');
     ui.open.translate = !isIn;
 
-    ui.left.hidden = phase === 'loading' || (isIn && admin);
-    ui.left.textContent = isIn ? (admin ? '' : songs(left, bought))
+    ui.left.textContent = isIn ? (admin ? '\u00a0' : songs(left, bought))
       : phase === 'out' ? `Log in first. ${FREE_SONGS} songs are free.`
         : phase === 'unconfirmed' ? 'Confirm your email to start.'
-          : phase === 'lost' ? "Can't reach the login service." : '';
+          : phase === 'lost' ? "Can't reach the login service." : '\u00a0';
 
     if (!ui.box.open) return;
     const unconfirmed = phase === 'unconfirmed';

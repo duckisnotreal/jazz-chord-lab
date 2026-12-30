@@ -75,7 +75,10 @@ if (typeof window !== 'undefined') {
       if (phase !== 'loading') library.of(phase === 'unconfirmed' ? '' : state.uid); // the sheets on this device also when the line is gone
     });
     login.start();
-  } else library.of('me');
+  } else {
+    for (const id of ['ac-open', 'ac-left']) document.getElementById(id).hidden = true;
+    library.of('me');
+  }
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? library.flush() : library.refresh()));
   const chords = document.getElementById('chords');
   if (chords) initChords(chords, library); // before the song that it hears about

@@ -256,6 +256,9 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .header-end { display: flex; align-items: center; gap: 0.5rem; }
 .ac-me { width: 44px; padding: 0; border-color: var(--brass); border-radius: 50%; color: var(--accent-text); }
 .ac-left { margin: 0; text-align: center; }
+/* What comes a moment later has its place from the start: nothing is pushed away */
+#ac-open[data-waits] { visibility: hidden; }
+@media not all and (pointer: coarse) { #transcribe:not([data-ready]) :is(#tx-record, #tx-paste) { display: none; } }
 .ac-dialog {
   width: min(27rem, 100vw - 2rem);
   max-height: calc(100dvh - 2rem);

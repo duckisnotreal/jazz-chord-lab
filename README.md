@@ -150,6 +150,7 @@ Folder map:
 - `src/ear`: ear-training drills and progress
 - `src/library`: "My sheets", on the device and in the account
 - `src/ui`: on-screen keyboard, score, tab wiring
+- `scripts/preload.mjs`: writes into `index.html` which files the page needs to begin, so that a browser asks for all of them at once. Run it after adding an import; a test tells when it is due
 - `src/i18n.js`, `src/i18n-vi.js`: Vietnamese; every new text on the page needs a line there (a test checks it)
 - `src/account/`: who may make a sheet: the login and the free songs, off until [it is set up](docs/login-setup.md); the server's side is `firebase/firestore.rules`
 - `server/`: the small server at Cloudflare that hears from SePay that a payment came; [how to sell songs](docs/selling.md)
