@@ -278,3 +278,12 @@ test('sharedLink: from the Share menu, whichever field the app used', () => {
   assert.equal(sharedLink('?text=hello'), '');
   assert.equal(sharedLink(''), '');
 });
+
+test('openMicrophone: the part that records is loaded while the microphone opens, or the first notes would be lost', async () => {
+  let loaded = false;
+  const env = audioEnv({ addModule: async () => { loaded = true; } });
+  let before = null;
+  env.nav = { mediaDevices: { getUserMedia: async () => { before = loaded; return env.stream; } } };
+  await openMicrophone(() => {}, env);
+  assert.equal(before, true);
+});

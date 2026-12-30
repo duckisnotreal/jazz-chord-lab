@@ -2,8 +2,9 @@
 // npm run e2e runs them all (and writes the fixtures first), three at a time;
 // node test/e2e/smoke.mjs band ear runs only those. Serves the repo itself.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -347,8 +348,17 @@ const PARTS = {
 
   /** On a phone: the link box is there, the video plays in the page and the microphone listens. */
   async phone({ base, open, check }) {
+    // This microphone plays as soon as it is opened. Somebody taps Listen first and then starts the song, so it is quiet for 3 s:
+    // on a busy computer the page begins to listen up to 2 s late, and the first chord came out wrong.
+    const wav = await readFile(join(FIXTURES, 'ii-v-i.wav'));
+    const quiet = Buffer.alloc(3 * wav.readUInt32LE(28));
+    const [head, sound] = [Buffer.from(wav.subarray(0, 44)), wav.subarray(44)];
+    head.writeUInt32LE(36 + quiet.length + sound.length, 4);
+    head.writeUInt32LE(quiet.length + sound.length, 40);
+    const played = join(await mkdtemp(join(tmpdir(), 'noctave-')), 'later.wav');
+    await writeFile(played, Buffer.concat([head, quiet, sound]));
     const phone = await open({
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}%noloop`],
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${played}%noloop`],
       context: { ...devices['Pixel 7'], permissions: ['microphone'] },
     });
     await phone.goto(`${base}/#transcribe`);
@@ -368,12 +378,12 @@ const PARTS = {
     check((await phone.getAttribute('#tx-player iframe', 'src')).includes('/embed/dQw4w9WgXcQ'), 'phone: the video plays inside the page');
     check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll');
     await phone.screenshot({ path: SCREENSHOT.replace('.png', '-phone.png') });
-    await phone.waitForTimeout(9000); // the recording is 7 s long
+    await phone.waitForTimeout(12_000); // the recording is 10 s long
     await phone.tap('#tx-stop');
     check(await phone.isHidden('#tx-player'), 'phone: Stop puts the video away');
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
-    if (!/^Dm9 G(7|9|13) Cmaj9$/.test(heard)) { // seldom, when this computer is busy: did the microphone stutter, or was somebody singing?
+    if (!/^Dm9 G(7|9|13) Cmaj9$/.test(heard)) {
       const facts = await phone.evaluate(async () => {
         const xml = document.querySelector('#tx-dl-xml');
         const notes = xml?.href ? ((await (await fetch(xml.href)).text()).match(/<pitch>/g) ?? []).length : 0;
