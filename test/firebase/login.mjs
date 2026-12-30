@@ -325,7 +325,7 @@ const PARTS = {
     check(true, 'the window closes by itself after the login');
     await page.click('#ac-open');
     check(/as many sheets as you like/.test(await text(page, '#ac-lead')), 'the admin reads that there is no limit');
-    check(!(await page.locator('#ac-left').isVisible()), 'and no count under the button');
+    check((await text(page, '#ac-left')).trim() === '', 'and no count under the button');
     await picture(page, 'admin');
     await page.click('#ac-close');
     check((await make(page, 60)) === 'sheet', 'a sheet for the admin');

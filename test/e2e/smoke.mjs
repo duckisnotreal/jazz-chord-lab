@@ -1213,6 +1213,20 @@ const PARTS = {
 
   /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
   async layout({ base, open, check }) {
+    // Opening the page: nothing that comes later pushes away what is there, and the files are asked for all at once.
+    const fresh = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } });
+    await fresh.addInitScript(() => {
+      window.pushed = [];
+      new PerformanceObserver((list) => list.getEntries().forEach((e) => e.hadRecentInput || window.pushed.push([e.value, ...e.sources.map((x) => x.node?.id || x.node?.nodeName)]))).observe({ type: 'layout-shift', buffered: true });
+    });
+    await fresh.goto(`${base}/`);
+    await fresh.waitForSelector('#transcribe[data-ready="true"]');
+    await fresh.evaluate(() => document.fonts.ready);
+    await fresh.waitForTimeout(600);
+    const pushed = await fresh.evaluate(() => window.pushed);
+    const shift = pushed.reduce((sum, [value]) => sum + value, 0);
+    check(shift < 0.02, `nothing is pushed away while the page opens (${shift.toFixed(3)} ${pushed.map((x) => x.slice(1))})`); // it was 0.112
+    check((await fresh.locator('link[rel="modulepreload"]').count()) > 100, 'and the browser knows from the start which files it needs');
     const song = async (page) => {
       await page.goto(`${base}/#transcribe`);
       await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
