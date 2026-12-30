@@ -20,6 +20,8 @@ set -euo pipefail
 
 SITES=(duckisnotreal.github.io)
 PLACE=asia-southeast1 # Singapore
+IDENTITY=${IDENTITY:-https://identitytoolkit.googleapis.com}
+DATABASE=${DATABASE:-https://firestore.googleapis.com}
 RULES=https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/${BRANCH:-main}/firebase/firestore.rules
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -68,6 +70,22 @@ projects() {
 database() {
   fire deploy --only firestore --project "$project" --non-interactive < /dev/null &&
     google "https://firestore.googleapis.com/v1/projects/$project/databases/(default)" > /dev/null
+}
+# Everyone who has an account already goes on the list by which the admin finds people to give songs to. Whoever comes
+# later writes down the own address. Addresses that are not confirmed stay out, as the rules want it.
+list_accounts() {
+  local next='' page listed=0 documents="projects/$project/databases/(default)/documents"
+  while :; do
+    page=$(google "$IDENTITY/v1/projects/$project/accounts:batchGet?maxResults=${PAGE:-400}${next:+&nextPageToken=$next}") || return 1
+    pick "JSON.stringify({ writes: (r.users ?? []).filter((u) => u.email && u.emailVerified).map((u) => ({ update: { name: '$documents/accounts/' + u.localId,
+      fields: { email: { stringValue: u.email.toLowerCase() }, at: { timestampValue: new Date(Number(u.lastLoginAt ?? u.createdAt ?? 0)).toISOString() } } } })) })" <<< "$page" > accounts.json || return 1
+    listed=$((listed + $(pick 'r.writes.length' < accounts.json)))
+    if ! grep -qF '"writes":[]' accounts.json; then google "$DATABASE/v1/$documents:commit" -d @accounts.json > /dev/null || return 1; fi
+    rm -f accounts.json
+    next=$(pick "(r.users ?? []).length ? encodeURIComponent(r.nextPageToken ?? '') : ''" <<< "$page") || return 1
+    [ -n "$next" ] || break
+  done
+  echo "On your list for \"Give songs\": $listed accounts"
 }
 web_app() { app=$(fire apps:list WEB --project "$project" --json < /dev/null | pick 'r.result?.[0]?.appId') && [ -n "$app" ]; }
 
@@ -153,6 +171,7 @@ JSON
   fi
   say '3 of 5: the database and its rules'
   again database || failed+=('3 (database)')
+  again list_accounts || failed+=('3 (list of accounts)')
   if [ "$mode" != rules ] || [ -n "$site" ]; then
     say '4 of 5: the address of the site'
     { again allow_site && echo "The login works at: ${SITES[*]}"; } || failed+=("4 (${SITES[*]})")
