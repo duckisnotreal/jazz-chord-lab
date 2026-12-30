@@ -1213,6 +1213,13 @@ const PARTS = {
 
   /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
   async layout({ base, open, check }) {
+    // Another page shows this one inside itself: there is nothing in it to press.
+    const other = await open();
+    await other.route('**/other.html', (r) => r.fulfill({ contentType: 'text/html', body: `<iframe src="${base}/" width="900" height="700"></iframe>` }));
+    await other.goto(`${base}/other.html`);
+    const inside = other.frameLocator('iframe');
+    await inside.locator('#transcribe[data-ready="true"]').waitFor({ state: 'attached' });
+    check(!(await inside.locator('#tx-choose, .tx-choose-main').first().isVisible()), 'inside another page nothing can be seen or pressed');
     // Opening the page: nothing that comes later pushes away what is there, and the files are asked for all at once.
     const fresh = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } });
     await fresh.addInitScript(() => {
@@ -1266,6 +1273,8 @@ const PARTS = {
           await phone.waitForSelector(`#${tab}:not([hidden])`);
           const bad = await outside(phone);
           check(bad.length === 0, `${language}, ${width} px, ${tab}: nothing sticks out${bad.length ? ` (${bad})` : ''}`);
+          const high = await phone.evaluate(() => document.querySelector('.site-header').offsetHeight);
+          check(high < 80, `${language}, ${width} px: name, login and language on one line (${high} px high)`);
         }
       }
     }

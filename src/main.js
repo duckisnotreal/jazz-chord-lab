@@ -51,7 +51,11 @@ function route() {
   showTab(tabFromHash(location.hash));
 }
 
+/** Whether another page shows this one inside itself, perhaps to have its buttons pressed: then there is nothing to see. */
+const framed = () => window.top !== window.self;
+
 if (typeof window !== 'undefined') {
+  document.documentElement.hidden = framed();
   initPress(document);
   window.addEventListener('hashchange', route);
   route();

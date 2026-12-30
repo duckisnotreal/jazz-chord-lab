@@ -1,0 +1,10 @@
+# What Cloudflare says about every file of the site. GitHub Pages does not read this: see framed() in src/main.js.
+# Nobody shows Noctave inside another page, to have its buttons pressed; a file is what it says it is; other sites hear
+# where a visitor comes from, not from which page; only this page may ask for the microphone and the sound of a tab.
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: microphone=(self), display-capture=(self), midi=(self), camera=(), geolocation=(), payment=(), usb=(), serial=()

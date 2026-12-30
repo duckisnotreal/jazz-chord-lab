@@ -19,7 +19,8 @@ test('Cloudflare hands out the whole site and nothing else', (t) => {
   const hidden = new Set(git('ls-files', '--cached', '--ignored', '--exclude-from=.assetsignore'));
   const site = all.filter((file) => !hidden.has(file));
   const parts = new Set(site.map((file) => file.split('/')[0]));
-  assert.deepEqual([...parts].sort(), ['icons', 'index.html', 'manifest.webmanifest', 'src', 'styles.css', 'vendor']);
+  // _headers is read by Cloudflare itself: whoever asks for it gets a 404.
+  assert.deepEqual([...parts].sort(), ['_headers', 'icons', 'index.html', 'manifest.webmanifest', 'src', 'styles.css', 'vendor']);
   for (const part of parts) assert.deepEqual(all.filter((file) => file.split('/')[0] === part && hidden.has(file)), [], `${part} is there with all it has`);
   const large = site.filter((file) => statSync(`${ROOT}${file}`).size > LARGEST);
   assert.deepEqual(large, [], 'no file is too large');
