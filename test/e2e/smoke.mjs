@@ -1340,6 +1340,18 @@ const PARTS = {
     for (const language of ['English', 'Vietnamese']) {
       if (language === 'Vietnamese') await Promise.all([phone, computer].map((p) => p.click('#language')));
       check((await outside(computer)).length === 0, `${language}, computer: nothing sticks out (${await outside(computer)})`);
+      const usual = computer.viewportSize();
+      for (const width of [744, 768, 820, 1024]) {
+        await computer.setViewportSize({ width, height: 900 });
+        const high = await computer.evaluate(() => document.querySelector('.site-header').offsetHeight);
+        check(high < 90 && (await outside(computer)).length === 0, `${language}, tablet of ${width} px: the upper edge is one line (${high} px high)`);
+        const free = await computer.evaluate(() => {
+          const [player, tabs] = ['#tx-compare', '.tabs'].map((q) => document.querySelector(q).getBoundingClientRect());
+          return tabs.top < innerHeight / 2 || player.bottom <= tabs.top;
+        });
+        check(free, `${language}, tablet of ${width} px: the player is not behind the tabs`);
+      }
+      await computer.setViewportSize(usual);
       for (const width of [390, 360, 320]) {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
