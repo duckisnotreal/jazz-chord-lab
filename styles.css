@@ -324,16 +324,20 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .header-end { display: flex; align-items: center; gap: 0.5rem; }
 .ac-me { width: 44px; padding: 0; border-color: var(--brass); border-radius: 50%; color: var(--accent-text); }
 .ac-left { margin: 0; text-align: center; }
-/* Sun and moon are one lamp: a shadow slides in front of it and the rays go in */
-#theme { display: grid; place-items: center; flex: none; width: 44px; padding: 0; border-radius: 50%; color: var(--accent-text); }
-#theme svg { width: 1.45rem; height: 1.45rem; overflow: visible; }
-#theme .disc { fill: currentcolor; transform-origin: 50% 50%; transition: scale var(--up); }
-#theme .bite { transition: translate 420ms cubic-bezier(0.4, 0, 0.2, 1); }
-#theme .rays { fill: none; stroke: currentcolor; stroke-width: 1.9; stroke-linecap: round; transform-origin: 50% 50%; scale: 0.4; rotate: -50deg; opacity: 0; transition: scale var(--up), rotate var(--up), opacity var(--fade); }
-[data-theme="light"] #theme .disc { scale: 0.62; }
-[data-theme="light"] #theme .bite { translate: 13px -13px; }
-[data-theme="light"] #theme .rays { scale: 1; rotate: 0deg; opacity: 1; }
+/* Light and dark: the moon is pushed in front of the sun. --at says how far it is, --cover how much of the sun is gone (theme.js) */
+#theme { --at: 1; --cover: 1; --day: calc((1 - var(--cover)) * 100%); flex: none; display: grid; place-items: center; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+#theme .sky { position: relative; display: block; width: 60px; height: 32px; border-radius: 16px; background: color-mix(in oklab, #d5d3dd var(--day), #050408); box-shadow: inset 0 2px 4px rgb(20 14 40 / calc(0.6 - 0.32 * (1 - var(--cover)))), inset 0 0 0 1px rgb(150 140 170 / 0.28), 0 1px 0 rgb(255 255 255 / calc(0.08 + 0.8 * (1 - var(--cover)))); }
+#theme :is(.sun, .moon) { position: absolute; top: 50%; border-radius: 50%; translate: 0 -50%; }
+#theme .sun { right: 4px; width: 24px; height: 24px; background: radial-gradient(circle, #fffef0 25%, color-mix(in oklab, #ffe98a var(--day), #f0713a)); box-shadow: 0 0 calc(5px + 9px * (1 - var(--cover))) color-mix(in oklab, #ffd75e var(--day), #f0713a); }
+#theme .moon { left: 3px; width: 26px; height: 26px; translate: calc(var(--at) * 28px) -50%;
+  background: radial-gradient(circle at 68% 30%, rgb(70 70 84 / 0.4) 0 1.6px, transparent 2.2px), radial-gradient(circle at 34% 36%, rgb(70 70 84 / 0.42) 0 4px, transparent 5.5px), radial-gradient(circle at 52% 68%, rgb(70 70 84 / 0.34) 0 3px, transparent 4.5px), radial-gradient(circle at 26% 66%, rgb(70 70 84 / 0.3) 0 2px, transparent 3px), linear-gradient(100deg, #85858f 30%, #f3f1ec 78%); }
+/* In front of the sun it is black, and around it shines what the sun has left over */
+#theme .moon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #060509; opacity: var(--cover); box-shadow: 0 0 0 1.5px rgb(255 250 236 / calc((var(--cover) - 0.9) * 10)), 0 0 9px 1px rgb(255 236 196 / calc((var(--cover) - 0.9) * 8)); }
+@media (hover: hover) { #theme:hover .sky { outline: 1px solid var(--accent); outline-offset: 2px; } }
+.eclipse { position: fixed; inset: 0; z-index: 59; width: 100%; height: 100%; pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-group(lamp), ::view-transition-group(sky), ::view-transition-new(lamp), ::view-transition-new(sky) { animation: none; }
+::view-transition-old(lamp), ::view-transition-old(sky) { display: none; }
 /* What comes a moment later has its place from the start: nothing is pushed away */
 #ac-open[data-waits] { visibility: hidden; }
 @media not all and (pointer: coarse) { #transcribe:not([data-ready]) :is(#tx-record, #tx-paste) { display: none; } }
@@ -1048,17 +1052,19 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 @media (max-width: 430px) { /* name, login, light and language on one line, down to 320 px */
   .site-header { column-gap: 0.5rem; }
   .header-end { gap: 0.35rem; }
+  #ac-open:not(.ac-me) { padding-inline: 0.5rem; font-size: 0.82rem; }
   #language { width: 44px; padding: 0; font-size: 0; }
   #language::after { content: attr(data-short); font-size: 0.95rem; }
 }
 @media (max-width: 375px) {
   .site-header h1 { gap: 0.4rem; font-size: 1.05rem; }
   .site-header h1 svg { width: 1.1rem; height: 1.1rem; }
-  #ac-open:not(.ac-me) { padding-inline: 0.5rem; font-size: 0.82rem; }
 }
 @media (max-width: 345px) {
+  .site-header { column-gap: 0.25rem; padding-inline: 0.75rem; }
   .site-header h1 svg { display: none; }
-  .header-end { gap: 0.25rem; }
+  .header-end { gap: 0.2rem; }
+  #ac-open:not(.ac-me) { padding-inline: 0.4rem; }
 }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1162,7 +1162,7 @@ const PARTS = {
     await pc.click('#theme');
     await pc.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     const light = await wears(pc);
-    check(dark.startsWith('dark,#08070b') && light.startsWith('light,#e9e8ee') && (await pc.getAttribute('#theme', 'aria-label')) === 'Switch to dark', `the button makes it light (${light})`);
+    check(dark.startsWith('dark,#08070b') && light.startsWith('light,#e9e8ee') && (await pc.getAttribute('#theme', 'aria-checked')) === 'false', `the switch makes it light (${light})`);
     await pc.route('**/src/main.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
     await pc.reload();
     check((await wears(pc)) === light, 'it stays light, and is so before the program has even begun');
@@ -1175,6 +1175,25 @@ const PARTS = {
     await pc.click('#theme');
     await pc.waitForFunction(() => !document.documentElement.dataset.theme);
     check((await wears(pc)) === dark, 'and dark again');
+    // Whoever turned animations on sees the eclipse, and it clears up after itself.
+    await pc.waitForFunction(() => !document.querySelector('.eclipse'), null, { timeout: TIMEOUT });
+    const box = await pc.locator('#theme').boundingBox();
+    const push = async (by) => {
+      await pc.mouse.move(box.x + box.width - 16, box.y + 22);
+      await pc.mouse.down();
+      await pc.mouse.move(box.x + box.width - 16 - by, box.y + 22, { steps: 6 });
+      const sky = await pc.locator('.eclipse').count();
+      await pc.mouse.up();
+      await pc.waitForFunction(() => !document.querySelector('.eclipse'), null, { timeout: TIMEOUT });
+      return sky;
+    };
+    check((await push(8)) === 1 && (await wears(pc)) === dark, 'the moon pushed a little: it goes back, and nothing has changed');
+    await push(25);
+    check((await wears(pc)) === light, 'pushed over: light');
+    await pc.focus('#theme');
+    await pc.keyboard.press('Space');
+    await pc.waitForFunction(() => document.querySelector('#theme').getAttribute('aria-checked') === 'true');
+    check((await wears(pc)) === dark, 'and with the keyboard dark');
   },
 
   /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */
