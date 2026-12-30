@@ -1273,6 +1273,8 @@ const PARTS = {
           await phone.waitForSelector(`#${tab}:not([hidden])`);
           const bad = await outside(phone);
           check(bad.length === 0, `${language}, ${width} px, ${tab}: nothing sticks out${bad.length ? ` (${bad})` : ''}`);
+          const high = await phone.evaluate(() => document.querySelector('.site-header').offsetHeight);
+          check(high < 80, `${language}, ${width} px: name, login and language on one line (${high} px high)`);
         }
       }
     }
