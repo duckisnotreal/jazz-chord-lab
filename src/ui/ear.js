@@ -193,7 +193,11 @@ export function initEar(root) {
   function showAnswerOnKeyboard() {
     showKeyboard();
     const chords = question.play;
-    const light = (i) => keyboard.highlight(chords[i].map((midi) => ({ midi, amp: 1 })));
+    const light = (i) => {
+      keyboard.highlight(chords[i].map((midi) => ({ midi, amp: 1 })));
+      if (i) keyboard.glide(chords[i - 1]);
+      keyboard.press(chords[i], BEAT);
+    };
     light(0);
     sound(chords);
     if (chords.length > 1) {

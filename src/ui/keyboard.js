@@ -30,10 +30,34 @@ export function keySpan(midi, low = 21, high = 108) {
   return isBlack(midi) ? { left: (before - 0.3) / whites, width: 0.6 / whites, black: true } : { left: before / whites, width: 1 / whites, black: false };
 }
 
+const GLIDE = 340; // ms for a finger to its next key
+const EASE = 'cubic-bezier(0.3, 0, 0.15, 1)';
+
+/**
+ * How the voices of one chord go to the next: no two cross, none is left out, and together they move as little as they can.
+ * Where one chord has more notes, a voice splits or two meet.
+ * @param {number[]} from midi @param {number[]} to midi @returns {[number, number][]}
+ */
+export function leading(from, to) {
+  const [a, b] = [from, to].map((x) => [...new Set(x)].sort((p, q) => p - q));
+  if (!a.length || !b.length) return [];
+  const cost = a.map(() => new Array(b.length).fill(Infinity));
+  const before = (i, j) => [[i - 1, j - 1], [i - 1, j], [i, j - 1]].filter(([p, q]) => p >= 0 && q >= 0);
+  a.forEach((x, i) => b.forEach((y, j) => {
+    const least = i || j ? Math.min(...before(i, j).map(([p, q]) => cost[p][q])) : 0;
+    cost[i][j] = Math.abs(x - y) + least;
+  }));
+  const pairs = [];
+  for (let at = [a.length - 1, b.length - 1]; at; at = before(...at).sort(([p, q], [r, s]) => cost[p][q] - cost[r][s])[0]) pairs.unshift([a[at[0]], b[at[1]]]);
+  return pairs;
+}
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
  * @param {HTMLElement} el container (gets the keys)
  * @param {{low?:number, high?:number, onTap?:(midi:number)=>void, labels?:boolean}} [opts]
- * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void, bring(midis:number[]):void}}
+ * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void, bring(midis:number[]):void, glide(from:number[]):void, press(midis:number[], seconds?:number):void}}
  */
 export function createKeyboard(el, opts = {}) {
   const { low = 21, high = 108, onTap, labels = true } = opts;
@@ -94,7 +118,7 @@ export function createKeyboard(el, opts = {}) {
     if (from >= el.scrollLeft && to <= el.scrollLeft + el.clientWidth) return;
     // Wider than the screen: the top notes, where the chord is.
     const left = to - from > el.clientWidth ? to - el.clientWidth + 8 : (from + to - el.clientWidth) / 2;
-    el.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el.scrollTo({ left, behavior: calm() ? 'auto' : 'smooth' });
   };
 
   let lit = [];
@@ -133,5 +157,40 @@ export function createKeyboard(el, opts = {}) {
   /** Bring keys into view before they are needed. @param {number[]} midis */
   const bring = (midis) => follow(midis.map((m) => keys.get(m)).filter(Boolean));
 
-  return { highlight, clear, bring };
+  let gliding = [];
+  /** The notes that are lit come from these: every light travels to its next key. @param {number[]} from */
+  const glide = (from) => {
+    for (const mark of gliding) mark.remove();
+    gliding = [];
+    if (calm()) return;
+    const place = (midi) => {
+      const { left, width, black } = keySpan(midi, low, high);
+      return { left: `${left * 100}%`, width: `${width * 100}%`, height: black ? '62%' : '100%' };
+    };
+    const to = lit.map((key) => Number(key.dataset.midi));
+    for (const [a, b] of leading(from.filter((m) => keys.has(m)), to)) {
+      if (a === b) continue;
+      const key = keys.get(b);
+      const mark = document.createElement('span');
+      mark.className = `kb-glide ${[...key.classList].filter((c) => !['key', 'white', 'black', 'on'].includes(c)).join(' ')}`;
+      if (isBlack(a) || isBlack(b)) mark.style.zIndex = '1'; // from white to white it passes under the black keys
+      board.append(mark);
+      gliding.push(mark);
+      const timing = { duration: GLIDE, easing: EASE };
+      mark.animate([place(a), place(b)], timing).finished.then(() => mark.remove(), () => {});
+      // The key itself lights up when the light arrives; one that also holds a voice of before stays lit.
+      if (!from.includes(b)) key.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, {}], { ...timing, easing: 'linear', pseudoElement: '::after' });
+    }
+  };
+
+  /** These keys go down, as long as they are heard. @param {number[]} midis @param {number} [seconds] */
+  const press = (midis, seconds = 1.1) => {
+    if (calm()) return;
+    for (const key of midis.map((m) => keys.get(m)).filter(Boolean)) {
+      key.animate([{ translate: '0 0' }, { translate: '0 4%', offset: 0.05 }, { translate: '0 4%', offset: 0.8 }, { translate: '0 0' }], { duration: seconds * 1000, easing: 'ease-out' });
+      key.animate([{ filter: 'none' }, { filter: 'brightness(1.35)', offset: 0.05 }, { filter: 'none' }], { duration: seconds * 1000, easing: 'ease-out', pseudoElement: '::after' });
+    }
+  };
+
+  return { highlight, clear, bring, glide, press };
 }
