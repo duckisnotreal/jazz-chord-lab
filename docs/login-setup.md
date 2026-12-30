@@ -69,8 +69,9 @@ four minutes takes about 0.1 MB, so the free plan (1 GB) holds about 10,000 of t
 To give someone songs, log in with the account without a limit, press the round button and then **Give songs**: type the
 email of the account and how many. Each account writes its address into `accounts` when its owner opens the site, so
 that it can be found; only the account without a limit can read that. A database that was set up before there was
-`accounts` needs the new rules first: see "after a change of the rules" above. Until then, and for someone who has not
-come back since, the User UID from **Authentication > Users** does the same as the email. How to sell songs:
+`accounts` needs the new rules first: see "after a change of the rules" above. The same line puts
+everyone on the list who has an account already. Until then the User UID from **Authentication > Users** does the same as
+the email. How to sell songs:
 [selling.md](selling.md).
 
 ## What the limit can and cannot do
