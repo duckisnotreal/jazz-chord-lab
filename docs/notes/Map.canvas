@@ -1,0 +1,310 @@
+{
+ "nodes": [
+  {
+   "id": "711430f6164e9380",
+   "type": "group",
+   "x": -40,
+   "y": -60,
+   "width": 1700,
+   "height": 560,
+   "label": "From a recording to notes",
+   "color": "5"
+  },
+  {
+   "id": "4d2f4b668cfc48e6",
+   "type": "group",
+   "x": -40,
+   "y": 560,
+   "width": 1700,
+   "height": 400,
+   "label": "From notes to a sheet",
+   "color": "6"
+  },
+  {
+   "id": "3921871aa0881e3e",
+   "type": "group",
+   "x": -40,
+   "y": 1020,
+   "width": 1700,
+   "height": 300,
+   "label": "What one does with it",
+   "color": "3"
+  },
+  {
+   "id": "582967534d0f909d",
+   "type": "text",
+   "x": 0,
+   "y": 120,
+   "width": 280,
+   "height": 160,
+   "text": "## Recording\nfile, tab of the browser or microphone\n`src/input`"
+  },
+  {
+   "id": "6342d0648a746457",
+   "type": "text",
+   "x": 360,
+   "y": 120,
+   "width": 300,
+   "height": 160,
+   "text": "## Does somebody sing?\n`src/hear/singing.js`",
+   "color": "1"
+  },
+  {
+   "id": "fa79d4746c21cd96",
+   "type": "text",
+   "x": 760,
+   "y": 0,
+   "width": 380,
+   "height": 160,
+   "text": "## Exact version\nTranskun\n`hear.js`, `decode.js`",
+   "color": "4"
+  },
+  {
+   "id": "770e607624d68926",
+   "type": "text",
+   "x": 760,
+   "y": 280,
+   "width": 380,
+   "height": 170,
+   "text": "## Good version\nBasic Pitch, a small piano model and a judge\n`pocket.js`, `judge.js`"
+  },
+  {
+   "id": "d887db09649dab0d",
+   "type": "text",
+   "x": 360,
+   "y": 330,
+   "width": 300,
+   "height": 140,
+   "text": "## Voice, bass and drums out\n`parts.js`, `voice.js`"
+  },
+  {
+   "id": "ab5aa97074c454a0",
+   "type": "text",
+   "x": 1260,
+   "y": 120,
+   "width": 360,
+   "height": 170,
+   "text": "## Notes\nwhat both rounds agree on, without the tune of the singer\n`settleTwice`, `withoutTune`"
+  },
+  {
+   "id": "f9eeb63bf773f4b0",
+   "type": "text",
+   "x": 1260,
+   "y": 640,
+   "width": 360,
+   "height": 150,
+   "text": "## Beat and bars\n`src/analysis`"
+  },
+  {
+   "id": "18ad30db66d8f4d6",
+   "type": "text",
+   "x": 860,
+   "y": 640,
+   "width": 320,
+   "height": 150,
+   "text": "## Chords and key\n`src/music/read-chords.js`"
+  },
+  {
+   "id": "45a229d57d35d935",
+   "type": "text",
+   "x": 460,
+   "y": 640,
+   "width": 320,
+   "height": 150,
+   "text": "## Hands, rhythm, clean and easy\n`src/arrange`"
+  },
+  {
+   "id": "78af7bdb5626eb0a",
+   "type": "text",
+   "x": 0,
+   "y": 640,
+   "width": 380,
+   "height": 150,
+   "text": "## Sheet\nMusicXML, drawn by OSMD\n`src/ui/score.js`",
+   "color": "6"
+  },
+  {
+   "id": "aba4cc9b8af82df5",
+   "type": "text",
+   "x": 0,
+   "y": 1090,
+   "width": 360,
+   "height": 180,
+   "text": "## Listen and compare\nsheet, as played, recording\n`src/ui/compare.js`"
+  },
+  {
+   "id": "6a8da52e920664ef",
+   "type": "text",
+   "x": 440,
+   "y": 1090,
+   "width": 360,
+   "height": 180,
+   "text": "## Learn\nparts, falling notes, key by key\n`src/ui/practice.js`"
+  },
+  {
+   "id": "762069bc07a6e1b5",
+   "type": "text",
+   "x": 880,
+   "y": 1090,
+   "width": 360,
+   "height": 180,
+   "text": "## Take away\nPDF, MusicXML, MIDI, My sheets"
+  },
+  {
+   "id": "db4e4b26a60f4519",
+   "type": "file",
+   "x": 1760,
+   "y": -60,
+   "width": 420,
+   "height": 260,
+   "file": "Hearing.md"
+  },
+  {
+   "id": "b616ec6e0f5ecf8d",
+   "type": "file",
+   "x": 1760,
+   "y": 230,
+   "width": 420,
+   "height": 260,
+   "file": "How it works.md"
+  },
+  {
+   "id": "d7d447f1d1d820cf",
+   "type": "file",
+   "x": 1760,
+   "y": 520,
+   "width": 420,
+   "height": 260,
+   "file": "Testing and publishing.md"
+  },
+  {
+   "id": "8123ede9a2d7f379",
+   "type": "file",
+   "x": 1760,
+   "y": 810,
+   "width": 420,
+   "height": 260,
+   "file": "Open.md"
+  },
+  {
+   "id": "a4536238573fda57",
+   "type": "file",
+   "x": 1760,
+   "y": 1100,
+   "width": 420,
+   "height": 260,
+   "file": "Wishes.md"
+  }
+ ],
+ "edges": [
+  {
+   "id": "afd0af501a03933c",
+   "fromNode": "582967534d0f909d",
+   "fromSide": "right",
+   "toNode": "6342d0648a746457",
+   "toSide": "left"
+  },
+  {
+   "id": "0841eee73304085c",
+   "fromNode": "6342d0648a746457",
+   "fromSide": "right",
+   "toNode": "fa79d4746c21cd96",
+   "toSide": "left",
+   "label": "no, or first round"
+  },
+  {
+   "id": "793e5dda702df4b4",
+   "fromNode": "6342d0648a746457",
+   "fromSide": "bottom",
+   "toNode": "d887db09649dab0d",
+   "toSide": "top",
+   "label": "yes"
+  },
+  {
+   "id": "344fb5bfa7becfe6",
+   "fromNode": "d887db09649dab0d",
+   "fromSide": "right",
+   "toNode": "fa79d4746c21cd96",
+   "toSide": "bottom",
+   "label": "second round"
+  },
+  {
+   "id": "40f54bcebdc5ada4",
+   "fromNode": "6342d0648a746457",
+   "fromSide": "right",
+   "toNode": "770e607624d68926",
+   "toSide": "left",
+   "label": "weak device"
+  },
+  {
+   "id": "7647e83e36f6e3bf",
+   "fromNode": "fa79d4746c21cd96",
+   "fromSide": "right",
+   "toNode": "ab5aa97074c454a0",
+   "toSide": "left"
+  },
+  {
+   "id": "a08e849e798194d5",
+   "fromNode": "770e607624d68926",
+   "fromSide": "right",
+   "toNode": "ab5aa97074c454a0",
+   "toSide": "left"
+  },
+  {
+   "id": "a9ddd5f846f935f2",
+   "fromNode": "ab5aa97074c454a0",
+   "fromSide": "bottom",
+   "toNode": "f9eeb63bf773f4b0",
+   "toSide": "top"
+  },
+  {
+   "id": "c43e72c013f1b07a",
+   "fromNode": "f9eeb63bf773f4b0",
+   "fromSide": "left",
+   "toNode": "18ad30db66d8f4d6",
+   "toSide": "right"
+  },
+  {
+   "id": "58611b91920139ca",
+   "fromNode": "18ad30db66d8f4d6",
+   "fromSide": "left",
+   "toNode": "45a229d57d35d935",
+   "toSide": "right"
+  },
+  {
+   "id": "8d6002145eee084e",
+   "fromNode": "45a229d57d35d935",
+   "fromSide": "left",
+   "toNode": "78af7bdb5626eb0a",
+   "toSide": "right"
+  },
+  {
+   "id": "e5859138659cc1e4",
+   "fromNode": "78af7bdb5626eb0a",
+   "fromSide": "bottom",
+   "toNode": "aba4cc9b8af82df5",
+   "toSide": "top"
+  },
+  {
+   "id": "6c812598d8057d68",
+   "fromNode": "78af7bdb5626eb0a",
+   "fromSide": "bottom",
+   "toNode": "6a8da52e920664ef",
+   "toSide": "top"
+  },
+  {
+   "id": "b569818171407aa4",
+   "fromNode": "78af7bdb5626eb0a",
+   "fromSide": "bottom",
+   "toNode": "762069bc07a6e1b5",
+   "toSide": "top"
+  },
+  {
+   "id": "0f87bcbafce2fc58",
+   "fromNode": "ab5aa97074c454a0",
+   "fromSide": "right",
+   "toNode": "db4e4b26a60f4519",
+   "toSide": "left"
+  }
+ ]
+}
