@@ -92,6 +92,7 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     drawnWidth = width;
     osmd.Zoom = width < NARROW ? SMALL : 1;
     osmd.render();
+    light(lit);
     if (marked !== null) mark(marked, followed && 'bring'); // a phone was turned: the bar is somewhere else now
   };
   new ResizeObserver(() => {
@@ -146,6 +147,25 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     const free = covered();
     // A little below the middle of what can be seen: the chord names are above the bar.
     if (r.top < SCROLL_ROOM || r.bottom > free) window.scrollBy({ top: r.top - Math.max(CHORDS, Math.min(window.innerHeight / 3, (free - r.height) / 2)), behavior: 'smooth' });
+  }
+  let lit = [];
+  /** Which bars somebody can play: a gold line under each. @param {number[]} bars @param {number[]} [fresh] of them: since this moment, a light runs over them */
+  function light(bars, fresh = []) {
+    lit = bars;
+    for (const old of el.querySelectorAll('.score-known')) old.remove();
+    if (!loaded || !drawnWidth) return;
+    for (const bar of bars) {
+      const box = boxOf(bar);
+      if (!box) continue;
+      const line = document.createElement('span');
+      line.className = 'score-known';
+      for (const [k, v] of Object.entries(box)) line.style[k] = `${v}px`;
+      if (fresh.includes(bar)) {
+        line.classList.add('fresh');
+        line.style.setProperty('--after', String(fresh.indexOf(bar)));
+      }
+      el.append(line);
+    }
   }
   if (onBar) {
     el.addEventListener('click', (e) => {
@@ -385,5 +405,5 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     }
   };
 
-  return { render, write, clear, mark };
+  return { render, write, clear, mark, light };
 }

@@ -25,16 +25,17 @@ const HALL = 0.6; // s that the page's own sound may linger in the room
 const CHUNK = 0.05; // s of the microphone at a time
 const SOON = 1.4; // s before a key is needed that it comes into view
 const GLIDE = 180; // ms from one step to the next
+const SEEN = 1100; // ms that the page waits when a part has just been learned
 const STEP_SPEED = 0.6; // how far the steps lie apart
 const NAMES = { right: 'Right', left: 'Left', slowly: 'Together', faster: 'Faster', join: 'Join' };
 const WHAT = { right: 'Right hand alone, slowly', left: 'Left hand alone, slowly', slowly: 'Both hands, slowly', faster: 'Both hands, faster', join: 'Together with the part before' };
 
 /**
  * @param {(id:string)=>any} $ finds an element of the page
- * @param {{stage:()=>any, pause:()=>void, mark:(bar:number|null, follow?:boolean|'bring')=>void}} on stage: the piano of the page, see
- *   createSheetPlayer; pause: stop what plays; mark: show a bar on the sheet
+ * @param {{stage:()=>any, pause:()=>void, mark:(bar:number|null, follow?:boolean|'bring')=>void, light:(bars:number[], fresh?:number[])=>void}} on stage: the
+ *   piano of the page, see createSheetPlayer; pause: stop what plays; mark: show a bar on the sheet; light: the bars that are learned
  */
-export function createPractice($, { stage, pause, mark }) {
+export function createPractice($, { stage, pause, mark, light }) {
   const ui = {
     opens: [$('tx-learn-open'), $('tx-learn-bar')], box: $('tx-learn'), parts: $('tx-learn-parts'), say: $('tx-learn-say'), keys: $('tx-learn-keys'), hands: $('tx-learn-hands'), size: $('tx-learn-size'),
     speed: $('tx-learn-speed'), faster: $('tx-learn-faster'), click: $('tx-learn-click'), play: $('tx-learn-play'), next: $('tx-learn-next'), known: $('tx-learn-known'),
@@ -104,8 +105,13 @@ export function createPractice($, { stage, pause, mark }) {
   });
 
   let just = -1; // the stage that was done a moment ago
+  let shown = null; // the learned bars that are lit on the sheet
+  let turning = 0;
   const showPart = () => {
     const part = parts[at];
+    const known = learned.bars;
+    const fresh = shown ? known.filter((b) => !shown.includes(b)) : [];
+    if (!shown || fresh.length || known.length !== shown.length) light((shown = known), fresh);
     for (const [i, button] of [...ui.parts.children].entries()) {
       button.classList.toggle('known', learned.has(parts[i]));
       if (i === at) button.setAttribute('aria-current', 'true');
@@ -134,7 +140,12 @@ export function createPractice($, { stage, pause, mark }) {
       return li;
     }));
     just = -1;
-    mark(now().from, 'bring');
+    clearTimeout(turning);
+    const turn = () => isOn() && mark(now().from, 'bring');
+    if (fresh.length && !calm()) { // first one sees what one has learned
+      mark(null);
+      turning = setTimeout(turn, SEEN);
+    } else turn();
   };
   /** One stage of the way: it chooses the hand and the speed. */
   const goTo = (i) => {
@@ -354,7 +365,9 @@ export function createPractice($, { stage, pause, mark }) {
     ui.box.hidden = !on;
     ui.box.parentElement.classList.toggle('learning', on);
     for (const open of ui.opens) open.setAttribute('aria-expanded', String(on));
+    shown = null;
     if (!on) {
+      light([]);
       closeEar();
       cancelAnimationFrame(frame);
       return mark(null);
@@ -456,6 +469,7 @@ export function createPractice($, { stage, pause, mark }) {
       piece = name;
       range = ''; // the names on the notes may be others now
       learned = learnedOf(piece, sheet.bars.length);
+      shown = null;
       for (const open of ui.opens) open.hidden = !sheet.notes.length;
       if (!isOn()) return;
       toggle(sheet.notes.length > 0);

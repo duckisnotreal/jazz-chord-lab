@@ -902,8 +902,8 @@ const PARTS = {
     const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
     check(count > 3 && (await say()) === 'Bars 1 to 4. Press Start and play along.' && (await page.isHidden('#tx-cmp-play')), `the piece is cut into ${count} parts`);
     const seen = () => page.waitForFunction(() => {
-      const [bar, box] = ['.score-mark', '#tx-compare'].map((x) => document.querySelector(x).getBoundingClientRect());
-      return bar.top >= 0 && bar.bottom <= box.top;
+      const [bar, box] = ['.score-mark', '#tx-compare'].map((x) => document.querySelector(x)?.getBoundingClientRect());
+      return bar && bar.top >= 0 && bar.bottom <= box.top;
     }, null, { timeout: 10_000 });
     await seen();
     check(true, 'the bars that are learned are in sight, above the panel');
@@ -941,11 +941,15 @@ const PARTS = {
     check((await page.inputValue('#tx-learn-speed')) === '75', 'then both hands, slowly and faster');
     await page.click('#tx-learn-got');
     check((await way()) === 'Right* Left Together Faster Join' && (await page.$eval('#tx-learn-parts button', (e) => e.classList.contains('known'))), `and to the next part, which is joined with this one at the end (${await way()})`);
+    const lines = () => page.$$eval('.score-known', (els) => `${els.length}, ${els.filter((e) => e.classList.contains('fresh')).length} new`);
+    check((await lines()) === '4, 4 new', `the four bars are lit on the sheet (${await lines()})`);
+    await seen(); // and then the page goes on
     await page.click('#tx-learn-path li:last-child button');
     check((await say()) === 'Bars 1 to 8. Press Start and play along.', 'joined: both parts');
     await page.click('#tx-learn-parts button');
     await page.click('.tx-learn-options summary');
     await page.click('label:has(#tx-learn-known)'); // as if nothing had been learned
+    check((await page.locator('.score-known').count()) === 0, 'not learned after all: the gold line is gone');
     await page.click('.tx-learn-options summary');
     // Two bars of the left hand, round after round.
     await page.click('.tx-learn-options summary');

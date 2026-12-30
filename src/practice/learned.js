@@ -25,6 +25,10 @@ export function learnedOf(piece, bars, store = globalThis.localStorage) {
       for (let b = from; b < to; b++) if (!known.has(b)) return false;
       return true;
     },
+    /** The bars, in order. */
+    get bars() {
+      return [...known].filter((b) => b < bars).sort((a, b) => a - b);
+    },
     /** How much of the piece, 0 to 1. */
     get share() {
       return bars ? known.size / bars : 0;

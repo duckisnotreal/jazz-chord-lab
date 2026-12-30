@@ -296,7 +296,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.byHand = true;
     rearrange();
   };
-  const practice = createPractice($, { stage: () => compare.stage(), pause: () => compare.pause(), mark: (bar, follow) => score.mark(bar, follow) });
+  const practice = createPractice($, { stage: () => compare.stage(), pause: () => compare.pause(), mark: (bar, follow) => score.mark(bar, follow), light: (bars, fresh) => score.light(bars, fresh) });
   const tapAlong = createTapAlong($, {
     start: () => compare.along(),
     stop: () => compare.pause(),

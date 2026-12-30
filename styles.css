@@ -822,6 +822,14 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 #tx-score { position: relative; }
 #tx-score svg { cursor: pointer; }
 .score-mark { position: absolute; border-radius: 4px; background: rgb(69 195 245 / 0.26); pointer-events: none; }
+/* Bars that somebody has learned: a gold line, and once, when they are new, a light that runs over them as one reads */
+.score-known { position: absolute; pointer-events: none; }
+.score-known::before, .score-known::after { content: ""; position: absolute; transform-origin: 0 50%; }
+.score-known::before { inset: 0; border-radius: 4px; background: linear-gradient(90deg, rgb(226 176 78 / 0.12), rgb(226 176 78 / 0.5)); opacity: 0; }
+.score-known::after { inset: auto 2px 0; height: 3px; border-radius: 2px; background: #cf9b3c; }
+.score-known.fresh::before { animation: wash 900ms cubic-bezier(0.4, 0, 0.3, 1) calc(var(--after) * 170ms) both; }
+.score-known.fresh::after { animation: fill 460ms cubic-bezier(0.45, 0, 0.2, 1) calc(var(--after) * 170ms) both; }
+@keyframes wash { 0% { opacity: 1; transform: scaleX(0); } 50% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 
 @media (max-width: 600px) {
   main { padding: 1rem; }
@@ -903,7 +911,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .site-header, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
-  .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, #tx-unsure-note { display: none !important; }
+  .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, .score-known, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; box-shadow: none; }
   .tx-score-paper { width: auto !important; overflow: visible; }
@@ -1273,7 +1281,7 @@ body { --nav: 0px; }
 :root[data-calm] {
   *, ::before, ::after, ::backdrop { transition: none !important; }
   :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level) { translate: none !important; }
-  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, .tx-piano, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
+  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, .tx-piano, .score-known::before, .score-known::after, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
 }
 
 @media (forced-colors: active) {
