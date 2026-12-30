@@ -118,6 +118,8 @@ export function initLanguage(button) {
     // Always written in the language it leads to.
     button.textContent = language === 'vi' ? 'English' : 'Tiếng Việt';
     button.lang = language === 'vi' ? 'en' : 'vi';
+    button.dataset.short = button.lang.toUpperCase(); // on a phone
+    button.setAttribute('aria-label', button.textContent);
   };
   let saved = null;
   try {

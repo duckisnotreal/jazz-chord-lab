@@ -8,13 +8,13 @@ import { DIVISIONS } from '../export/engrave.js';
 import { keyOfChords } from '../music/jazzier.js';
 import { prettySymbol } from '../music/theory.js';
 import { createScore } from './score.js';
+import { calm } from './motion.js';
 
 const MIN_BPM = 40;
 const MAX_BPM = 240;
 const DRAW_MS = 250; // the score follows once the changes stop
 const DRAW_AHEAD = 0.5; // s of music kept ready while the score is drawn, plus twice what the last one took
 const VOLUME = 0.8;
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -63,7 +63,7 @@ export function initBand(root) {
     ui.bars.style.setProperty('--lasts', `${(state.song.per * 60) / state.bpm}s`);
     ui.bars.querySelectorAll('.bd-bar').forEach((b, i) => b.classList.toggle('sounding', i === bar));
     const now = ui.bars.children[bar];
-    if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+    if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   };
   const band = createBand({
     onBeat: (beat) => light(Math.floor(beat / state.song.per)),

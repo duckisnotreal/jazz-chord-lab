@@ -4,11 +4,11 @@ import { chordTones, parseSymbol } from '../music/chords.js';
 import { explain, jazzier, keyOfChords, LEVELS, readChords, voiceChords } from '../music/jazzier.js';
 import { keyName, noteName, pc, prettySymbol } from '../music/theory.js';
 import { createKeyboard } from './keyboard.js';
+import { calm } from './motion.js';
 
 const KB_LOW = 36; // C2
 const KB_HIGH = 84; // C6
 const BEAT_SEC = 1.3; // one chord of the progression
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const LONG = 8; // with more chords than this none is open at first
 
 const el = (tag, cls, text) => {
@@ -127,7 +127,7 @@ export function initJazzier(root) {
           card.focus();
           // Bring the details into view, but never push the chord itself out.
           const below = ui.detail.getBoundingClientRect().bottom + 12 - window.innerHeight;
-          if (below > 0) window.scrollBy({ top: Math.min(below, card.getBoundingClientRect().top - 12), behavior: calm.matches ? 'auto' : 'smooth' });
+          if (below > 0) window.scrollBy({ top: Math.min(below, card.getBoundingClientRect().top - 12), behavior: calm() ? 'auto' : 'smooth' });
         });
         b.dataset.symbol = to;
         b.setAttribute('aria-pressed', String(i === state.selected));

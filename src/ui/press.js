@@ -1,5 +1,7 @@
 // Buttons as keys: light under the pointer, a ring from what makes a sound, as from a string, and marks that slide
 // to what was chosen. How a key sinks and springs back is in styles.css; without this file it still does.
+import { calm } from './motion.js';
+
 const KEYS = '.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play';
 /** What is heard when it is pressed. Everything else only sinks and comes back. */
 const SOUNDS = '.chart-chord, .jz-chord, .bd-bar, .ci-to, .play, .tx-beat-pad, [data-on], [data-sounds]';
@@ -7,7 +9,6 @@ const RING = 620; // ms
 const SLIDE = 300;
 const GLIDE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The key an event is about, if it can be pressed. */
 export function keyOf(target) {
@@ -65,7 +66,7 @@ function ring(key, e) {
 
 /** The mark of what is chosen comes from where it was. */
 export function slide(from, to, pseudoElement) {
-  if (!from || !to || from === to || still()) return;
+  if (!from || !to || from === to || calm()) return;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
   if (!a.width || !b.width || Math.abs(a.top - b.top) > 4) return; // on another line, or not to be seen
@@ -93,7 +94,7 @@ export function initPress(doc) {
   // At the click, not at the touch: a finger that only scrolls past plays nothing.
   doc.addEventListener('click', (e) => {
     const key = keyOf(e.target);
-    if (key?.matches(SOUNDS) && !still()) ring(key, e);
+    if (key?.matches(SOUNDS) && !calm()) ring(key, e);
   }, { capture: true });
 
   doc.addEventListener('touchstart', () => {}, { passive: true }); // an iPhone shows :active only on pages that listen

@@ -4,6 +4,7 @@ import { LEVELS, makeQuestion, checkAnswer, qualityLabel } from '../ear/drills.j
 import { progress, recentAccuracy, HISTORY } from '../ear/progress.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { createKeyboard } from './keyboard.js';
+import { calm } from './motion.js';
 import { piano } from '../audio/piano.js';
 import { pc, spellNote, spellPc, prettySymbol } from '../music/theory.js';
 
@@ -74,7 +75,7 @@ export function initEar(root) {
         b.addEventListener('click', () => {
           chooseLevel(l.id);
           const top = root.querySelector('.ear-main');
-          if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
         });
         li.append(b);
         return li;

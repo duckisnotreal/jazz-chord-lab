@@ -1,6 +1,9 @@
 // What is seen while the site listens: the sound of the song itself, and in it the notes, as they are found (browser). Nothing here
 // is made up: a line is as high as the music is loud there, and a note stands where an ear has heard it.
 
+import { calm as less } from './motion.js';
+import { colour, onTheme } from './theme.js';
+
 const LINE = 3; // px from one line of the sound to the next
 const LOW = 28; // midi: the lowest and the highest note that have a place of their own
 const HIGH = 96;
@@ -34,7 +37,7 @@ export const heightOf = (midi) => Math.max(0, Math.min(1, (midi - LOW) / (HIGH -
  * @param {HTMLCanvasElement} canvas
  * @param {{calm?:()=>boolean, clock?:()=>number}} [opts] calm: nothing moves that need not
  */
-export function createListening(canvas, { calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, clock = () => performance.now() } = {}) {
+export function createListening(canvas, { calm = less, clock = () => performance.now() } = {}) {
   let pcm = null;
   let seconds = 0;
   let lines = null;
@@ -43,7 +46,6 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
   let at = 0; // where the needle is
   let far = 0; // the furthest that it was
   let frame = 0;
-  const colours = {};
 
   const draw = () => {
     frame = 0;
@@ -53,7 +55,6 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
     if (canvas.width !== Math.round(w * fine) || canvas.height !== Math.round(h * fine)) [canvas.width, canvas.height] = [Math.round(w * fine), Math.round(h * fine)];
     const count = Math.floor(w / LINE);
     if (lines?.length !== count) lines = loudness(pcm, count);
-    if (!colours.brass) for (const name of ['brass', 'rh', 'lh', 'text']) colours[name] = getComputedStyle(canvas).getPropertyValue(`--${name}`).trim();
     at = calm() ? goal : at + (goal - at) * FOLLOW;
     if (Math.abs(goal - at) < 0.0005) at = goal;
     far = Math.max(far, at);
@@ -61,7 +62,7 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
     pen.setTransform(fine, 0, 0, fine, 0, 0);
     pen.clearRect(0, 0, w, h);
     const needle = at * w;
-    pen.fillStyle = colours.brass;
+    pen.fillStyle = colour('brass');
     for (let i = 0; i < count; i++) {
       const x = i * LINE + 1;
       const high = Math.max(1, lines[i] * h * 0.86);
@@ -79,7 +80,7 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
       const long = Math.max(2.5, ((x.end - x.start) / seconds) * w - 0.5);
       const y = h - 6 - heightOf(x.midi) * (h - 12);
       const thick = 2 + 3 * (1 - age) ** 2;
-      pen.fillStyle = x.midi < MIDDLE ? colours.lh : colours.rh;
+      pen.fillStyle = x.midi < MIDDLE ? colour('lh') : colour('rh');
       const heard = Math.max(0, Math.min(long, needle - from));
       const ahead = Math.min(long, far * w - from) - heard;
       pen.globalAlpha = 0.72 + 0.28 * (1 - age);
@@ -89,7 +90,7 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
     }
     pen.globalAlpha = 1;
     if (at > 0 && at < 1) {
-      pen.fillStyle = colours.text;
+      pen.fillStyle = colour('text');
       pen.fillRect(needle, 0, 1, h);
     }
     if (at !== goal || shining) wake();
@@ -97,6 +98,7 @@ export function createListening(canvas, { calm = () => matchMedia('(prefers-redu
   const wake = () => (frame ||= requestAnimationFrame(draw));
   const size = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(wake);
   size?.observe(canvas);
+  onTheme(wake);
 
   return {
     /** A new song, or the same without its singer: nothing of it is known. @param {Float32Array} sound @param {number} sr */

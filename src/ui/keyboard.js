@@ -2,6 +2,7 @@
 // highlight notes with opacity following their amp (confidence shading), and
 // report taps.
 import { noteName } from '../music/theory.js';
+import { calm } from './motion.js';
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const isBlack = (midi) => BLACK.has(((midi % 12) + 12) % 12);
@@ -51,8 +52,6 @@ export function leading(from, to) {
   for (let at = [a.length - 1, b.length - 1]; at; at = before(...at).sort(([p, q], [r, s]) => cost[p][q] - cost[r][s])[0]) pairs.unshift([a[at[0]], b[at[1]]]);
   return pairs;
 }
-
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * @param {HTMLElement} el container (gets the keys)

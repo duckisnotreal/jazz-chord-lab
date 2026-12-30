@@ -16,6 +16,7 @@ import { joined, pathOf } from '../practice/path.js';
 import { createPracticePlayer } from '../practice/practice-player.js';
 import { createFall } from './fall.js';
 import { createKeyboard } from './keyboard.js';
+import { calm } from './motion.js';
 
 const FASTER = 0.05; // each round
 const WRONG = 500; // ms that a wrong key is shown
@@ -66,7 +67,6 @@ export function createPractice($, { stage, pause, mark }) {
 
   /** What is learned now: this part, or together with the one before. */
   const now = () => (path[place]?.join ? joined(parts[at - 1], parts[at]) : parts[at]);
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   /** What is above the keys while nothing plays: how the part begins, or the steps that are waited for. */
   const resting = () => {
@@ -76,7 +76,7 @@ export function createPractice($, { stage, pause, mark }) {
     if (steps && waiter) {
       const to = waiter.step ? Math.max(0, (waiter.step.at - now().start) / STEP_SPEED) : round.seconds;
       if (!glide || glide.to !== to) glide = { from: glide?.to ?? to, to, since: performance.now() };
-      const far = calm.matches ? 1 : Math.min(1, (performance.now() - glide.since) / GLIDE);
+      const far = calm() ? 1 : Math.min(1, (performance.now() - glide.since) / GLIDE);
       t = glide.from + (glide.to - glide.from) * (1 - (1 - far) ** 3);
     }
     return { t, rounds: [{ fall: round, from: 0 }], beat: 1, counting: false };
@@ -85,7 +85,6 @@ export function createPractice($, { stage, pause, mark }) {
     cancelAnimationFrame(frame);
     if (!isOn() || !fall) return;
     const view = player.view ?? resting();
-    if (player.view && calm.matches) view.t = Math.floor(view.t / view.beat) * view.beat; // from beat to beat instead of gliding
     fall.draw(view);
     if (player.playing) keyboard.bring(comingKeys(view.rounds, view.t, SOON));
     if (player.playing || fall.moving || (glide && performance.now() - glide.since < GLIDE)) frame = requestAnimationFrame(paint);

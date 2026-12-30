@@ -27,6 +27,7 @@ function stage(calm = false) {
   const pen = { setTransform() {}, clearRect: () => (drawn.length = 0), fillRect: (x, y, w, h) => drawn.push({ x, y, w, h, colour: pen.fillStyle }) };
   const canvas = { clientWidth: 300, clientHeight: 100, width: 0, height: 0, hidden: true, getContext: () => pen };
   globalThis.window = { devicePixelRatio: 1 };
+  globalThis.document ??= { documentElement: {} };
   globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => name });
   globalThis.requestAnimationFrame = (f) => ((next = f), 1);
   globalThis.cancelAnimationFrame = () => (next = null);

@@ -1131,6 +1131,69 @@ const PARTS = {
     await calm.click('.jz-choices .btn[aria-pressed="false"] >> nth=0');
     await calm.click('.jz-pair .voicing-card:last-child .play');
     check((await calm.evaluate(() => window.glides)) === 0 && (await moving(calm, '.key')) === 0, 'calm: the keys light up and nothing moves');
+    // Computers at schools often ask for less movement for everyone. The falling notes glide all the same: one plays along with them.
+    const pc = await open({ context: { reducedMotion: 'reduce', viewport: { width: 1366, height: 768 } }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await pc.goto(`${base}/#transcribe`);
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    await pc.click('#tx-example');
+    await pc.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await pc.click('#tx-learn-open');
+    await pc.click('#tx-learn-play');
+    await pc.waitForFunction(() => /^Round/.test(document.querySelector('#tx-learn-say').textContent), null, { timeout: TIMEOUT });
+    await pc.waitForSelector('#tx-learn-keys .key.on', { timeout: TIMEOUT }); // the sounds are there, and it plays
+    const pictures = await pc.evaluate(async () => {
+      const all = new Set();
+      for (let i = 0; i < 12; i++) {
+        all.add(document.querySelector('canvas.fall').toDataURL());
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      return all.size;
+    });
+    check(pictures >= 8, `where less movement is asked for, the notes still glide (${pictures} different pictures in a second)`);
+    await pc.click('#tx-learn-play');
+    check((await pc.isVisible('#motion-switch')) && (await page.isHidden('#motion')), 'there, and only there, is a switch for the rest');
+    await pc.click('#motion-switch');
+    await pc.reload();
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    check(!(await pc.evaluate(() => document.documentElement.hasAttribute('data-calm'))) && (await pc.textContent('#motion-switch')) === 'Turn animations off', 'switched on: it stays on');
+    // Light or dark
+    const wears = (p) => p.evaluate(() => [document.documentElement.dataset.theme ?? 'dark', document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).color].join());
+    const dark = await wears(pc);
+    await pc.click('#theme');
+    await pc.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    const light = await wears(pc);
+    check(dark.startsWith('dark,#08070b') && light.startsWith('light,#e9e8ee') && (await pc.getAttribute('#theme', 'aria-checked')) === 'false', `the switch makes it light (${light})`);
+    await pc.route('**/src/main.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
+    await pc.reload();
+    check((await wears(pc)) === light, 'it stays light, and is so before the program has even begun');
+    await pc.unroute('**/src/main.js');
+    await pc.emulateMedia({ media: 'print' });
+    check((await pc.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(255, 255, 255)', 'on paper it is white');
+    await pc.emulateMedia({ media: null });
+    await pc.reload();
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    await pc.click('#theme');
+    await pc.waitForFunction(() => !document.documentElement.dataset.theme);
+    check((await wears(pc)) === dark, 'and dark again');
+    // Whoever turned animations on sees the eclipse, and it clears up after itself.
+    await pc.waitForFunction(() => !document.querySelector('.eclipse'), null, { timeout: TIMEOUT });
+    const box = await pc.locator('#theme').boundingBox();
+    const push = async (by) => {
+      await pc.mouse.move(box.x + box.width - 16, box.y + 22);
+      await pc.mouse.down();
+      await pc.mouse.move(box.x + box.width - 16 - by, box.y + 22, { steps: 6 });
+      const sky = await pc.locator('.eclipse').count();
+      await pc.mouse.up();
+      await pc.waitForFunction(() => !document.querySelector('.eclipse'), null, { timeout: TIMEOUT });
+      return sky;
+    };
+    check((await push(8)) === 1 && (await wears(pc)) === dark, 'the moon pushed a little: it goes back, and nothing has changed');
+    await push(25);
+    check((await wears(pc)) === light, 'pushed over: light');
+    await pc.focus('#theme');
+    await pc.keyboard.press('Space');
+    await pc.waitForFunction(() => document.querySelector('#theme').getAttribute('aria-checked') === 'true');
+    check((await wears(pc)) === dark, 'and with the keyboard dark');
   },
 
   /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */
