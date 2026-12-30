@@ -860,8 +860,7 @@ const PARTS = {
     const example = async () => {
       await page.click('#tx-example');
       await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-      await page.waitForSelector('#tx-learn-open:not([hidden])');
-      await page.click('#tx-learn-open');
+      await page.click('#tx-learn-bar:not([hidden])');
     };
     const pick = (name, value) => page.click(`#tx-learn label:has([name="${name}"][value="${value}"])`);
     const say = () => page.textContent('#tx-learn-say');
@@ -893,11 +892,10 @@ const PARTS = {
     check(await inSight('tx-learn-bar'), 'and in the bar at the bottom wherever the page is');
     await page.evaluate(() => scrollTo(0, 0));
     await page.click('#tx-cmp-play');
-    await page.waitForSelector('#tx-keyboard .key.on', { timeout: TIMEOUT });
-    const stands = await page.evaluate(() => {
-      const [keys, player, bar] = ['#tx-keyboard', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q).getBoundingClientRect());
-      return Math.abs(keys.bottom - player.top) < 3 && bar.bottom <= keys.top;
-    });
+    const stands = await page.waitForFunction(() => {
+      const [keys, player, bar] = ['#tx-keyboard', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q)?.getBoundingClientRect());
+      return bar && Math.abs(keys.bottom - player.top) < 3 && bar.bottom <= keys.top;
+    }, null, { timeout: TIMEOUT }).then(() => true, () => false);
     check(stands, 'while it plays, the piano stands on the player, and the bar that sounds is above it');
     await page.click('#tx-cmp-play');
     await page.click('#tx-learn-bar');

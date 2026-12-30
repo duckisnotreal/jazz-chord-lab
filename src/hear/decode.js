@@ -216,8 +216,10 @@ const CLEAN = 1.5; // how much more the second round counts: nobody sings there
 const BIAS_TWICE = 0.8;
 const FAR = 2 ** 20; // more frames than any recording has
 const NOTHING = -9; // the score where a round has heard nothing at all
-const AGREES = 0; // when some singing was left in the second round: what it must say of a note by itself
-const KNOWS = -4; // and the first one
+const AGREES = 0; // what the second round must say of a note by itself, or it may be a rest of the singing
+const KNOWS = -2; // and the first one, where the voice may have covered it
+const FAST = 10; // notes in a second: in faster passages the rounds miss too much for that
+const AROUND = 2; // s
 const DEEP = 48; // C3: below it hardly anybody sings, and the second round lacks notes that were taken for a bass
 const EARLY = 2 ** 10; // the first piece begins so many frames before it, at most
 
@@ -229,7 +231,7 @@ const EARLY = 2 ** 10; // the first piece begins so many frames before it, at mo
  * @param {Piece[]} again
  * @param {number} size
  * @param {number} end last frame of the recording
- * @param {boolean} [clean] nobody sings in the second round any more; else both rounds must hear the note
+ * @param {boolean} [clean] nobody sings in the second round any more: then not every note of a fast passage must be heard in both
  * @returns {import('../music/theory.js').Note[]} in time order, in seconds
  */
 export function settleTwice(first, again, size, end, clean = true) {
@@ -253,14 +255,24 @@ export function settleTwice(first, again, size, end, clean = true) {
     const touches = [...first, ...again].flatMap((p) => p.touches[key]);
     /** How sure a round is that a note begins here. */
     const sure = (round, frame) => all.reduce((best, [, both], i) => (Math.abs(scores.b[i] - frame) <= SAME ? Math.max(best, both[round]) : best), NOTHING);
-    const mine = bestNotes(scores, BIAS_TWICE).filter(([frame]) => clean || (sure(0, frame) > KNOWS && sure(1, frame) > AGREES));
+    const mine = bestNotes(scores, BIAS_TWICE).map((found) => ({ found, both: sure(0, found[0]) > KNOWS && sure(1, found[0]) > AGREES })).filter((x) => clean || x.both);
     if (LOW_KEY + key < DEEP) {
-      const known = mine.map(([frame]) => frame);
-      mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)));
+      const known = mine.filter((x) => x.both).map((x) => x.found[0]);
+      mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)).map((found) => ({ found, both: true, deep: true })));
     }
-    for (const found of mine) out.push(noteOf(key, found, touches));
+    for (const { found, both, deep } of mine) out.push({ note: noteOf(key, found, touches), both, deep });
   }
-  return inTime(out);
+  return inTime(settled(out, clean));
+}
+
+/** Of what the rounds do not agree on, only what lies in a fast passage stays. */
+function settled(all, clean) {
+  const starts = all.map((x) => x.note.start).sort((a, b) => a - b);
+  const many = (t) => starts.filter((s) => Math.abs(s - t) < AROUND).length / (2 * AROUND);
+  const doubted = new Set(all.filter((x) => !x.both && !(clean && many(x.note.start) > FAST)));
+  // The first round knows a deep note again that both together had already.
+  const twice = (x) => x.deep && all.some((y) => !y.deep && !doubted.has(y) && y.note.midi === x.note.midi && Math.abs(y.note.start - x.note.start) <= SAME * FRAME);
+  return all.filter((x) => !doubted.has(x) && !twice(x)).map((x) => x.note);
 }
 
 /** When the pedal is down, as one piece hears it. @param {Scores} possible @returns {[number, number][]} first and last frame */

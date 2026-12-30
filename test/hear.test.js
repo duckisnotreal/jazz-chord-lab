@@ -75,8 +75,12 @@ test('settleTwice: both rounds together decide, also before the recording begins
   };
   const heard = (first, again) => settleTwice([round(first)], [round(again)], 690, 690).map((x) => x.midi);
   assert.deepEqual(heard([[60, 100, 200, 5]], [[60, 100, 200, 5]]), [60]);
-  assert.deepEqual(heard([[60, 100, 200, -3]], [[60, 100, 200, 4]]), [60], 'covered by the voice');
-  assert.deepEqual(heard([[60, 100, 200, 5]], [[60, 100, 200, -2]]), [60], 'damaged when the voice was taken out');
+  assert.deepEqual(heard([[60, 100, 200, -1]], [[60, 100, 200, 4]]), [60], 'covered by the voice');
+  assert.deepEqual(heard([[60, 100, 200, 9]], [[60, 100, 200, -2]]), [], 'sure in the first round only: it may be a rest of the singing');
+  assert.deepEqual(heard([[60, 100, 200, -4]], [[60, 100, 200, 9]]), [], 'the first round has not heard it at all');
+  // In a very fast passage the rounds miss more than they make up: there one of them is enough.
+  const quick = Array.from({ length: 44 }, (_, i) => [61 + i, 90 + i, 92 + i, 5]);
+  assert.ok(heard([...quick, [60, 100, 200, 9]], [...quick, [60, 100, 200, -2]]).includes(60), 'damaged when the voice was taken out');
   assert.deepEqual(heard([[60, 100, 200, 5]], []), [], 'the singer');
   assert.deepEqual(heard([], [[60, 100, 200, 2]]), [], 'only what was left of the voice');
   // Some singing was left: then the second round must hear the note by itself, and the first one must have an idea of it.
@@ -84,6 +88,7 @@ test('settleTwice: both rounds together decide, also before the recording begins
   assert.deepEqual(strict([[60, 100, 200, 5]], [[60, 100, 200, 5]]), [60]);
   assert.deepEqual(strict([[60, 100, 200, 5]], [[60, 100, 200, -2]]), []);
   assert.deepEqual(strict([[60, 100, 200, -5]], [[60, 100, 200, 6]]), []);
+  assert.ok(!strict([...quick, [60, 100, 200, 9]], [...quick, [60, 100, 200, -2]]).includes(60), 'also in a fast passage');
   // The bass of a chord stays, once.
   assert.deepEqual(heard([[40, 100, 200, 3]], []), [40]);
   assert.deepEqual(heard([[40, 100, 200, 3]], [[40, 101, 200, 3]]), [40]);
