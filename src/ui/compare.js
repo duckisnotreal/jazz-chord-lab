@@ -18,6 +18,8 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
   const ui = { box: $('tx-compare'), play: $('tx-cmp-play'), seek: $('tx-cmp-seek'), time: $('tx-cmp-time'), help: $('tx-cmp-help'), hear: $('tx-cmp-hear'), hint: $('tx-cmp-hint') };
   let bars = [];
   let notes = [];
+  // On a phone the piano stands on this bar while the sheet plays: styles.css has to know how high it is.
+  new ResizeObserver(() => ui.box.parentElement.style.setProperty('--bar', `${ui.box.offsetHeight}px`)).observe(ui.box);
   let written = null; // the sheet, as it is played
   let dragging = false;
   let hear = 'sheet';

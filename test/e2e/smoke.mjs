@@ -873,19 +873,33 @@ const PARTS = {
     }, id);
     await page.click('#tx-example');
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-    await page.waitForSelector('#tx-learn-open:not([hidden])');
+    await page.waitForSelector('#tx-learn-bar:not([hidden])');
     const usual = page.viewportSize();
     for (const [what, size] of [['a phone', usual], ['a small phone', { width: 320, height: 568 }], ['a laptop', { width: 1366, height: 650 }]]) {
       await page.setViewportSize(size);
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(400);
-      check((await inSight('tx-learn-open')) && (await inSight('tx-learn-bar')) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `"Learn this piece" is in sight on ${what}`);
+      const phone = size.width < 600;
+      check((phone ? await page.isHidden('#tx-learn-open') : await inSight('tx-learn-open')) && (await inSight('tx-learn-bar')) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `"Learn" is in sight on ${what}${phone ? ', once' : ''}`);
+      if (phone && size.height > 600) {
+        const seen = await page.evaluate(() => document.querySelector('#tx-compare').getBoundingClientRect().top - document.querySelector('#tx-score svg').getBoundingClientRect().top);
+        check(seen > 180, `a finished song shows its sheet at once on ${what} (${Math.round(seen)} px of it)`);
+      }
       await page.screenshot({ path: SCREENSHOT.replace('transcribe', `sight-${size.width}`) });
     }
     await page.setViewportSize(usual);
     await page.evaluate(() => scrollTo(0, 1200));
     await page.waitForTimeout(400);
     check(await inSight('tx-learn-bar'), 'and in the bar at the bottom wherever the page is');
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.click('#tx-cmp-play');
+    await page.waitForSelector('#tx-keyboard .key.on', { timeout: TIMEOUT });
+    const stands = await page.evaluate(() => {
+      const [keys, player, bar] = ['#tx-keyboard', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q).getBoundingClientRect());
+      return Math.abs(keys.bottom - player.top) < 3 && bar.bottom <= keys.top;
+    });
+    check(stands, 'while it plays, the piano stands on the player, and the bar that sounds is above it');
+    await page.click('#tx-cmp-play');
     await page.click('#tx-learn-bar');
     const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
     check(count > 3 && (await say()) === 'Bars 1 to 4. Press Start and play along.' && (await page.isHidden('#tx-cmp-play')), `the piece is cut into ${count} parts`);
