@@ -246,3 +246,13 @@ test('readChords: where the bars are known, a chord that is likely there begins 
 test('readChords: Eb6 and Cm7 have the same notes, and until the bass comes both speak for a change', () => {
   assert.equal(lateBass([[0.3, 0.2, 0.36], 0.3], [[0.001, 0.5, 0.02], 0.4])(), 'G7 0 Cm7 2');
 });
+
+test('readChords: music that begins a moment before the beat has no chord of its own for that moment', () => {
+  // As the site heard a recording: the highest note 0.03 s before the beat at 1.15 s. It wrote Dbm Dm9 G13 Cmaj9.
+  const heard = [[76, 1.12, 3.05], [64, 1.15, 2.72], [38, 1.15, 2.58], [57, 1.15, 2.59], [60, 1.15, 2.66], [53, 1.16, 2.25], [74, 3.14, 4.44], [69, 3.15, 4.66], [59, 3.15, 4.74], [53, 3.16, 4.44], [64, 3.16, 4.74], [43, 3.19, 4.61], [40, 5.14, 6.1], [76, 5.14, 6.43], [59, 5.15, 6.4], [62, 5.15, 6.36], [36, 5.17, 6.54], [52, 5.17, 6.13], [55, 5.17, 6.11]];
+  const notes = heard.map(([midi, start, end]) => n(midi, start, end - start));
+  const grid = [0.65, 1.15, 1.65, 2.15, 2.65, 3.16, 3.65, 4.15, 4.65, 5.16, 5.66, 6.16];
+  const { chords } = readChords(notes, grid, net);
+  assert.equal(names(chords), 'Dm9 G13 Cmaj9');
+  assert.equal(chords[0].start, notes[0].start, 'the first chord begins with the first note');
+});

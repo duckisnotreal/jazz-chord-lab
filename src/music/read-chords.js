@@ -209,9 +209,12 @@ export function readChords(notes, beats, net, others = [], { quick = false, usua
   const closer = quick || known ? [] : stepTimes(halved(beats), end);
   const heard = known ?? (quick ? usual : agreed([usual, agreed(all.map((x) => pooled(net.read(chordPicture(x, closer)), times.length - 1, 12 * K)), 12 * K)], 12 * K));
   const first = Math.min(...notes.map((x) => x.start));
-  const spans = bestLine(withTwins(heard, net.types), K, LINE, bars && eagerAt(times, bars))
+  const parts = bestLine(withTwins(heard, net.types), K, LINE, bars && eagerAt(times, bars))
     .map(({ from, to, chord }) => ({ from, to, chord, start: Math.max(first, times[from]), end: Math.min(end, times[to]) }))
     .filter((s) => s.end > s.start);
+  // A hand that is a moment before the first beat, or rings on after the last one, is no chord of its own.
+  const whole = parts.filter((s) => s.end - s.start > EARLY);
+  const spans = whole.length ? whole : parts;
   const named = net.types.map(namedTones);
   const thirds = net.types.map((type) => (/^(7|9|13)/.test(type) ? 0 : [4, 3].find((i) => INTERVALS.get(type).includes(i)) ?? 0)); // major, minor; a dominant chord may leave it out
   let key = estimateKey(notes);
