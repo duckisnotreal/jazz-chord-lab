@@ -2,6 +2,7 @@
 // treble. A string lights up and swings when its note sounds, and nothing is drawn while all of them rest.
 import { keyCenter } from './keyboard.js';
 import { calm } from './motion.js';
+import { colour, onTheme } from './theme.js';
 
 const LOW = 21;
 const HIGH = 108;
@@ -24,15 +25,14 @@ export function stringLength(x) {
  */
 export function createStrings(canvas, board) {
   const g = canvas.getContext('2d');
-  const css = getComputedStyle(canvas);
-  const [rest, right, left] = ['--brass', '--rh', '--lh'].map((name) => css.getPropertyValue(name).trim());
-  const strings = Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ x: keyCenter(LOW + i), light: 0, swing: 0, held: 0, since: 0, color: right }));
+  const strings = Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ x: keyCenter(LOW + i), light: 0, swing: 0, held: 0, since: 0, color: 'rh' }));
   let width = 0;
   let height = 0;
   let last = 0;
   let frame = 0;
 
   const draw = (now) => {
+    const rest = colour('brass');
     const span = /** @type {HTMLElement} */ (board.firstElementChild)?.offsetWidth ?? width;
     const gap = span / strings.length;
     g.clearRect(0, 0, width, height);
@@ -59,8 +59,8 @@ export function createStrings(canvas, board) {
       const wide = gap * 2.2 * s.swing * (0.75 + 0.25 * Math.sin(now / 38 + i));
       const middle = (top + height) / 2;
       const bow = (side) => g.quadraticCurveTo(x + side * wide * 2, middle, x, side > 0 ? height : top);
-      g.fillStyle = s.color;
-      g.strokeStyle = s.color;
+      g.fillStyle = colour(s.color);
+      g.strokeStyle = colour(s.color);
       g.globalAlpha = 0.28 * s.light;
       g.beginPath();
       g.moveTo(x, top);
@@ -117,6 +117,7 @@ export function createStrings(canvas, board) {
     g.setTransform(scale, 0, 0, scale, 0, 0);
     draw(performance.now());
   }).observe(canvas);
+  onTheme(() => frame || draw(performance.now()));
   board.addEventListener('scroll', () => frame || draw(performance.now()), { passive: true });
 
   return {
@@ -128,7 +129,7 @@ export function createStrings(canvas, board) {
         const amp = n ? Math.min(1, Math.max(0.2, n.amp ?? 1)) : 0;
         const since = n?.start ?? 0;
         // A repeated note follows without a gap: it is struck again.
-        if (n && (!s.held || Math.abs(since - s.since) > AGAIN)) strike(s, amp, n.cls === 'lh' ? left : right);
+        if (n && (!s.held || Math.abs(since - s.since) > AGAIN)) strike(s, amp, n.cls === 'lh' ? 'lh' : 'rh');
         s.held = amp;
         s.since = since;
       });
@@ -138,7 +139,7 @@ export function createStrings(canvas, board) {
     strum() {
       if (calm()) return;
       OPENING.forEach((midi, i) => setTimeout(() => {
-        strike(strings[midi - LOW], 0.7, i < 3 ? left : right);
+        strike(strings[midi - LOW], 0.7, i < 3 ? 'lh' : 'rh');
         wake();
       }, 300 + i * 85));
     },

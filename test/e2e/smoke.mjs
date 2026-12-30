@@ -1156,6 +1156,25 @@ const PARTS = {
     await pc.reload();
     await pc.waitForSelector('#transcribe[data-ready="true"]');
     check(!(await pc.evaluate(() => document.documentElement.hasAttribute('data-calm'))) && (await pc.textContent('#motion-switch')) === 'Turn animations off', 'switched on: it stays on');
+    // Light or dark
+    const wears = (p) => p.evaluate(() => [document.documentElement.dataset.theme ?? 'dark', document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).color].join());
+    const dark = await wears(pc);
+    await pc.click('#theme');
+    await pc.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    const light = await wears(pc);
+    check(dark.startsWith('dark,#08070b') && light.startsWith('light,#e9e8ee') && (await pc.getAttribute('#theme', 'aria-label')) === 'Switch to dark', `the button makes it light (${light})`);
+    await pc.route('**/src/main.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
+    await pc.reload();
+    check((await wears(pc)) === light, 'it stays light, and is so before the program has even begun');
+    await pc.unroute('**/src/main.js');
+    await pc.emulateMedia({ media: 'print' });
+    check((await pc.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(255, 255, 255)', 'on paper it is white');
+    await pc.emulateMedia({ media: null });
+    await pc.reload();
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    await pc.click('#theme');
+    await pc.waitForFunction(() => !document.documentElement.dataset.theme);
+    check((await wears(pc)) === dark, 'and dark again');
   },
 
   /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */

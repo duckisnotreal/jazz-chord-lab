@@ -2,6 +2,7 @@
 import { countOf, inSight } from '../practice/fall.js';
 import { keySpan } from './keyboard.js';
 import { calm } from './motion.js';
+import { colour, onTheme } from './theme.js';
 
 export const LOOK = 3; // s that are in sight
 const ROUND = 4; // px
@@ -18,13 +19,12 @@ export function createFall(el, { low, high, nameOf }) {
   canvas.style.setProperty('--whites', el.querySelector('.kb').style.getPropertyValue('--whites'));
   el.prepend(canvas);
   const pen = canvas.getContext('2d');
-  const style = getComputedStyle(el);
-  const [right, left] = ['--rh', '--lh'].map((name) => style.getPropertyValue(name).trim());
   let last = null;
   let hits = []; // {midi, cls, since}
 
   const draw = (view) => {
     last = view;
+    const [right, left] = [colour('rh'), colour('lh')];
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     if (!w || !h) return;
     const fine = Math.min(3, window.devicePixelRatio || 1);
@@ -32,12 +32,12 @@ export function createFall(el, { low, high, nameOf }) {
     pen.setTransform(fine, 0, 0, fine, 0, 0);
     pen.clearRect(0, 0, w, h);
     // Where the octaves are.
-    pen.fillStyle = 'rgb(233 211 166 / 0.09)';
+    pen.fillStyle = colour('rule-soft');
     for (let m = Math.ceil(low / 12) * 12; m <= high; m += 12) pen.fillRect(Math.round(keySpan(m, low, high).left * w), 0, 1, h);
     if (!view) return;
     const { notes, beats } = inSight(view.rounds, view.t, LOOK);
     for (const { at, first } of beats) {
-      pen.fillStyle = first ? 'rgb(233 211 166 / 0.38)' : 'rgb(233 211 166 / 0.13)';
+      pen.fillStyle = first ? colour('rule-bar') : colour('rule');
       pen.fillRect(0, Math.round((1 - at) * h), w, 1);
     }
     pen.font = '600 11px "Be Vietnam Pro", system-ui, sans-serif';
@@ -57,7 +57,7 @@ export function createFall(el, { low, high, nameOf }) {
       pen.shadowBlur = 0;
       pen.globalAlpha = 1;
       if (wide >= NAMED && high_ >= NAMED) {
-        pen.fillStyle = '#0c0a10';
+        pen.fillStyle = colour('on-note');
         pen.fillText(nameOf(x.midi), (from + width / 2) * w, bottom - 4);
       }
     }
@@ -81,12 +81,13 @@ export function createFall(el, { low, high, nameOf }) {
     const count = view.counting ? countOf(view.t, view.beat, view.rounds[0].fall.perBar) : null;
     if (count) {
       pen.font = '300 56px Anybody, "Be Vietnam Pro", system-ui, sans-serif';
-      pen.fillStyle = 'rgb(245 240 230 / 0.92)';
+      pen.fillStyle = colour('text');
       pen.fillText(String(count), el.scrollLeft + el.clientWidth / 2, h / 2 + 20);
     }
   };
   const size = new ResizeObserver(() => draw(last));
   size.observe(canvas);
+  const deaf = onTheme(() => draw(last));
   return {
     draw,
     /** These keys were right. @param {{midi:number, cls?:string}[]} keys */
@@ -98,6 +99,9 @@ export function createFall(el, { low, high, nameOf }) {
     get moving() {
       return hits.length > 0;
     },
-    close: () => size.disconnect(),
+    close() {
+      size.disconnect();
+      deaf();
+    },
   };
 }
