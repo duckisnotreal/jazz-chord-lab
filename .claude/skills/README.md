@@ -8,3 +8,5 @@ Taken over from their public projects (the licence is in each folder: MIT, React
 | `gsap-core`, `gsap-timeline`, `gsap-performance`, `gsap-plugins` | https://github.com/greensock/gsap-skills | `aed9cfd` | React, other frameworks, scroll effects |
 | `react-bits` | https://github.com/DavidHDev/react-bits | `9dccc7e` | nothing |
 | `hallmark` | https://github.com/Nutlope/hallmark | `04977e1` | pictures of the themes, photo list, screenshots and picture generation, installer, its own tests |
+
+`.claude/settings.json` switches off five plugins of the owner's account that Noctave has no use for (social-media-skills, small-business, unity, roblox-dev, unreal-engine-skills-for-claude-code). By Claude's own estimate they take about 50,000 tokens at the start of every session.

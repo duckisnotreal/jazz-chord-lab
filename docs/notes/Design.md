@@ -30,6 +30,29 @@ They lie in `.claude/skills`; nothing of them is part of the site.
 December 2026, a page of its own among the owner's artifacts on claude.ai. ==The site has not changed.== The question to the owner is open: should the real site look like this? See [[Open]].
 
 - One idea carries it: a brass string divides the engraved sheet from the wave of the recording, moves with the music, can be dragged and swings with every note. Everything else is quiet.
-- The menu opens like a piano lid, six strings that sound. The other parts can be tried, not only read: key and easy version, richer chords, a tune that waits for the finger, a chord to recognise.
-- Measured on a phone slowed down four times: 60 pictures a second while the music plays; the lid drops one or two pictures when it opens. The recording must be unpacked before the first press: doing it at the press held the page for 0.4 seconds.
+- The other parts can be tried, not only read: key and easy version, richer chords, a tune that waits for the finger, a chord to recognise.
+- Measured on a phone slowed down four times: 60 pictures a second while the music plays. The recording must be unpacked before the first press (doing it at the press held the page for 0.4 seconds), and in small bites with a pause after each: in one piece it stopped whatever was moving for 90 ms.
 - Notes in an engraved sheet can light up one by one when the drawing keeps the key of each note (bar, beat, staff, voice) on its element.
+
+### Four materials
+
+The second version, after "improve the colour and design language". The first one had six bands in six colours, and two whites that fought each other.
+
+| What it is | What it is made of |
+|---|---|
+| the page | one black lacquer, `#08070b`, from top to bottom |
+| what is pressed | a key: ebony for buttons, ivory for the chosen one, a front edge that goes away under the finger; gold for the one main button |
+| what is written | a sheet of paper that stands on a ledge |
+| the inside | felt, `#671029`: behind the menu, as the cloth over the keys at the end, as the thin line over every keyboard. Nowhere else |
+
+- Answers to choose from are keys as well: the right one goes down and turns blue.
+- Text on every material is at least 7 to 1 in contrast.
+
+### The menu as a lid
+
+- A lacquer edge is drawn over the page. What lies behind it moves the other way by four fifths, so it seems to have been there all along; each string begins to ring when the edge passes it.
+- ==Only `transform` and `opacity`, given to the browser as finished movements (`element.animate`).== Then the movement goes on whatever the page is busy with. A timeline in script had to wait for the page.
+- Start two pictures after `showModal()`, start the sound when the lid is down, and never lock the page with `overflow: hidden`: that lays the whole page out again. Hold back `wheel` and `touchmove` instead.
+- A second press turns it round from where it is: read the place, begin the new movement there, cancel the old one.
+- A link jumps the page while it is still covered, then the lid goes up.
+- Measured on a phone slowed down four times. Longest wait between two pictures, from the press to the end: opening 83 to 100 ms before, 50 to 67 ms now; closing 67 to 117 ms before, 50 ms now. What is left lies before the lid starts; while it moves no picture is lost (17 ms). Not tried on a real phone yet.
