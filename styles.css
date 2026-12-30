@@ -355,6 +355,7 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .ac-dialog[open]::backdrop { animation: appear 260ms ease-out; }
 @keyframes rise { from { opacity: 0; translate: 0 1.25rem; } }
 @keyframes appear { from { opacity: 0; } }
+@keyframes stand { from { translate: 0 100%; } }
 .ac-dialog::backdrop { background: rgba(5, 4, 8, 0.72); backdrop-filter: blur(6px); }
 .ac-dialog h2 { margin: 0 2.5rem 0.4rem 0; font-size: 1.35rem; font-weight: 400; }
 .ac-dialog h2:focus { outline: 0; }
@@ -821,6 +822,14 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 #tx-score { position: relative; }
 #tx-score svg { cursor: pointer; }
 .score-mark { position: absolute; border-radius: 4px; background: rgb(69 195 245 / 0.26); pointer-events: none; }
+/* Bars that somebody has learned: a gold line, and once, when they are new, a light that runs over them as one reads */
+.score-known { position: absolute; pointer-events: none; }
+.score-known::before, .score-known::after { content: ""; position: absolute; transform-origin: 0 50%; }
+.score-known::before { inset: 0; border-radius: 4px; background: linear-gradient(90deg, rgb(226 176 78 / 0.12), rgb(226 176 78 / 0.5)); opacity: 0; }
+.score-known::after { inset: auto 2px 0; height: 3px; border-radius: 2px; background: #cf9b3c; }
+.score-known.fresh::before { animation: wash 900ms cubic-bezier(0.4, 0, 0.3, 1) calc(var(--after) * 170ms) both; }
+.score-known.fresh::after { animation: fill 460ms cubic-bezier(0.45, 0, 0.2, 1) calc(var(--after) * 170ms) both; }
+@keyframes wash { 0% { opacity: 1; transform: scaleX(0); } 50% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 
 @media (max-width: 600px) {
   main { padding: 1rem; }
@@ -846,8 +855,14 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-score { padding: 0.75rem 0.5rem; }
   .tx-score-head, .tx-score-note, #tx-unsure-note { padding-inline: 0.5rem; }
   .tx-score-paper { padding: 0.25rem; }
-  /* A finished song: what is above the sheet is small, so that the sheet comes soon */
-  [data-stage="done"] .tx-input { padding: 0.75rem 1rem; }
+  /* A finished song: its name on one line, and then the sheet. The chords and the piano come after it; while the sheet plays,
+     the piano comes up and stands on the player */
+  #transcribe[data-stage="done"]:not([hidden]) { display: flex; flex-direction: column; }
+  #transcribe[data-stage="done"] > * { min-width: 0; }
+  [data-stage="done"]:not([data-results="false"]) :is(.tx-chart-wrap, .tx-piano, .tx-voicings) { order: 1; }
+  [data-stage="done"] .tx-input { padding: 0.35rem 0; background: none; border: 0; box-shadow: none; }
+  [data-stage="done"] .tx-song { flex-wrap: nowrap; }
+  [data-stage="done"] #tx-learn-open { display: none; } /* it is in the player, always in sight */
   [data-stage="done"] .tx-hero {
     display: flex;
     flex-wrap: wrap;
@@ -871,6 +886,17 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
     overflow: hidden;
     text-align: right;
   }
+  [data-stage="done"]:has(#tx-cmp-play[data-on="true"]) .tx-piano {
+    position: sticky;
+    bottom: calc(var(--nav) + var(--bar, 6rem));
+    z-index: 4;
+    --kb-high: 3.4rem;
+    margin: 0.5rem -1rem 0;
+    background: var(--bg);
+    box-shadow: 0 -0.9rem 1.6rem -0.6rem var(--shade);
+    animation: stand 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-stage="done"]:has(#tx-cmp-play[data-on="true"]) .tx-piano > :is(.tx-hero, .tx-strings) { display: none; }
   [data-stage="done"] .tx-empty { flex: 1 0 100%; }
   [data-stage="done"] .tx-piano { --kb-high: 4.25rem; margin-top: 0.5rem; }
   [data-stage="done"] .tx-chart-wrap { margin: 0.5rem 0; }
@@ -885,7 +911,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .site-header, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
-  .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, #tx-unsure-note { display: none !important; }
+  .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, .score-known, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
   .card, .tx-score-paper { border: 0; padding: 0; background: #fff; box-shadow: none; }
   .tx-score-paper { width: auto !important; overflow: visible; }
@@ -1005,7 +1031,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .jz-levels, .jz-seg { width: 100%; }
   .tx-compare { inset-block-end: var(--nav); width: 100%; gap: 0 0.5rem; padding: 0 1rem 0.55rem; border-width: 1px 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: var(--glass-full); }
   .tx-compare input[type="range"] { order: 0; flex: 1 1 60%; }
-  [data-stage="done"] .tx-song-text { flex: 1 0 100%; }
   #tx-learn-open { flex: 1 1 auto; order: -1; }
   .tx-song-text { order: -2; }
   .tx-compare input[type="range"] { flex: 1 1 60%; min-height: 40px; }
@@ -1053,8 +1078,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .site-header { column-gap: 0.5rem; }
   .header-end { gap: 0.35rem; }
   #ac-open:not(.ac-me) { padding-inline: 0.5rem; font-size: 0.82rem; }
-  #language { width: 44px; padding: 0; font-size: 0; }
-  #language::after { content: attr(data-short); font-size: 0.95rem; }
 }
 @media (max-width: 375px) {
   .site-header h1 { gap: 0.4rem; font-size: 1.05rem; }
@@ -1071,13 +1094,18 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .jz-chord { padding: 0.6rem; }
 }
 
+@media (max-width: 430px), (min-width: 62.01rem) and (max-width: 66rem) { /* also where the tabs stand in the same line and there is little room */
+  #language { width: 44px; padding: 0; font-size: 0; }
+  #language::after { content: attr(data-short); font-size: 0.95rem; }
+}
+
 /* On a phone the tabs lie under the thumb, as in an app; the player stands on them */
 @media (min-width: 23.5rem) and (max-width: 600px) { /* key, tools and PDF in one row */
   .tx-score-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   .tx-score-head .tx-version { grid-column: 1 / -1; }
 }
 body { --nav: 0px; }
-@media (max-width: 45rem) {
+@media (max-width: 62rem) { /* phones, and tablets held upright */
   body { --nav: calc(3.7rem + env(safe-area-inset-bottom)); padding-bottom: var(--nav); }
   .tabs {
     position: fixed;
@@ -1099,6 +1127,14 @@ body { --nav: 0px; }
   /* Both hands are needed: nothing else is in the way */
   body:has(#transcribe:not([hidden]) > .tx-compare:is(.learning, .tapping):not([hidden])) { --nav: env(safe-area-inset-bottom); }
   body:has(#transcribe:not([hidden]) > .tx-compare:is(.learning, .tapping):not([hidden])) .tabs { display: none; }
+}
+@media (min-width: 600.02px) and (max-width: 62rem) { /* the player of a tablet stands above the tabs, its slider on a line of its own */
+  .tx-compare { inset-block-end: calc(var(--nav) + 0.6rem); }
+  .tx-compare:not(.learning, .tapping) input[type="range"] { order: 0; flex: 1 1 60%; }
+  .tx-compare .tx-cmp-time { order: 0; }
+  .tx-compare :is(#tx-cmp-play, .jz-seg) { order: 1; }
+  .tx-learn-bar { order: 1; margin-left: auto; }
+  body:has(#transcribe:not([hidden]) > .tx-compare:not([hidden])) { padding-bottom: calc(9.5rem + var(--nav)); }
 }
 
 
@@ -1245,7 +1281,7 @@ body { --nav: 0px; }
 :root[data-calm] {
   *, ::before, ::after, ::backdrop { transition: none !important; }
   :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level) { translate: none !important; }
-  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
+  .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, .tx-piano, .score-known::before, .score-known::after, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
 }
 
 @media (forced-colors: active) {

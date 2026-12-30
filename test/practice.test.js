@@ -102,6 +102,7 @@ test('learnedOf: bars that are learned stay learned, however the piece is cut', 
   const again = learnedOf('song full', 8, store);
   assert.ok(again.has({ from: 0, to: 2 }) && again.has({ from: 0, to: 4 }) && !again.has({ from: 0, to: 8 }));
   assert.equal(again.share, 0.5);
+  assert.deepEqual(again.bars, [0, 1, 2, 3]);
   again.set({ from: 2, to: 4 }, false);
   assert.equal(learnedOf('song full', 8, store).share, 0.25);
   assert.equal(learnedOf('song full', 9, store).share, 0, 'written anew with other bars');

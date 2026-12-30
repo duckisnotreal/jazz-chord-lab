@@ -2,8 +2,9 @@
 // npm run e2e runs them all (and writes the fixtures first), three at a time;
 // node test/e2e/smoke.mjs band ear runs only those. Serves the repo itself.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -347,8 +348,17 @@ const PARTS = {
 
   /** On a phone: the link box is there, the video plays in the page and the microphone listens. */
   async phone({ base, open, check }) {
+    // This microphone plays as soon as it is opened. Somebody taps Listen first and then starts the song, so it is quiet for 3 s:
+    // on a busy computer the page begins to listen up to 2 s late, and the first chord came out wrong.
+    const wav = await readFile(join(FIXTURES, 'ii-v-i.wav'));
+    const quiet = Buffer.alloc(3 * wav.readUInt32LE(28));
+    const [head, sound] = [Buffer.from(wav.subarray(0, 44)), wav.subarray(44)];
+    head.writeUInt32LE(36 + quiet.length + sound.length, 4);
+    head.writeUInt32LE(quiet.length + sound.length, 40);
+    const played = join(await mkdtemp(join(tmpdir(), 'noctave-')), 'later.wav');
+    await writeFile(played, Buffer.concat([head, quiet, sound]));
     const phone = await open({
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(FIXTURES, 'ii-v-i.wav')}%noloop`],
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${played}%noloop`],
       context: { ...devices['Pixel 7'], permissions: ['microphone'] },
     });
     await phone.goto(`${base}/#transcribe`);
@@ -368,12 +378,12 @@ const PARTS = {
     check((await phone.getAttribute('#tx-player iframe', 'src')).includes('/embed/dQw4w9WgXcQ'), 'phone: the video plays inside the page');
     check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll');
     await phone.screenshot({ path: SCREENSHOT.replace('.png', '-phone.png') });
-    await phone.waitForTimeout(9000); // the recording is 7 s long
+    await phone.waitForTimeout(12_000); // the recording is 10 s long
     await phone.tap('#tx-stop');
     check(await phone.isHidden('#tx-player'), 'phone: Stop puts the video away');
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
     const heard = await phone.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
-    if (!/^Dm9 G(7|9|13) Cmaj9$/.test(heard)) { // seldom, when this computer is busy: did the microphone stutter, or was somebody singing?
+    if (!/^Dm9 G(7|9|13) Cmaj9$/.test(heard)) {
       const facts = await phone.evaluate(async () => {
         const xml = document.querySelector('#tx-dl-xml');
         const notes = xml?.href ? ((await (await fetch(xml.href)).text()).match(/<pitch>/g) ?? []).length : 0;
@@ -860,8 +870,7 @@ const PARTS = {
     const example = async () => {
       await page.click('#tx-example');
       await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-      await page.waitForSelector('#tx-learn-open:not([hidden])');
-      await page.click('#tx-learn-open');
+      await page.click('#tx-learn-bar:not([hidden])');
     };
     const pick = (name, value) => page.click(`#tx-learn label:has([name="${name}"][value="${value}"])`);
     const say = () => page.textContent('#tx-learn-say');
@@ -873,25 +882,38 @@ const PARTS = {
     }, id);
     await page.click('#tx-example');
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-    await page.waitForSelector('#tx-learn-open:not([hidden])');
+    await page.waitForSelector('#tx-learn-bar:not([hidden])');
     const usual = page.viewportSize();
     for (const [what, size] of [['a phone', usual], ['a small phone', { width: 320, height: 568 }], ['a laptop', { width: 1366, height: 650 }]]) {
       await page.setViewportSize(size);
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(400);
-      check((await inSight('tx-learn-open')) && (await inSight('tx-learn-bar')) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `"Learn this piece" is in sight on ${what}`);
+      const phone = size.width < 600;
+      check((phone ? await page.isHidden('#tx-learn-open') : await inSight('tx-learn-open')) && (await inSight('tx-learn-bar')) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `"Learn" is in sight on ${what}${phone ? ', once' : ''}`);
+      if (phone && size.height > 600) {
+        const seen = await page.evaluate(() => document.querySelector('#tx-compare').getBoundingClientRect().top - document.querySelector('#tx-score svg').getBoundingClientRect().top);
+        check(seen > 180, `a finished song shows its sheet at once on ${what} (${Math.round(seen)} px of it)`);
+      }
       await page.screenshot({ path: SCREENSHOT.replace('transcribe', `sight-${size.width}`) });
     }
     await page.setViewportSize(usual);
     await page.evaluate(() => scrollTo(0, 1200));
     await page.waitForTimeout(400);
     check(await inSight('tx-learn-bar'), 'and in the bar at the bottom wherever the page is');
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.click('#tx-cmp-play');
+    const stands = await page.waitForFunction(() => {
+      const [keys, player, bar] = ['#tx-keyboard', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q)?.getBoundingClientRect());
+      return bar && Math.abs(keys.bottom - player.top) < 3 && bar.bottom <= keys.top;
+    }, null, { timeout: TIMEOUT }).then(() => true, () => false);
+    check(stands, 'while it plays, the piano stands on the player, and the bar that sounds is above it');
+    await page.click('#tx-cmp-play');
     await page.click('#tx-learn-bar');
     const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
     check(count > 3 && (await say()) === 'Bars 1 to 4. Press Start and play along.' && (await page.isHidden('#tx-cmp-play')), `the piece is cut into ${count} parts`);
     const seen = () => page.waitForFunction(() => {
-      const [bar, box] = ['.score-mark', '#tx-compare'].map((x) => document.querySelector(x).getBoundingClientRect());
-      return bar.top >= 0 && bar.bottom <= box.top;
+      const [bar, box] = ['.score-mark', '#tx-compare'].map((x) => document.querySelector(x)?.getBoundingClientRect());
+      return bar && bar.top >= 0 && bar.bottom <= box.top;
     }, null, { timeout: 10_000 });
     await seen();
     check(true, 'the bars that are learned are in sight, above the panel');
@@ -929,11 +951,15 @@ const PARTS = {
     check((await page.inputValue('#tx-learn-speed')) === '75', 'then both hands, slowly and faster');
     await page.click('#tx-learn-got');
     check((await way()) === 'Right* Left Together Faster Join' && (await page.$eval('#tx-learn-parts button', (e) => e.classList.contains('known'))), `and to the next part, which is joined with this one at the end (${await way()})`);
+    const lines = () => page.$$eval('.score-known', (els) => `${els.length}, ${els.filter((e) => e.classList.contains('fresh')).length} new`);
+    check((await lines()) === '4, 4 new', `the four bars are lit on the sheet (${await lines()})`);
+    await seen(); // and then the page goes on
     await page.click('#tx-learn-path li:last-child button');
     check((await say()) === 'Bars 1 to 8. Press Start and play along.', 'joined: both parts');
     await page.click('#tx-learn-parts button');
     await page.click('.tx-learn-options summary');
     await page.click('label:has(#tx-learn-known)'); // as if nothing had been learned
+    check((await page.locator('.score-known').count()) === 0, 'not learned after all: the gold line is gone');
     await page.click('.tx-learn-options summary');
     // Two bars of the left hand, round after round.
     await page.click('.tx-learn-options summary');
@@ -1222,7 +1248,7 @@ const PARTS = {
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.click('#tx-example');
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-    await page.click('#tx-learn-open');
+    await page.click('#tx-learn-bar');
     check(await page.isHidden('#tx-learn-ear'), 'while the page plays it does not listen');
     await page.click('#tx-learn label:has([value="steps"])');
     const said = () => page.textContent('#tx-learn-say');
@@ -1328,6 +1354,18 @@ const PARTS = {
     for (const language of ['English', 'Vietnamese']) {
       if (language === 'Vietnamese') await Promise.all([phone, computer].map((p) => p.click('#language')));
       check((await outside(computer)).length === 0, `${language}, computer: nothing sticks out (${await outside(computer)})`);
+      const usual = computer.viewportSize();
+      for (const width of [744, 768, 820, 1024]) {
+        await computer.setViewportSize({ width, height: 900 });
+        const high = await computer.evaluate(() => document.querySelector('.site-header').offsetHeight);
+        check(high < 90 && (await outside(computer)).length === 0, `${language}, tablet of ${width} px: the upper edge is one line (${high} px high)`);
+        const free = await computer.evaluate(() => {
+          const [player, tabs] = ['#tx-compare', '.tabs'].map((q) => document.querySelector(q).getBoundingClientRect());
+          return tabs.top < innerHeight / 2 || player.bottom <= tabs.top;
+        });
+        check(free, `${language}, tablet of ${width} px: the player is not behind the tabs`);
+      }
+      await computer.setViewportSize(usual);
       for (const width of [390, 360, 320]) {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {

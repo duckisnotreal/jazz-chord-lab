@@ -187,6 +187,7 @@ export async function openMicrophone(onPcm, env = {}) {
   setRecording(true, nav);
   // Made before the first await: Safari only starts a context inside the click.
   const ctx = new (env.AudioContext ?? globalThis.AudioContext)();
+  const ready = loadTap(ctx); // while the microphone opens: what is played before it is ready is lost
   let stream;
   try {
     stream = await nav.mediaDevices.getUserMedia({
@@ -198,7 +199,7 @@ export async function openMicrophone(onPcm, env = {}) {
     throw err;
   }
   try {
-    const tap = await tapStream(stream, ctx, onPcm, env);
+    const tap = await tapStream(stream, ctx, onPcm, env, ready);
     tap.ended.then(() => setRecording(false, nav));
     return tap;
   } catch (err) {
@@ -207,13 +208,20 @@ export async function openMicrophone(onPcm, env = {}) {
   }
 }
 
+/** Gives a context the part that records. */
+function loadTap(ctx) {
+  const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+  const ready = ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+  ready.catch(() => {}); // told by whoever waits for it
+  return ready;
+}
+
 /** Send a stream's sound to onPcm until it is stopped or ends. */
-async function tapStream(stream, ctx, onPcm, env) {
+async function tapStream(stream, ctx, onPcm, env, ready = loadTap(ctx)) {
   const Worklet = env.AudioWorkletNode ?? globalThis.AudioWorkletNode;
-  const workletUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
   let source, tap, mute;
   try {
-    await ctx.audioWorklet.addModule(workletUrl);
+    await ready;
     source = ctx.createMediaStreamSource(stream);
     tap = new Worklet(ctx, 'pcm-tap', {
       numberOfOutputs: 1,
@@ -230,8 +238,6 @@ async function tapStream(stream, ctx, onPcm, env) {
     stream.getTracks().forEach((t) => t.stop());
     ctx.close();
     throw err;
-  } finally {
-    URL.revokeObjectURL(workletUrl);
   }
 
   let resolveEnded;

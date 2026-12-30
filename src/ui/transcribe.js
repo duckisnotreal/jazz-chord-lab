@@ -184,7 +184,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     toXml: (arr, meta) => (arr.part ? lineToMusicXML : toMusicXML)(arr, meta),
     toMid: (arr) => (arr.part ? lineToMidi : toMidi)(arr),
     toPlayed: () => (LINES[version()] ? playedMidi(heard(), [], LINES[version()]) : playedMidi(heard(), state.cache?.pedal)),
-    covered: () => ($('tx-compare').hidden ? window.innerHeight : $('tx-compare').getBoundingClientRect().top),
+    covered: () => {
+      const tops = [$('tx-compare'), root.querySelector('.tx-piano')].filter((e, i) => !e.hidden && (i === 0 || getComputedStyle(e).position === 'sticky')).map((e) => e.getBoundingClientRect().top);
+      return Math.min(window.innerHeight, ...tops);
+    },
     onBar: (bar) => (practice.on ? practice.goTo(bar) : barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
@@ -293,7 +296,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.byHand = true;
     rearrange();
   };
-  const practice = createPractice($, { stage: () => compare.stage(), pause: () => compare.pause(), mark: (bar, follow) => score.mark(bar, follow) });
+  const practice = createPractice($, { stage: () => compare.stage(), pause: () => compare.pause(), mark: (bar, follow) => score.mark(bar, follow), light: (bars, fresh) => score.light(bars, fresh) });
   const tapAlong = createTapAlong($, {
     start: () => compare.along(),
     stop: () => compare.pause(),
