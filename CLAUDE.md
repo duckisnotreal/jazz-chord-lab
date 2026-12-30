@@ -18,6 +18,12 @@ A website that turns piano recordings into sheet music with chord names, and hel
 - After adding an import run `node scripts/preload.mjs`. Commit before `npm test`: one test reads `git ls-files`.
 - Measure before and after a change to the hearing, on recordings that nothing was learned from.
 
+## Design
+
+- Noctave's own style in `docs/notes/Wishes.md` comes first. Skills only help to carry it out: `ui-ux-pro-max` to check a page (`--domain ux`, one question at a time, not `--design-system`), `gsap-*` when a movement has several steps.
+- GSAP (28 KB packed) is not in the site yet. Take it in through `scripts/vendor.mjs` with the first movement that CSS and `src/ui/motion.js` cannot do well. Movement to the music keeps running on the sound's own clock.
+- 21st.dev makes React components, and Noctave has no React: use it for ideas only. Lenis (smooth wheel scrolling on computers) would get in the way of the pages that scroll along with the music; try it only on a page without a player.
+
 ## Saving tokens
 
 - `scripts/code-map.sh settleTwice` shows where a function is, what it calls and who calls it (Graphify, about 150 tokens). Give it exact names: plain questions find the wrong files.
