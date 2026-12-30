@@ -1131,6 +1131,31 @@ const PARTS = {
     await calm.click('.jz-choices .btn[aria-pressed="false"] >> nth=0');
     await calm.click('.jz-pair .voicing-card:last-child .play');
     check((await calm.evaluate(() => window.glides)) === 0 && (await moving(calm, '.key')) === 0, 'calm: the keys light up and nothing moves');
+    // Computers at schools often ask for less movement for everyone. The falling notes glide all the same: one plays along with them.
+    const pc = await open({ context: { reducedMotion: 'reduce', viewport: { width: 1366, height: 768 } }, args: ['--autoplay-policy=no-user-gesture-required'] });
+    await pc.goto(`${base}/#transcribe`);
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    await pc.click('#tx-example');
+    await pc.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await pc.click('#tx-learn-open');
+    await pc.click('#tx-learn-play');
+    await pc.waitForFunction(() => /^Round/.test(document.querySelector('#tx-learn-say').textContent), null, { timeout: TIMEOUT });
+    await pc.waitForSelector('#tx-learn-keys .key.on', { timeout: TIMEOUT }); // the sounds are there, and it plays
+    const pictures = await pc.evaluate(async () => {
+      const all = new Set();
+      for (let i = 0; i < 12; i++) {
+        all.add(document.querySelector('canvas.fall').toDataURL());
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      return all.size;
+    });
+    check(pictures >= 8, `where less movement is asked for, the notes still glide (${pictures} different pictures in a second)`);
+    await pc.click('#tx-learn-play');
+    check((await pc.isVisible('#motion-switch')) && (await page.isHidden('#motion')), 'there, and only there, is a switch for the rest');
+    await pc.click('#motion-switch');
+    await pc.reload();
+    await pc.waitForSelector('#transcribe[data-ready="true"]');
+    check(!(await pc.evaluate(() => document.documentElement.hasAttribute('data-calm'))) && (await pc.textContent('#motion-switch')) === 'Turn animations off', 'switched on: it stays on');
   },
 
   /** Key by key with the microphone: a piano plays into it, right and wrong keys, and the page goes on by itself. */

@@ -11,6 +11,7 @@ import { createAccount, OPEN } from './account/account.js';
 import { FIREBASE } from './account/config.js';
 import { createLibrary } from './library/library.js';
 import { deviceStore } from './library/store.js';
+import { initMotion } from './ui/motion.js';
 import { initPress, slide } from './ui/press.js';
 import { within } from './hear/download.js';
 
@@ -56,6 +57,7 @@ const framed = () => window.top !== window.self;
 
 if (typeof window !== 'undefined') {
   document.documentElement.hidden = framed();
+  initMotion(document.getElementById('motion'), /** @type {any} */ (document.getElementById('motion-switch')));
   initPress(document);
   window.addEventListener('hashchange', route);
   route();

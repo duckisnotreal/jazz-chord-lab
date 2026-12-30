@@ -1,6 +1,7 @@
 // The strings of a grand piano above the keyboard (browser): one per key, long in the bass and short in the
 // treble. A string lights up and swings when its note sounds, and nothing is drawn while all of them rest.
 import { keyCenter } from './keyboard.js';
+import { calm } from './motion.js';
 
 const LOW = 21;
 const HIGH = 108;
@@ -23,7 +24,6 @@ export function stringLength(x) {
  */
 export function createStrings(canvas, board) {
   const g = canvas.getContext('2d');
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const css = getComputedStyle(canvas);
   const [rest, right, left] = ['--brass', '--rh', '--lh'].map((name) => css.getPropertyValue(name).trim());
   const strings = Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ x: keyCenter(LOW + i), light: 0, swing: 0, held: 0, since: 0, color: right }));
@@ -85,7 +85,7 @@ export function createStrings(canvas, board) {
     let moving = false;
     for (const s of strings) {
       const goal = s.held * KEEP;
-      if (still.matches) {
+      if (calm()) {
         [s.light, s.swing] = [s.held, 0];
         continue;
       }
@@ -136,7 +136,7 @@ export function createStrings(canvas, board) {
     },
     /** One soft chord from the bass up, when the page opens. */
     strum() {
-      if (still.matches) return;
+      if (calm()) return;
       OPENING.forEach((midi, i) => setTimeout(() => {
         strike(strings[midi - LOW], 0.7, i < 3 ? left : right);
         wake();

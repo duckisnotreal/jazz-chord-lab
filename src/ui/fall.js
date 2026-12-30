@@ -1,6 +1,7 @@
 // Draws the notes that fall onto the keys of the learning panel (browser), on a canvas that is as wide as the keyboard.
 import { countOf, inSight } from '../practice/fall.js';
 import { keySpan } from './keyboard.js';
+import { calm } from './motion.js';
 
 export const LOOK = 3; // s that are in sight
 const ROUND = 4; // px
@@ -90,7 +91,7 @@ export function createFall(el, { low, high, nameOf }) {
     draw,
     /** These keys were right. @param {{midi:number, cls?:string}[]} keys */
     hit(keys) {
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (calm()) return;
       hits.push(...keys.map(({ midi, cls }) => ({ midi, cls, since: performance.now() })));
     },
     /** Whether something still moves by itself. */

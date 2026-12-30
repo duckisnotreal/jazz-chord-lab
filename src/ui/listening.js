@@ -1,6 +1,8 @@
 // What is seen while the site listens: the sound of the song itself, and in it the notes, as they are found (browser). Nothing here
 // is made up: a line is as high as the music is loud there, and a note stands where an ear has heard it.
 
+import { calm as less } from './motion.js';
+
 const LINE = 3; // px from one line of the sound to the next
 const LOW = 28; // midi: the lowest and the highest note that have a place of their own
 const HIGH = 96;
@@ -34,7 +36,7 @@ export const heightOf = (midi) => Math.max(0, Math.min(1, (midi - LOW) / (HIGH -
  * @param {HTMLCanvasElement} canvas
  * @param {{calm?:()=>boolean, clock?:()=>number}} [opts] calm: nothing moves that need not
  */
-export function createListening(canvas, { calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, clock = () => performance.now() } = {}) {
+export function createListening(canvas, { calm = less, clock = () => performance.now() } = {}) {
   let pcm = null;
   let seconds = 0;
   let lines = null;
