@@ -1354,6 +1354,9 @@ const PARTS = {
     });
     const down = (page) => page.waitForFunction(() => document.querySelector('#lid').open && document.querySelector('.lid-move').getBoundingClientRect().top > -1, null, { timeout: MINUTE });
     const gone = (page) => page.waitForFunction(() => !document.querySelector('#lid').open, null, { timeout: MINUTE });
+    // It has to look like something to press, not like a title with a mark
+    const key = await phone.evaluate(() => { const el = document.querySelector('#menu'); const r = el.getBoundingClientRect(); return { felt: getComputedStyle(el).backgroundImage.includes('felt.png'), strings: parseFloat(getComputedStyle(el, '::after').width), wide: Math.round(r.width), high: Math.round(r.height) }; });
+    check(key.felt && key.strings >= 13 && key.wide >= 100 && key.high >= 42, `the menu is a key of felt with strings (${JSON.stringify(key)})`);
     await phone.tap('#menu');
     await down(phone);
     const first = await state(phone);

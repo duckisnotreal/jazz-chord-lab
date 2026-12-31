@@ -168,11 +168,13 @@ body {
 .site-header h1 svg, .lid-top .name svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: var(--brass); stroke-width: 1.5; stroke-linecap: round; }
 :is(.site-header, .lid) .lit { stroke: var(--rh); }
 
-/* The name opens the menu, a lid with the strings behind it: src/ui/lid.js */
-.name { position: relative; display: flex; align-items: center; gap: inherit; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-stretch: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.name::before { content: ""; position: absolute; inset: 0 -0.5rem; } /* room for a finger */
-.name::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 1px 0 calc(0.35rem - var(--name-gap, 0.6rem)); border: solid var(--accent-text); border-width: 0 2px 2px 0; translate: 0 -2px; rotate: 45deg; transition: translate 160ms ease-out; }
-@media (hover: hover) { .name:hover::after { translate: 0 1px; } }
+/* The name opens the menu: a key of the felt and the strings that lie under the lid. src/ui/lid.js */
+.name { --brass: #e3c58f; --rh: #45c3f5; position: relative; display: flex; align-items: center; gap: inherit; min-height: 42px; padding: 0 var(--name-pad, 0.7rem); border: 0; border-radius: var(--radius); background: none; color: #f5f0e6; font: inherit; font-stretch: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#menu { background: var(--fibre), var(--wool); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 3px 0 var(--wool-deep), 0 5px 8px -2px rgb(0 0 0 / 0.45); transition: translate 90ms ease-out; }
+#menu:active { translate: 0 2px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 0 var(--wool-deep); }
+.name::before { content: ""; position: absolute; inset: -4px; } /* room for a finger */
+.name::after { content: ""; flex: none; width: var(--strings, 18px); height: 14px; background: var(--wire) 0 0 / 100% 3px no-repeat, var(--wire) 0 50% / 100% 2.5px no-repeat, var(--wire) 0 100% / 100% 2px no-repeat; transition: scale 160ms ease-out; }
+@media (hover: hover) { .name:hover::after { scale: 1.18 1; } }
 
 .tabs { display: flex; gap: 0.25rem; }
 .tabs svg .full { fill: currentcolor; stroke: none; }
@@ -1065,7 +1067,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 /* ---- The menu: the lid of the piano ---- */
 /* Its edge is drawn over the page, and behind it lie the felt and a string for each page. src/ui/lid.js moves it. */
 .lid { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: #f5f0e6; overflow: hidden; }
-.lid-top .name { --brass: #e3c58f; --rh: #45c3f5; }
 .lid::backdrop { background: none; }
 .lid:focus { outline: none; }
 .lid-dim, .lid-move, .lid-clip, .lid-in { position: absolute; inset: 0; will-change: transform; }
@@ -1078,7 +1079,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 /* The name stands where it stood on the page */
 .lid-top { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; justify-content: space-between; opacity: 0; will-change: opacity; }
 .lid-top .name { gap: inherit; font: 500 1.35rem/1.55 var(--display); font-stretch: 125%; }
-.lid-top .name::after { translate: 0 2px; rotate: 225deg; border-color: currentcolor; }
 .lid-top .btn svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; }
 .lid-list { display: grid; grid-auto-rows: 1fr; min-height: 0; margin: 0; padding: 0; list-style: none; }
 .lid-list li { position: relative; display: grid; min-height: 4.4rem; }
@@ -1157,30 +1157,31 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-learn-main .field select { font-size: 1rem; }
   .tx-compare .jz-seg label { padding-inline: 0.2rem; font-size: 0.88rem; text-align: center; }
 }
-@media (max-width: 480px) { /* name, login, light and language on one line, down to 320 px */
+@media (max-width: 520px) { /* name, login, light and language on one line, down to 320 px */
   .site-header { column-gap: 0.5rem; }
   .header-end { gap: 0.35rem; }
   #ac-open:not(.ac-me) { padding-inline: 0.5rem; font-size: 0.82rem; }
 }
-@media (max-width: 400px) {
+@media (max-width: 410px) {
   .site-header { column-gap: 0.3rem; }
   .header-end { gap: 0.25rem; }
-  .site-header, .lid-top { --name-gap: 0.4rem; }
+  .site-header, .lid-top { --name-gap: 0.4rem; --name-pad: 0.5rem; --strings: 15px; }
   :is(.site-header h1, .lid-top .name) { font-size: 1.05rem; }
-  :is(.site-header h1, .lid-top .name) svg { width: 1.1rem; height: 1.1rem; }
+  :is(.site-header h1, .lid-top .name) svg { display: none; }
   .site-header .language { padding-inline: 0.5rem; }
 }
-@media (max-width: 380px) { [lang="vi"] :is(.site-header h1, .lid-top .name) svg { display: none; } }
-@media (max-width: 345px) {
+@media (max-width: 460px) { [lang="vi"] :is(.site-header h1, .lid-top .name) svg { display: none; } }
+@media (max-width: 380px) {
+  [lang="vi"] :is(.site-header h1, .lid-top .name) { font-size: 0.98rem; }
+  [lang="vi"] .site-header .language { padding-inline: 0.35rem; }
+}
+@media (max-width: 366px) {
   .site-header { column-gap: 0.25rem; }
-  .site-header, .lid-top { padding-inline: 0.5rem; }
-  .name::after { margin-left: calc(0.2rem - var(--name-gap)); }
-  :is(.site-header h1, .lid-top .name) svg { display: none; }
+  .site-header, .lid-top { --name-gap: 0.35rem; --name-pad: 0.4rem; --strings: 13px; padding-inline: 0.5rem; }
   .header-end { gap: 0.2rem; }
   #ac-open:not(.ac-me) { padding-inline: 0.4rem; }
-  [lang="vi"] :is(.site-header h1, .lid-top .name) { font-size: 0.98rem; }
-  [lang="vi"] .site-header .language { padding-inline: 0.3rem; }
 }
+@media (max-width: 335px) { [lang="vi"] .name::after { display: none; } [lang="vi"] .site-header .language { padding-inline: 0.3rem; } }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jz-chord { padding: 0.6rem; }
