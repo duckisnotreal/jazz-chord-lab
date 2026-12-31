@@ -88,7 +88,7 @@ export function initKeysBelow(edge, secret = () => false) {
   const say = () => {
     const now = performance.now();
     touched = touched.slice(-12);
-    const symbol = chordOf([...together(touched, now), ...fingers.values()]);
+    const symbol = touched.length ? chordOf([...together(touched, now), ...fingers.values()]) : '';
     clearTimeout(named);
     if (symbol) name.textContent = prettySymbol(symbol);
     name.classList.toggle('on', Boolean(symbol));
@@ -100,7 +100,9 @@ export function initKeysBelow(edge, secret = () => false) {
     const midi = keyAt(e);
     if (!midi || fingers.get(e.pointerId) === midi) return;
     fingers.set(e.pointerId, midi);
-    touched.push({ midi, at: performance.now() });
+    // One after the other under one finger is a run, no chord.
+    if (e.type === 'pointermove') touched = [];
+    else touched.push({ midi, at: performance.now() });
     piano.playChord([midi], RINGS).catch(() => {});
     keys?.press([midi], 0.5);
     draw();

@@ -11,6 +11,7 @@ What the owner of [[Start|Noctave]] has asked for. These hold until they say oth
 - A clean piano arrangement: the chords make sense, the melody makes sense, as in the recording. Best for a piano alone.
 - ==A singer is removed completely.== The sung tune is not written for the piano, not even where the piano plays it too. It has its own sheet (*Singer*).
 - The row of chords stands above the sheet and stays there while the sheet moves on. *Download MIDI* stays in *Tools*.
+- No row of page names at the bottom of a phone: the menu has them. There are keys to play instead ([[Design#The keys below]]).
 - Other instruments are ignored in the piano sheet. The bass has its own sheet; drums and guitar may follow.
 
 ## The look

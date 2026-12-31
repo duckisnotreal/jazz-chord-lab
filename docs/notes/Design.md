@@ -51,7 +51,7 @@ The second version, after "improve the colour and design language". The first on
 
 ### The menu as a lid
 
-On the site it opens from the name at the top left (`src/ui/lid.js`); the five tabs stay in sight. It makes no sound there: only the strings are seen to ring.
+On the site it opens from the name at the top left (`src/ui/lid.js`); on a computer the five names stay in sight at the top, on phones and tablets the menu is the way around. It makes no sound there: only the strings are seen to ring.
 
 - A lacquer edge is drawn over the page. What lies behind it moves the other way by four fifths, so it seems to have been there all along; each string begins to ring when the edge passes it.
 - ==Only `transform` and `opacity`, given to the browser as finished movements (`element.animate`).== Then the movement goes on whatever the page is busy with. A timeline in script had to wait for the page.
@@ -62,3 +62,14 @@ On the site it opens from the name at the top left (`src/ui/lid.js`); the five t
 - The name in the lid stands exactly where the name on the page stands, so it seems to stay while the lid comes down. A small pin sits on the string of the page one is on.
 - ==The button must look like a button.== At first the name only had a small arrow; the user saw a picture of the open menu and could not find it on the site. Now the name is a key of the same felt with three strings on it, and in the lid it melts into the felt.
 - The header has little room on phones: measured on one line from 320 px, in both languages. Vietnamese needs more room, so the logo goes first (under 460 px, English under 410 px), at the very smallest also the strings.
+
+## The keys below
+
+On phones and tablets the lower edge is a row of real keys. The user asked for it on 31 December: "if everything is in menu then you should remove these section and replace with something you think is cool". Before, the five names of the pages lay there.
+
+- **It is played:** two octaves from C3 on a phone, three or four on a tablet, every white key at least 21 px wide. A finger that slides plays a run.
+- **It says the chord:** three or more different keys, together or within 1.5 s of each other, and only if every key belongs to the chord (`chordOf` in `src/music/chords.js`; only the 5th may be missing). No name is better than a wrong one. A run is no chord.
+- **It shows what sounds:** the song while it plays, and everything that goes through `piano` (`piano.onStrike`). If a note lies outside, the row steps back until all 88 keys are in sight, and comes near again 3.5 s after the last one. That is one `transform` on one element, nothing is built anew.
+- **It must not tell** in ear training: `initKeysBelow` gets a function that says when what sounds is a question.
+- While a song plays, the big piano no longer comes up over the player on phones: the keys below show the same, and the sheet has 3.4rem more room.
+- In learning and tapping it is gone, as the names were.

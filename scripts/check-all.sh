@@ -27,7 +27,7 @@ if [ "${1:-}" = login ]; then
 fi
 together singing
 together piano 'transcribe bass' 'barlines example band names library'
-together 'phone language ear layout lid' 'sound jazzier nolibrary' 'silentphone slowphone'
+together 'phone language ear layout lid' 'sound jazzier nolibrary keys' 'silentphone slowphone'
 together 'tapping learning chords' phoneprocessor
 together slowline
 together 'byear listening voices'

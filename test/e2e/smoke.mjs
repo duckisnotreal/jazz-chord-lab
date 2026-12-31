@@ -796,8 +796,8 @@ const PARTS = {
     const add = (chords) => page.locator('#ci-options .ci-option', { has: page.locator(`[data-chords="${chords}"], [data-symbol="${chords}"]`) }).first().locator('.ci-add').click();
     const keys = () => text('#ci-notes');
     // Not innerWidth: a phone zooms out until everything fits, and then says that it does.
-    const fits = () => page.evaluate((wide) => document.documentElement.scrollWidth <= wide && [...document.querySelectorAll('.tabs a')].every((x) => x.getBoundingClientRect().right <= wide), page.viewportSize().width);
-    const inSight = (at) => page.$eval(at, (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top; });
+    const fits = () => page.evaluate((wide) => document.documentElement.scrollWidth <= wide && document.querySelector('#keys-below').getBoundingClientRect().right <= wide, page.viewportSize().width);
+    const inSight = (at) => page.$eval(at, (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.querySelector('#keys-below').getBoundingClientRect().top; });
 
     const shapes = await page.$$eval('#ci-options [data-shape]', (els) => els.map((e) => e.dataset.shape));
     check((await row()) === 'C' && shapes.length >= 5 && new Set(shapes).size === shapes.length, `a C chord gets its voicings (${shapes.join(', ')})`);
@@ -812,7 +812,7 @@ const PARTS = {
       for (const name of ['voicings', 'next', 'passing']) {
         await view(name);
         await page.waitForTimeout(100);
-        check(await fits(), `${name}: the page and its five tabs fit on a phone, ${width} px wide`);
+        check(await fits(), `${name}: the page fits on a phone, ${width} px wide`);
       }
     }
     await page.setViewportSize(usual);
@@ -944,10 +944,10 @@ const PARTS = {
     await page.evaluate(() => scrollTo(0, 0));
     await page.click('#tx-cmp-play');
     const stands = await page.waitForFunction(() => {
-      const [keys, player, bar] = ['#tx-keyboard', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q)?.getBoundingClientRect());
-      return bar && Math.abs(keys.bottom - player.top) < 3 && bar.bottom <= keys.top;
+      const [keys, player, bar] = ['#keys-below', '#tx-compare', '.score-mark'].map((q) => document.querySelector(q)?.getBoundingClientRect());
+      return bar && Math.abs(keys.top - player.bottom) < 3 && bar.bottom <= player.top && document.querySelector('#keys-below.far .key.on');
     }, null, { timeout: TIMEOUT }).then(() => true, () => false);
-    check(stands, 'while it plays, the piano stands on the player, and the bar that sounds is above it');
+    check(stands, 'while it plays, all keys under the player are in sight and light up, and the bar that sounds is above it');
     await page.click('#tx-cmp-play');
     await page.click('#tx-learn-bar');
     const count = await page.$$eval('#tx-learn-parts button', (els) => els.length);
@@ -1151,15 +1151,16 @@ const PARTS = {
       new MutationObserver(() => main.dataset.from && window.ways.push(`${main.dataset.from} ${document.documentElement.scrollWidth - innerWidth}`)).observe(main, { attributeFilter: ['data-from'] });
     });
     const way = () => page.waitForFunction(() => window.ways.shift()).then((x) => x.jsonValue());
-    await page.click('[data-tab="band"]');
+    await page.evaluate(() => { location.hash = '#band'; });
     check((await way()) === 'right 0', 'Band comes from the right, and makes the page no wider');
     await page.waitForFunction(() => !document.querySelector('main').dataset.from);
-    await page.click('[data-tab="chords"]');
+    await page.evaluate(() => { location.hash = '#chords'; });
     check((await way()) === 'left 0', 'Chords from the left');
     // Calm.
     const calm = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined, reducedMotion: 'reduce' } });
     await watch(calm);
-    await calm.click('[data-tab="band"]');
+    await calm.evaluate(() => { location.hash = '#band'; });
+    await calm.waitForSelector('#band:not([hidden])');
     check((await calm.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length + window.written)) === 0, 'nothing moves for those who want it calm');
   },
 
@@ -1341,7 +1342,7 @@ const PARTS = {
     check((await page.getAttribute('#tx-learn-ear', 'data-state')) === 'off', 'a blocked microphone is said, and nothing hangs');
   },
 
-  /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
+  /** The page itself: the sheet comes soon, the keys lie under the thumb, and nothing sticks out, in both languages. */
   // The menu: a lid that comes down from the name at the top left
   async lid({ base, open, check }) {
     const phone = await open({ context: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } });
@@ -1425,6 +1426,62 @@ const PARTS = {
     await calm.context().close();
   },
 
+  async keys({ base, open, check }) {
+    const phone = await open({ context: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } });
+    await phone.goto(`${base}/#transcribe`);
+    await phone.waitForSelector('#transcribe[data-ready="true"]', { timeout: MINUTE });
+    const touchscreen = await phone.context().newCDPSession(phone);
+    const touch = (type, touchPoints = []) => touchscreen.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const at = (midi, id = 0) => phone.$eval(`#keys-below [data-midi="${midi}"]`, (k, i) => { const r = k.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.8, id: i }; }, id);
+    const lit = () => phone.$$eval('#keys-below .key.on', (keys) => keys.map((k) => k.dataset.midi).join());
+    const far = () => phone.$eval('#keys-below', (e) => e.classList.contains('far'));
+    const name = () => phone.$eval('.keys-name', (e) => (e.classList.contains('on') ? e.textContent : ''));
+
+    // Fingers.
+    const wide = await phone.$eval('#keys-below [data-midi="60"]', (k) => k.getBoundingClientRect().width);
+    check(wide >= 24, `a white key is as wide as a finger needs (${Math.round(wide)} px)`);
+    const chord = await Promise.all([60, 64, 67, 71].map(at));
+    for (let n = 1; n <= chord.length; n++) await touch('touchStart', chord.slice(0, n));
+    await phone.waitForFunction(() => document.querySelectorAll('#keys-below .key.on').length === 4);
+    check((await lit()) === '60,64,67,71' && (await name()) === 'Cmaj7', `four fingers on it, and it says what they play (${await lit()}: ${await name()})`);
+    await phone.screenshot({ path: SCREENSHOT.replace('transcribe', 'keys') });
+    await touch('touchEnd');
+    await phone.waitForFunction(() => !document.querySelector('#keys-below .key.on'));
+    const from = await at(48);
+    await touch('touchStart', [from]);
+    const heard = new Set();
+    for (let x = from.x; x < from.x + 110; x += 9) {
+      await touch('touchMove', [{ ...from, x }]);
+      heard.add(await lit());
+    }
+    await touch('touchEnd');
+    check([...heard].join(' ').startsWith('48 50 52') && !(await name()), `a finger that slides plays every key on its way, and that is no chord (${[...heard].join(' ')})`);
+    check((await phone.evaluate(() => scrollY + scrollX)) === 0, 'and the page stays where it is');
+
+    // What the site plays.
+    await phone.evaluate(() => { location.hash = '#chords'; });
+    await phone.tap('#ci-options .ci-hear');
+    await phone.waitForFunction(() => document.querySelectorAll('#keys-below .key.on').length > 2);
+    const [same, all] = await phone.evaluate(() => [[...document.querySelectorAll('#keys-below .key.on')].map((k) => k.dataset.midi).join() === [...document.querySelectorAll('#ci-kb .key.on')].map((k) => k.dataset.midi).join(), document.querySelector('#keys-below').clientWidth]);
+    check(same && all <= 390, 'a voicing lights the same keys as the keyboard of its page');
+    await phone.waitForFunction(() => { const ends = [...document.querySelectorAll('#keys-below .key.on')].map((k) => k.getBoundingClientRect()); return !ends.length || ends.every((r) => r.left >= 0 && r.right <= innerWidth); });
+    check(await far(), 'and the row steps back until all of them are in sight');
+    await phone.waitForFunction(() => !document.querySelector('#keys-below').classList.contains('far') && !document.querySelector('#keys-below .key.on'), null, { timeout: MINUTE });
+    check(true, 'afterwards it comes near again');
+
+    // Ear training asks: no key may answer.
+    await phone.evaluate(() => { location.hash = '#ear'; });
+    await phone.tap('#ear-play');
+    const told = await phone.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { n += document.querySelectorAll('#keys-below .key.on').length; await new Promise((done) => setTimeout(done, 80)); } return n; });
+    check(told === 0, 'a question of the ear training is not answered by the keys');
+
+    // With a mouse and room for the tabs there is no such row.
+    const computer = await open({ context: { viewport: { width: 1280, height: 800 } } });
+    await computer.goto(`${base}/#chords`);
+    await computer.waitForSelector('#chords[data-ready="true"]', { timeout: MINUTE });
+    check(await computer.isHidden('#keys-below') && await computer.isVisible('.tabs'), 'a computer keeps the five names at the top');
+  },
+
   async layout({ base, open, check }) {
     // Another page shows this one inside itself: there is nothing in it to press.
     const other = await open();
@@ -1484,11 +1541,10 @@ const PARTS = {
       await page.evaluate(() => scrollTo(0, 0));
     }
     const thumb = await phone.evaluate(() => {
-      const [tabs, player] = ['.tabs', '#tx-compare'].map((q) => document.querySelector(q).getBoundingClientRect());
-      const hit = [...document.querySelectorAll('.tabs a')].every((a) => { const r = a.getBoundingClientRect(); return r.height >= 44 && a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
-      return { hit, bottom: Math.round(innerHeight - tabs.bottom), gap: Math.round(tabs.top - player.bottom), high: Math.round(innerHeight - player.top) };
+      const [keys, player] = ['#keys-below', '#tx-compare'].map((q) => document.querySelector(q).getBoundingClientRect());
+      return { tabs: document.querySelector('.tabs').offsetWidth, bottom: Math.round(innerHeight - keys.bottom), gap: Math.round(keys.top - player.bottom), high: Math.round(innerHeight - player.top) };
     });
-    check(thumb.hit && thumb.bottom === 0 && Math.abs(thumb.gap) <= 1 && thumb.high < 170, `the tabs lie under the thumb, and the player stands on them (${JSON.stringify(thumb)})`);
+    check(thumb.tabs === 0 && thumb.bottom === 0 && Math.abs(thumb.gap) <= 1 && thumb.high < 170, `the keys lie under the thumb in place of the tabs, and the player stands on them (${JSON.stringify(thumb)})`);
     await Promise.all([openTools(phone), openTools(computer)]);
     check(await phone.isVisible('#tx-ideas') && await phone.isVisible('#tx-dl-midi') && await computer.isVisible('#tx-print'), 'all tools are one tap away');
     for (const language of ['English', 'Vietnamese']) {
@@ -1500,16 +1556,16 @@ const PARTS = {
         const high = await computer.evaluate(() => document.querySelector('.site-header').offsetHeight);
         check(high < 90 && (await outside(computer)).length === 0, `${language}, tablet of ${width} px: the upper edge is one line (${high} px high)`);
         const free = await computer.evaluate(() => {
-          const [player, tabs] = ['#tx-compare', '.tabs'].map((q) => document.querySelector(q).getBoundingClientRect());
-          return tabs.top < innerHeight / 2 || player.bottom <= tabs.top;
+          const [player, keys] = ['#tx-compare', '#keys-below'].map((q) => document.querySelector(q).getBoundingClientRect());
+          return !keys.height || player.bottom <= keys.top;
         });
-        check(free, `${language}, tablet of ${width} px: the player is not behind the tabs`);
+        check(free, `${language}, tablet of ${width} px: the player is not behind the keys`);
       }
       await computer.setViewportSize(usual);
       for (const width of [430, 390, 360, 320]) {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
-          await phone.tap(`[data-tab="${tab}"]`);
+          await phone.evaluate((t) => { location.hash = `#${t}`; }, tab); // as the menu does, see the part lid
           await phone.waitForFunction((t) => !document.getElementById(t).hidden && !document.querySelector('main').dataset.from, tab); // it comes from the side
           await phone.waitForSelector(`#${tab}:not([hidden])`);
           const bad = await outside(phone);
@@ -1519,11 +1575,11 @@ const PARTS = {
         }
       }
     }
-    await phone.tap('[data-tab="transcribe"]');
+    await phone.evaluate(() => { location.hash = '#transcribe'; });
     await phone.tap('#tx-learn-bar');
-    check(await phone.isHidden('.tabs') && await phone.isVisible('#tx-learn-play'), 'learning has the whole lower edge for itself');
+    check(await phone.isHidden('#keys-below') && await phone.isVisible('#tx-learn-play'), 'learning has the whole lower edge for itself');
     await phone.evaluate(() => (location.hash = '#ear'));
-    await phone.waitForSelector('.tabs', { state: 'visible' });
+    await phone.waitForSelector('#keys-below', { state: 'visible' });
     check(true, 'and on another page the tabs are there again');
   },
 
@@ -2090,7 +2146,7 @@ const PARTS = {
     await phone.tap('.ear-choice >> nth=0');
     const then = await place();
     check(then === asked, `nothing jumps when the answer comes (${asked}, ${then})`);
-    const edges = await phone.evaluate(() => [document.querySelector('#ear-next').getBoundingClientRect().bottom, document.querySelector('.tabs').getBoundingClientRect().top, scrollY].map(Math.round));
+    const edges = await phone.evaluate(() => [document.querySelector('#ear-next').getBoundingClientRect().bottom, document.querySelector('#keys-below').getBoundingClientRect().top, scrollY].map(Math.round));
     check(four === 4 && edges[0] <= edges[1], `with four answers Next is in view (${edges})`);
     await phone.tap('#ear-next');
     await phone.tap('.ear-choice >> nth=1');

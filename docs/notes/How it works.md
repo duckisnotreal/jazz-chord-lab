@@ -22,5 +22,5 @@ Everything runs in the browser; the sound never leaves the device. `index.html`,
 
 - **Themes:** both sets of colours stand at the top of `styles.css`. A canvas asks `colour()` in `src/ui/theme.js` and draws again after `onTheme`. The switch is an eclipse (`src/ui/eclipse.js`).
 - **Movement:** `calm()` in `src/ui/motion.js` decides in one place.
-- **Phones up to 600 px:** a finished song shows its name and then the sheet; while it plays the piano stands on the player. Up to 62rem the tabs lie at the bottom.
+- **Phones up to 600 px:** a finished song shows its name and then the sheet; the player stands on the keys below. Up to 62rem the lower edge is a piano to play on (`src/ui/keys-below.js`, see [[Design#The keys below]]) and the pages are only in the menu.
 - **Two addresses:** Cloudflare (where people buy) and GitHub Pages; both follow `main`.
