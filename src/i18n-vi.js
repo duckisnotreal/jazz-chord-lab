@@ -527,7 +527,10 @@ export const ENTRIES = [
   ['Quartal', 'Quãng bốn chồng'],
 
   // Jazzier chords
-  ['Make your chords jazzier', 'Làm hợp âm của bạn jazz hơn'],
+  ['Jazzier chords', 'Hợp âm jazz hơn'],
+  ['They go with the tune. Tap one for other choices.', 'Chúng hợp với giai điệu. Chạm để xem lựa chọn khác.'],
+  ['It rubs against the tune here.', 'Ở chỗ này nó nghịch với giai điệu.'],
+  ['Leave it out', 'Bỏ đi'],
   ['Your chords', 'Hợp âm của bạn'],
   ['Make it jazzier', 'Làm jazz hơn'],
   ['One chord or a whole song, with spaces between: {chords}', 'Một hợp âm hoặc cả bài, cách nhau bằng dấu cách: {chords}'],
@@ -561,7 +564,7 @@ export const ENTRIES = [
   ["I don't know {names}. I left it out.", 'Tôi không biết {names} nên đã bỏ qua.'],
   ["I don't know {names}. Try something like C, Am or G7.", 'Tôi không biết {names}. Hãy thử C, Am hoặc G7.'],
   ['New chord. It pulls into {chord}.', 'Hợp âm mới. Nó dẫn vào {chord}.'],
-  ['Same as you wrote it.', 'Giữ nguyên như bạn viết.'],
+  ['As it was written.', 'Giữ nguyên như ban đầu.'],
   ['Replaces {chord}. It leads to {next}.', 'Thay cho {chord}. Nó dẫn vào {next}.'],
   ['Replaces {chord}. The bass slides down a half step to {next}.', 'Thay cho {chord}. Bè trầm trượt xuống nửa cung vào {next}.'],
   ['A lighter version of your chord.', 'Bản nhẹ hơn của hợp âm bạn viết.'],

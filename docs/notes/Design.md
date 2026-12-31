@@ -87,3 +87,15 @@ In the same order as the Chords page since 31 December 2026: what it is about, t
 - Tempo goes in steps of 5, to round numbers; the number itself can still be typed.
 - Loudness and the score are folded away. The files are not: "wheres my download midi" was asked once already.
 - A sheet that is kept in another key is played in that key here and on the Chords page (`by` beside `arr` in the library). Before 31 December both took the key of the recording.
+
+## The Jazzier page
+
+The last page with the old order (typing first, the result far below); since 31 December 2026 like Chords and Band.
+
+- **Seen at once on a phone:** song, how jazzy, both Play buttons, the chosen chord on the keys, its other choices and the first chords. Before, Play was 525 px down and the page 1598 px long; now 301 and 983 (430 px wide).
+- **One keyboard instead of a pair of cards.** *From* and *to* are in the list; the original is the first of the choices, so one tap compares them. New notes are gold.
+- **A chord is always chosen,** and while the row plays the choice follows it. After *Stop* one can change the chord that was just heard. After the end the choice is back where it was.
+- More than 8 chords play from the chosen one on; a short loop always from the start.
+- The list is never split: details used to open inside it and pushed the rest away.
+- **The chords of a song go with its tune.** Until then nobody looked at it. Measured on 152 pop songs (POP909, 17,909 chords): a new note lay a half step beside a note the tune holds in 8, 16 and 21 of 100 chords (Smooth, Jazzy, Spicy), and so did 18 of 100 passing chords. Now 0; 97 of 100 chords still get jazzier at Jazzy (before 98). "Holds" = at least a fifth of the time of the chord. A choice that rubs can still be taken: it stands last and says so.
+- The list of songs of all three pages is one piece of code: `src/ui/songs.js`.

@@ -1,12 +1,14 @@
 // Make plain chords jazzier: C -> Cmaj9, G -> G13, E -> E7b9. Each chord keeps
 // its job in the key; the added notes depend on that job.
+import { fitsTune } from './chord-ideas.js';
 import { CHORD_TYPES, chordTones, parseSymbol } from './chords.js';
 import { pc, spellNote, spellRoot } from './theory.js';
 import { suggestVoicings } from './voicings.js';
 
 /** @typedef {import('./theory.js').Key} Key */
-/** @typedef {{symbol:string, root:number, quality:string, bass:number|null, name:string, slash:string}} Chord name = the root as typed, slash = '/E' or '' */
-/** @typedef {{from:string, to:string, options:string[], added:boolean, target:string}} Step
+/** @typedef {{over?:{pc:number, share:number}[], tune?:{at:number, pc:number}[]}} Tune what the song sings over a chord, from lineOf */
+/** @typedef {{symbol:string, root:number, quality:string, bass:number|null, name:string, slash:string} & Tune} Chord name = the root as typed, slash = '/E' or '' */
+/** @typedef {{from:string, to:string, options:string[], added:boolean, target:string} & Tune} Step
  *  from is '' for an added passing chord; target = the chord a dominant leads to, or '' */
 
 const INTERVALS = new Map(CHORD_TYPES.map((t) => [t.quality, t.intervals]));
@@ -205,6 +207,24 @@ function keeps(from, to) {
   return INTERVALS.get(from).every((i) => i === 0 || i === 7 || have.includes(i));
 }
 
+// A note of the tune counts when it sounds for a fifth of the chord: shorter ones pass by.
+const HELD = 0.2;
+
+/**
+ * Does a chord go with the tune that is sung over it? A note it adds must not
+ * lie a half step beside one that the tune holds: under a C, the B of Cmaj9.
+ * @param {{from:string, added?:boolean} & Tune} step @param {string} symbol
+ * @returns {boolean|null} null: there is no tune here
+ */
+export function goesWithTune({ from, added, over, tune }, symbol) {
+  if (added) return fitsTune([symbol], tune ?? []);
+  if (!over?.length) return null;
+  const before = chordTones(from);
+  const news = chordTones(symbol).filter((p) => !before.includes(p));
+  const rubs = over.filter((n) => !news.includes(n.pc) && news.some((p) => [1, 11].includes(pc(n.pc - p))));
+  return rubs.reduce((sum, n) => sum + n.share, 0) < HELD;
+}
+
 /** The chord a tritone away, which slides down a half step to the next chord. */
 function tritoneSub(c, leads) {
   const root = pc(c.root + 6);
@@ -221,7 +241,8 @@ function tritoneSub(c, leads) {
 
 /**
  * Jazzier chords for a list. With `passing`, a dominant is added before
- * chords that have none leading to them.
+ * chords that have none leading to them. Chords of a song bring its tune, and
+ * get only what goes with it.
  * @param {Chord[]} chords
  * @param {{level?:number, key?:Key, passing?:boolean}} [opts]
  * @returns {Step[]}
@@ -244,19 +265,20 @@ export function jazzier(chords, opts = {}) {
     if (kind === 'dom' && chords[i + 1]?.root === c.root) kind = 'domHeld';
     const ideas = IDEAS[kind];
     const fits = (q) => keeps(c.quality, q);
+    const name = (q) => c.name + q + c.slash;
+    const heard = { from: c.symbol, over: c.over };
     let quality = c.quality;
     for (let l = level - 1; l >= 0; l--) {
-      const q = ideas[l].find(fits);
+      const q = ideas[l].find((x) => fits(x) && goesWithTune(heard, name(x)) !== false);
       if (q === undefined) continue;
       // Never plainer than what was typed.
       if (INTERVALS.get(q).length >= INTERVALS.get(c.quality).length) quality = q;
       break;
     }
-    const name = (q) => c.name + q + c.slash;
     const options = [...ideas.flat().filter(fits).map(name)];
     if (leads && !c.slash) options.push(tritoneSub(c, leads));
     const to = name(quality);
-    out.push({ from: c.symbol, to, options: [...new Set([to, ...options, c.symbol])], added: false, target: leads?.symbol ?? '' });
+    out.push({ from: c.symbol, to, options: [...new Set([to, ...options, c.symbol])], added: false, target: leads?.symbol ?? '', ...(c.over ? { over: c.over } : {}) });
 
     const after = chords[i + 1];
     if (!passing || !after || after.root === c.root || leads) return;
@@ -267,8 +289,11 @@ export function jazzier(chords, opts = {}) {
     if (root === c.root) return;
     const rootName = spellNote(root, undefined, { symbol: after.symbol, root: after.root, quality: '', tones: chordTones(after.name) });
     const list = target === 'min' ? ['7b9', '7alt', '7'] : ['13', '9', '13b9', '7'];
-    const pick = target === 'min' ? ['7', '7b9', '7alt'][level - 1] : ['7', '13', '13b9'][level - 1];
-    out.push({ from: '', to: rootName + pick, options: [...new Set([rootName + pick, ...list.map((q) => rootName + q)])], added: true, target: after.symbol });
+    const best = target === 'min' ? ['7', '7b9', '7alt'][level - 1] : ['7', '13', '13b9'][level - 1];
+    // It sounds in the second half of the chord before.
+    const pick = [best, ...list].find((q) => goesWithTune({ from: '', added: true, tune: c.tune }, rootName + q) !== false);
+    if (pick === undefined) return;
+    out.push({ from: '', to: rootName + pick, options: [...new Set([rootName + pick, ...list.map((q) => rootName + q)])], added: true, target: after.symbol, ...(c.tune ? { tune: c.tune } : {}) });
   });
   return out;
 }
@@ -285,7 +310,7 @@ export function explain(step, to = step.to) {
   const a = parseSymbol(step.from);
   const lead = step.target && /^[A-G][#b]?/.exec(step.target)[0] + (/^[A-G][#b]?m(?!aj)/.test(step.target) ? 'm' : '');
   if (step.added) return `New chord. It pulls into ${lead}.`;
-  if (to === step.from) return 'Same as you wrote it.';
+  if (to === step.from) return 'As it was written.';
   if (a.root !== b.root) return `Replaces ${step.from}. ${step.target.includes('/') ? 'It leads' : 'The bass slides down a half step'} to ${lead}.`;
   const chord = { symbol: to, root: b.root, quality: b.quality, tones: chordTones(to) };
   const before = INTERVALS.get(a.quality);

@@ -1,15 +1,19 @@
-// Jazzier tab (browser): type chords, get a jazzier version of each, hear both.
+// Jazzier tab (browser): the chords of a song or typed ones, a jazzier version of each, and both to hear.
 import { piano } from '../audio/piano.js';
+import { lineOf } from '../music/chord-ideas.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
-import { explain, jazzier, keyOfChords, LEVELS, readChords, voiceChords } from '../music/jazzier.js';
-import { keyName, noteName, pc, prettySymbol } from '../music/theory.js';
-import { createKeyboard } from './keyboard.js';
-import { calm } from './motion.js';
+import { explain, goesWithTune, jazzier, keyOfChords, LEVELS, readChords, voiceChords } from '../music/jazzier.js';
+import { keyName, pc, prettySymbol } from '../music/theory.js';
+import { calm, inView } from './motion.js';
+import { OPEN, songList, TYPED } from './songs.js';
+import { createStage } from './voicing-panel.js';
 
-const KB_LOW = 36; // C2
-const KB_HIGH = 84; // C6
 const BEAT_SEC = 1.3; // one chord of the progression
-const LONG = 8; // with more chords than this none is open at first
+const LONG = 8; // a longer row plays from the chosen chord on, a shorter one always from the first
+const WIDE = 5; // letters: a longer name is set narrower
+
+/** @typedef {import('../music/jazzier.js').Chord} Chord */
+/** @typedef {import('../music/jazzier.js').Step} Step */
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -23,19 +27,27 @@ const button = (cls, text, onClick) => {
   b.addEventListener('click', onClick);
   return b;
 };
+const all = (hands) => [...hands.lh, ...hands.rh];
 
-/** @param {HTMLElement} root the #jazzier section */
-export function initJazzier(root) {
+/**
+ * @param {HTMLElement} root the #jazzier section
+ * @param {ReturnType<typeof import('../library/library.js').createLibrary>} library
+ */
+export function initJazzier(root, library) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
   const ui = {
-    form: $('jz-form'), input: $('jz-input'), problem: $('jz-problem'), levels: $('jz-levels'), key: $('jz-key'),
-    passing: $('jz-passing'), result: $('jz-result'), list: $('jz-list'), detail: $('jz-detail'),
-    playNew: $('jz-play-new'), playOld: $('jz-play-old'), copy: $('jz-copy'), band: $('jz-band'), copied: $('jz-copied'), hint: $('jz-hint'),
+    song: $('jz-song'), change: $('jz-change'), form: $('jz-form'), input: $('jz-input'), problem: $('jz-problem'), lost: $('jz-lost'),
+    levels: $('jz-levels'), key: $('jz-key'), passing: $('jz-passing'), result: $('jz-result'),
+    stage: $('jz-stage'), playNew: $('jz-play-new'), playOld: $('jz-play-old'), name: $('jz-name'), why: $('jz-why'), legend: $('jz-legend'), choices: $('jz-choices'),
+    hint: $('jz-hint'), list: $('jz-list'), copy: $('jz-copy'), band: $('jz-band'), copied: $('jz-copied'),
   };
+  const stage = createStage($('jz-kb'), $('jz-notes'));
   const state = {
-    chords: [], steps: [], /** what each step is now: the suggestion or the user's pick */ picks: [],
-    /** the user's own picks, by place(step) */ mine: new Map(),
-    level: 2, /** -1 = no chord is open */ selected: 0, timers: [], turn: 0, playing: null,
+    /** @type {Chord[]} */ chords: [], /** its key, when a song or another tab tells */ own: null, /** they came from there and are as they came */ sent: false,
+    /** the player's own chords, while a song is there */ typed: '',
+    /** @type {Step[]} */ steps: [], /** what each step is now: the suggestion or the user's pick */ picks: [],
+    /** the user's own picks, by place(step) */ mine: new Map(), /** passing chords that are left out, by place(step) */ out: new Set(),
+    level: 2, at: 0, timers: [], turn: 0, /** the button of the row that plays */ playing: null,
   };
 
   // --- Options ---------------------------------------------------------------
@@ -57,18 +69,107 @@ export function initJazzier(root) {
   for (const mode of ['major', 'minor']) {
     for (let tonic = 0; tonic < 12; tonic++) ui.key.add(new Option(keyName({ tonic, mode }), `${tonic} ${mode}`));
   }
-  const chosenKey = () => {
+  const found = () => state.own ?? keyOfChords(state.chords);
+  const key = () => {
     const [tonic, mode] = ui.key.value.split(' ');
-    return mode ? { tonic: Number(tonic), mode } : keyOfChords(state.chords);
+    return mode ? { tonic: Number(tonic), mode } : found();
+  };
+
+  // --- The chosen chord: its name, its keys, its other choices ---------------------
+  /** Which chord of the text a step is: the same after an option changes. */
+  const placeIn = (steps, i) => `${steps.slice(0, i).filter((s) => !s.added).length}${steps[i].added ? '+' : ''}`;
+  const place = (i) => placeIn(state.steps, i);
+
+  /** @param {{plain?:boolean, sounds?:boolean, hands?:{lh:number[], rh:number[]}}} [how] plain: the chord as it was written */
+  const drawStage = ({ plain = false, sounds = false, hands } = {}) => {
+    const step = state.steps[state.at];
+    const to = plain ? step.from : state.picks[state.at];
+    const parsed = { symbol: to, ...parseSymbol(to), tones: chordTones(to) };
+    const before = step.from && parsed.root === parseSymbol(step.from).root ? chordTones(step.from) : null;
+    const isNew = (midi) => Boolean(before) && !before.includes(pc(midi));
+    hands ??= voiceChords(state.picks)[state.at];
+    ui.name.textContent = prettySymbol(to);
+    ui.why.replaceChildren(
+      el('span', '', prettySymbol(plain ? 'As it was written.' : explain(step, to))),
+      ...(goesWithTune(step, to) === false ? [' ', el('span', '', 'It rubs against the tune here.')] : []),
+    );
+    stage.show(all(hands).map((midi) => ({ midi, amp: 1, cls: isNew(midi) ? 'new' : hands.lh.includes(midi) ? 'lh' : '' })), { key: key(), chord: parsed, sounds });
+    ui.legend.hidden = !all(hands).some(isNew);
+    return all(hands);
+  };
+  const drawChoices = () => {
+    const { at } = state;
+    const step = state.steps[at];
+    const to = state.picks[at];
+    // As it was written, then what goes with the tune, then the rest.
+    const rest = [...new Set([...step.options, to])].filter((x) => x !== step.from);
+    const row = [...(step.from ? [step.from] : []), ...rest.filter((x) => goesWithTune(step, x) !== false), ...rest.filter((x) => goesWithTune(step, x) === false)];
+    ui.choices.replaceChildren(...row.map((option) => {
+      const b = button('btn', prettySymbol(option), () => {
+        quiet();
+        state.picks[at] = option;
+        if (option === step.to) state.mine.delete(place(at));
+        else state.mine.set(place(at), { from: state.chords[parseInt(place(at), 10)]?.symbol, to: option });
+        ui.copied.textContent = '';
+        drawCard(at);
+        for (const x of ui.choices.children) x.setAttribute('aria-pressed', String(x === b));
+        play(drawStage({ sounds: true }));
+      });
+      b.dataset.symbol = option;
+      b.dataset.sounds = '';
+      b.setAttribute('aria-pressed', String(option === to));
+      return b;
+    }));
+    if (step.added) {
+      ui.choices.append(button('btn', 'Leave it out', () => {
+        state.out.add(place(at));
+        state.at = Math.max(0, at - 1);
+        suggest();
+        ui.list.children[state.at].firstChild.focus({ preventScroll: true });
+      }));
+    }
+    ui.choices.scrollLeft = 0;
+    const on = ui.choices.querySelector('[aria-pressed="true"]');
+    if (on && on.offsetLeft + on.offsetWidth > ui.choices.clientWidth) ui.choices.scrollLeft = on.offsetLeft - ui.choices.clientWidth / 2;
+  };
+
+  // --- The row of chords ---------------------------------------------------------
+  const drawCard = (i) => {
+    const step = state.steps[i];
+    const to = state.picks[i];
+    const b = ui.list.children[i].firstChild;
+    b.dataset.symbol = to;
+    const name = el('span', 'jz-to', prettySymbol(to));
+    name.classList.toggle('long', to.length > WIDE);
+    b.replaceChildren(el('span', 'jz-from', step.added ? 'added' : prettySymbol(step.from)), name);
+  };
+  const mark = () => [...ui.list.children].forEach((li, i) => li.firstChild.setAttribute('aria-pressed', String(i === state.at)));
+  const drawList = () => {
+    ui.list.replaceChildren(...state.steps.map((step, i) => {
+      const li = el('li');
+      const b = button(`jz-chord${step.added ? ' added' : ''}`, undefined, () => {
+        quiet();
+        state.at = i;
+        mark();
+        drawChoices();
+        play(drawStage({ sounds: true }));
+      });
+      b.dataset.sounds = '';
+      li.append(b);
+      return li;
+    }));
+    state.steps.forEach((_, i) => drawCard(i));
+    mark();
   };
 
   // --- Playing -----------------------------------------------------------------
   /** Turn the button of the row that plays into a Stop button. */
-  const showPlaying = (button) => {
-    state.playing = button;
+  const showPlaying = (which) => {
+    state.playing = which;
     for (const [b, text] of [[ui.playNew, 'Play jazzier'], [ui.playOld, 'Play original']]) {
-      b.textContent = b === button ? '\u25A0 Stop' : `\u25B6 ${text}`;
+      b.textContent = b === which ? '\u25A0 Stop' : `\u25B6 ${text}`;
     }
+    ui.why.setAttribute('aria-live', which ? 'off' : 'polite');
   };
   const quiet = () => {
     state.turn++; // a row still loading its sounds gives up
@@ -78,190 +179,150 @@ export function initJazzier(root) {
     showPlaying(null);
     ui.list.querySelectorAll('.sounding').forEach((b) => b.classList.remove('sounding'));
   };
-  const all = (v) => [...v.lh, ...v.rh];
-  const playOne = (midis) => {
-    quiet();
-    piano.playChord(midis, 2).catch(() => {});
-  };
-  /** Play chords in a row and light the card of each (`cards` = its place in the list). */
-  const playRow = async (button, symbols, cards) => {
-    const again = state.playing === button;
-    quiet();
+  const play = (midis) => piano.playChord(midis, 2).catch(() => {});
+  /** The row from one chord on; whoever stops it can change the chord that sounded last. @param {boolean} plain as it was written */
+  const playRow = async (plain) => {
+    const which = plain ? ui.playOld : ui.playNew;
+    const again = state.playing === which;
+    if (state.playing) rest();
     if (again) return;
-    showPlaying(button);
-    const { turn } = state;
-    const row = voiceChords(symbols).map(all);
-    await piano.playSequence(row, BEAT_SEC).catch(() => {});
+    showPlaying(which);
+    const { turn, at: start } = state;
+    const first = state.steps.length > LONG && start < state.steps.length - 1 ? start : 0;
+    const cards = state.steps.flatMap((s, i) => (i < first || (plain && s.added) ? [] : [i]));
+    const row = voiceChords(cards.map((i) => (plain ? state.steps[i].from : state.picks[i])));
+    await piano.playSequence(row.map(all), BEAT_SEC).catch(() => {});
     if (turn !== state.turn || root.hidden) return;
-    const light = (n) => ui.list.querySelectorAll('.jz-chord').forEach((b, i) => b.classList.toggle('sounding', i === n));
     ui.list.style.setProperty('--lasts', `${BEAT_SEC}s`);
-    cards.forEach((card, i) => state.timers.push(setTimeout(() => light(card), i * BEAT_SEC * 1000)));
-    state.timers.push(setTimeout(quiet, cards.length * BEAT_SEC * 1000 + 300));
+    const light = (n) => {
+      const before = ui.list.querySelector('.sounding');
+      const follow = !before || inView(before, ui.stage); // only for someone who is looking at them
+      before?.classList.remove('sounding');
+      state.at = cards[n];
+      const card = ui.list.children[state.at].firstChild;
+      card.classList.add('sounding');
+      mark();
+      drawStage({ plain, sounds: true, hands: row[n] });
+      drawChoices();
+      if (n && follow && !inView(card, ui.stage)) card.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    };
+    cards.forEach((_, n) => state.timers.push(setTimeout(() => light(n), n * BEAT_SEC * 1000)));
+    state.timers.push(setTimeout(() => {
+      state.at = start;
+      rest();
+    }, cards.length * BEAT_SEC * 1000 + 300));
   };
-
-  // --- Cards -------------------------------------------------------------------
-  // The details open right under the row of the chord that was tapped.
-  const open = el('li', 'jz-open');
-  open.append(ui.detail);
-  const placeDetail = () => {
-    const cards = [...ui.list.children].filter((x) => x !== open);
-    if (state.selected < 0 || !cards.length) return open.remove();
-    const columns = getComputedStyle(ui.list).gridTemplateColumns.split(' ').length;
-    const last = cards[Math.min(cards.length, (Math.floor(state.selected / columns) + 1) * columns) - 1];
-    if (last.nextElementSibling !== open) last.after(open);
-  };
-  new ResizeObserver(placeDetail).observe(ui.list);
-  /** Which chord of the text a step is: the same after an option changes. */
-  const place = (i) => `${state.steps.slice(0, i).filter((s) => !s.added).length}${state.steps[i].added ? '+' : ''}`;
-
-  const drawList = () => {
-    ui.list.replaceChildren(
-      ...state.steps.map((step, i) => {
-        const to = state.picks[i];
-        const b = button(`jz-chord${step.added ? ' added' : ''}`, undefined, () => {
-          state.selected = i;
-          drawList();
-          drawDetail();
-          playOne(all(voiceChords(state.picks)[i]));
-          const card = ui.list.querySelectorAll('.jz-chord')[i];
-          card.focus();
-          // Bring the details into view, but never push the chord itself out.
-          const below = ui.detail.getBoundingClientRect().bottom + 12 - window.innerHeight;
-          if (below > 0) window.scrollBy({ top: Math.min(below, card.getBoundingClientRect().top - 12), behavior: calm() ? 'auto' : 'smooth' });
-        });
-        b.dataset.symbol = to;
-        b.setAttribute('aria-pressed', String(i === state.selected));
-        b.append(el('span', 'jz-from', step.added ? 'added' : `${prettySymbol(step.from)} \u2192`), el('span', 'jz-to', prettySymbol(to)));
-        const li = el('li');
-        li.append(b);
-        return li;
-      }),
-    );
-    ui.hint.hidden = state.selected >= 0;
-    placeDetail();
-  };
-
-  let shown = null; // {place, midis}: the chord whose details were open last
-  const kbCard = (title, symbol, voicing, isNew, from) => {
-    const box = el('article', 'voicing-card');
-    const head = el('div', 'voicing-head');
-    const play = button('play', '\u25B6', () => {
-      playOne(notes);
-      kb.press(notes);
-    });
-    play.setAttribute('aria-label', `Play ${title}`);
-    head.append(el('h4', '', title), play);
-    const kbEl = el('div', 'kb-wrap mini');
-    const kb = createKeyboard(kbEl, { low: Math.min(KB_LOW, ...voicing.lh), high: KB_HIGH, labels: false });
-    const notes = all(voicing);
-    kb.highlight(notes.map((midi) => ({ midi, amp: 1, cls: isNew(midi) ? 'new' : voicing.lh.includes(midi) ? 'lh' : '' })));
-    if (from) kb.glide(from);
-    const parsed = { symbol, ...parseSymbol(symbol), tones: chordTones(symbol) };
-    box.append(head, kbEl, el('p', 'voicing-notes', notes.map((m) => prettySymbol(noteName(m, undefined, parsed))).join(' ')));
-    return box;
-  };
-
-  const drawDetail = () => {
-    const i = state.selected;
-    if (i < 0) return;
-    const step = state.steps[i];
-    const to = state.picks[i];
-    const parts = [el('h3', '', step.added ? prettySymbol(to) : `${prettySymbol(step.from)} \u2192 ${prettySymbol(to)}`), el('p', '', prettySymbol(explain(step, to)))];
-    const pair = el('div', 'jz-pair');
-    const before = step.from ? chordTones(step.from) : null;
-    if (before) pair.append(kbCard(prettySymbol(step.from), step.from, voiceChords([step.from])[0], () => false));
-    const isNew = (midi) => Boolean(before) && parseSymbol(to).root === parseSymbol(step.from).root && !before.includes(pc(midi));
-    const voicing = voiceChords(state.picks)[i];
-    // From the plain chord to the jazzy one; from one choice to the next while this chord stays open.
-    const from = shown?.place === place(i) ? shown.midis : step.from ? all(voiceChords([step.from])[0]) : undefined;
-    pair.append(kbCard(prettySymbol(to), to, voicing, isNew, from));
-    shown = { place: place(i), midis: all(voicing) };
-    parts.push(pair);
-    if (all(voicing).some(isNew)) {
-      const legend = el('p', 'jz-legend');
-      legend.append(el('span', 'jz-dot'), 'new notes');
-      parts.push(legend);
-    }
-    const choices = el('div', 'jz-choices');
-    choices.setAttribute('role', 'group');
-    choices.setAttribute('aria-label', 'Other choices');
-    for (const option of new Set([...step.options, to])) {
-      const b = button('btn', prettySymbol(option), () => {
-        state.picks[i] = option;
-        if (option === step.to) state.mine.delete(place(i));
-        else state.mine.set(place(i), { from: state.chords[parseInt(place(i), 10)]?.symbol, to: option });
-        ui.copied.textContent = '';
-        drawList();
-        drawDetail();
-        playOne(all(voiceChords(state.picks)[i]));
-        [...ui.detail.querySelectorAll('.jz-choices .btn')].find((x) => x.dataset.symbol === option)?.focus();
-      });
-      b.dataset.symbol = option;
-      b.setAttribute('aria-pressed', String(option === to));
-      choices.append(b);
-    }
-    const more = el('div');
-    more.append(el('p', 'eyebrow', 'Try another'), choices);
-    parts.push(more);
-    ui.detail.replaceChildren(...parts);
+  /** Nothing plays any more: what one sees is the chosen chord. */
+  const rest = () => {
+    quiet();
+    mark();
+    drawStage();
+    drawChoices();
   };
 
   // --- Suggesting ----------------------------------------------------------------
   const suggest = () => {
     quiet();
     ui.copied.textContent = '';
-    ui.key.options[0].textContent = state.chords.length ? `Find it for me (${keyName(keyOfChords(state.chords))})` : 'Find it for me';
+    ui.key.options[0].textContent = state.chords.length ? `Key: ${keyName(found())}` : 'Find it for me';
     ui.result.hidden = !state.chords.length;
     if (!state.chords.length) return;
-    const was = state.selected >= 0 && state.steps[state.selected] ? place(state.selected) : null;
-    state.steps = jazzier(state.chords, { level: state.level, key: chosenKey(), passing: ui.passing.checked });
+    const was = state.steps[state.at] ? place(state.at) : '0';
+    const steps = jazzier(state.chords, { level: state.level, key: key(), passing: ui.passing.checked });
+    state.steps = steps.filter((_, i) => !state.out.has(placeIn(steps, i)));
     state.picks = state.steps.map((s, i) => state.mine.get(place(i))?.to ?? s.to);
-    // The same chord stays open; with a new text the first one, or none of a long song.
-    if (was !== null) state.selected = Math.max(0, state.steps.findIndex((_, i) => place(i) === was));
-    else if (state.selected >= 0) state.selected = state.steps.length > LONG ? -1 : 0;
+    state.at = Math.max(0, state.steps.findIndex((_, i) => place(i) === was)); // the same chord stays chosen
+    ui.hint.textContent = state.chords.some((c) => c.over?.length)
+      ? 'They go with the tune. Tap one for other choices.'
+      : 'Tap a chord to see its notes and other choices.';
     drawList();
-    drawDetail();
+    drawStage();
+    drawChoices();
   };
-
-  const read = () => {
-    const { chords, unknown } = readChords(ui.input.value);
+  /** Other chords. A pick stays with its chord when more is typed after it. @param {Chord[]} chords */
+  const use = (chords) => {
     const same = chords.map((c) => c.symbol).join(' ') === state.chords.map((c) => c.symbol).join(' ');
     state.chords = chords;
     if (!same) {
-      // A pick stays with its chord when more is typed after it.
       for (const [k, pick] of state.mine) if (chords[parseInt(k, 10)]?.symbol !== pick.from) state.mine.delete(k);
+      state.out.clear();
       state.steps = [];
-      state.selected = 0;
+      state.at = 0;
     }
+    suggest();
+  };
+
+  // --- What is asked ---------------------------------------------------------------
+  const showForm = (on) => {
+    ui.form.hidden = !on;
+    ui.change.setAttribute('aria-expanded', String(on));
+  };
+  const say = (text) => {
+    ui.lost.textContent = text;
+    ui.lost.hidden = !text;
+  };
+  const read = () => {
+    const { chords, unknown } = readChords(ui.input.value);
     const names = unknown.slice(0, 5).join(', ');
     ui.problem.textContent = unknown.length
       ? `I don't know ${names}${unknown.length > 5 ? ' and others' : ''}.${chords.length ? ' I left it out.' : ' Try something like C, Am or G7.'}`
       : chords.length ? '' : 'Type at least one chord, like C.';
     ui.problem.hidden = !ui.problem.textContent;
     ui.input.setAttribute('aria-invalid', String(!chords.length || unknown.length > 0));
-    suggest();
+    showForm(Boolean(ui.problem.textContent));
+    use(chords);
+  };
+  /** Chords from a song or from another tab. @param {{symbol:string, over?:any[], tune?:any[]}[]} line @param {any} [own] their key */
+  const take = (line, own = null) => {
+    const chords = line.flatMap(({ symbol, over, tune }) => readChords(symbol).chords.map((c) => ({ ...c, ...(over ? { over } : {}), ...(tune ? { tune } : {}) })));
+    if (!chords.length) return false;
+    Object.assign(state, { own, sent: true });
+    ui.key.value = '';
+    ui.input.value = chords.map((c) => c.symbol).join(' ');
+    ui.problem.hidden = true;
+    ui.input.removeAttribute('aria-invalid');
+    showForm(false);
+    use(chords);
+    return true;
+  };
+  const back = () => {
+    Object.assign(state, { own: null, sent: false });
+    ui.key.value = '';
+    ui.input.value = state.typed;
+    read();
   };
 
+  ui.change.addEventListener('click', () => {
+    showForm(ui.form.hidden);
+    if (!ui.form.hidden) ui.input.focus();
+  });
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
-    read();
+    ui.input.blur(); // puts the phone's keyboard away
+    songs.stop();
+    say('');
+    if (state.sent) showForm(false);
+    else read();
   });
-  // The key of a transcribed song is not the key of the next one typed.
+  ui.input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    ui.form.requestSubmit();
+  });
+  // Edited chords are a new row: the key and the tune of the song no longer fit.
   ui.input.addEventListener('input', () => {
-    if (!state.sentKey) return;
-    state.sentKey = false;
+    if (!state.sent) return;
+    Object.assign(state, { own: null, sent: false });
     ui.key.value = '';
+    songs.typed();
   });
-  ui.key.addEventListener('change', () => {
-    state.sentKey = false;
+  ui.key.addEventListener('change', suggest);
+  ui.passing.addEventListener('change', () => {
+    state.out.clear();
     suggest();
   });
-  ui.passing.addEventListener('change', suggest);
-  ui.playNew.addEventListener('click', () => playRow(ui.playNew, state.picks, state.picks.map((_, i) => i)));
-  ui.playOld.addEventListener('click', () => {
-    const cards = state.steps.flatMap((s, i) => (s.added ? [] : [i]));
-    playRow(ui.playOld, cards.map((i) => state.steps[i].from), cards);
-  });
+  ui.playNew.addEventListener('click', () => playRow(false));
+  ui.playOld.addEventListener('click', () => playRow(true));
   ui.copy.addEventListener('click', async () => {
     const text = state.picks.join(' ');
     // Pages without https have no clipboard: show the chords to copy by hand.
@@ -271,20 +332,30 @@ export function initJazzier(root) {
 
   // To the Band tab: a bar for each chord, shared with the passing chord after it.
   ui.band.addEventListener('click', () => {
-    const text = state.picks.reduce((all, chord, i) => all + (i ? (state.steps[i].added ? ' ' : ' | ') : '') + chord, '');
+    const text = state.picks.reduce((row, chord, i) => row + (i ? (state.steps[i].added ? ' ' : ' | ') : '') + chord, '');
     window.dispatchEvent(new CustomEvent('band:chords', { detail: { text } }));
   });
 
-  // Chords sent from the Transcribe tab.
+  const songs = songList(ui.song, library, {
+    begin: () => {
+      quiet();
+      say('');
+      if (!state.sent && ui.song.value !== TYPED) state.typed = ui.input.value;
+    },
+    show: ({ arr }) => take(lineOf(arr), arr.key),
+    back,
+    say,
+  });
+  // From the Transcribe tab, the song there; from the Chords tab, its row.
   window.addEventListener('jazzier:chords', (e) => {
-    const { chords, key } = /** @type {CustomEvent} */ (e).detail;
-    ui.input.value = chords.join(' ');
-    ui.key.value = key ? `${key.tonic} ${key.mode}` : '';
-    read();
-    state.sentKey = Boolean(key);
+    const { line, key: own } = /** @type {CustomEvent} */ (e).detail;
+    say('');
+    if (!line) return void songs.choose(OPEN);
+    songs.typed();
+    if (take(line, own)) state.typed = ui.input.value;
   });
   window.addEventListener('hashchange', () => {
-    if (state.playing || state.timers.length) quiet();
+    if (state.playing || state.timers.length) rest();
   });
 
   read();

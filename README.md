@@ -48,12 +48,12 @@ Choose an audio or video file (MP3, WAV, MP4 and similar). This works in any mod
 
 ## Make your chords jazzier
 
-Go to **Jazzier** and type one chord or a whole song, such as `C Am F G`. You get a jazzier version of each chord (`Cmaj9 Am9 Fmaj9 G13`) that still does the same job in the key.
+Go to **Jazzier** and choose a song from the list, or press **Change chords** and type your own, such as `C Am F G`. You get a jazzier version of each chord (`Cmaj9 Am9 Fmaj9 G13`) that still does the same job in the key. The chords of a song also go with its tune: over a long C there is no `Cmaj9`, whose B would rub against it, but `C69`.
 
 - **How jazzy?** Smooth adds 7ths, Jazzy adds 9ths and 13ths, Spicy adds altered notes.
-- **Add passing chords** puts a dominant chord in front of chords that have none.
-- Press a chord to see its notes, hear it next to your original, and pick another version.
-- After transcribing a song, **Tools**, then **Make these chords jazzier** sends its chords here.
+- **Add passing chords** puts a dominant chord in front of chords that have none. One you don't want can be left out.
+- **Play jazzier** and **Play original** let you compare. Press a chord to see its notes and pick another version.
+- After transcribing a song, **Tools**, then **Make these chords jazzier** opens the song here.
 
 ## Arrange for a band
 

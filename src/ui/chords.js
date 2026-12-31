@@ -1,6 +1,5 @@
 // Chords tab (browser): a row of chords, one keyboard that shows what sounds, and three things to do with the chosen chord:
 // another voicing, a chord after it, passing chords to the next one. A tap lets you hear it, "Add" puts it in the row.
-import { transpose } from '../arrange/transpose.js';
 import { piano } from '../audio/piano.js';
 import { afterInJazz, afterInPop, afterInSong, fitsTune, keyAround, lineOf, passingChords } from '../music/chord-ideas.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
@@ -8,6 +7,7 @@ import { keyOfChords, readChords } from '../music/jazzier.js';
 import { keyName, prettySymbol, spellRoot } from '../music/theory.js';
 import { defaultHands, handsFor, voicingBook } from '../music/voicing-book.js';
 import { calm } from './motion.js';
+import { OPEN, songList, TYPED } from './songs.js';
 import { createStage } from './voicing-panel.js';
 
 /** @typedef {{symbol:string, added?:boolean, picked?:string, tune?:{at:number, pc:number}[]}} Item added: a passing chord, it shares the bar of the one before */
@@ -16,8 +16,6 @@ import { createStage } from './voicing-panel.js';
 const BEAT = 1; // s for each chord of a row
 const STYLES = { soft: 'Soft', jazzy: 'Jazzy', spicy: 'Spicy' };
 const KINDS = ['', 'm', '7', 'maj7', 'm7', '6', 'sus4', 'add9', '9', 'maj9', 'm9', '7b9', 'dim', 'dim7', 'm7b5', 'aug'];
-const OPEN = 'open'; // the song on the Transcribe tab
-const TYPED = '';
 
 const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const button = (cls, text, onClick) => {
@@ -40,10 +38,6 @@ export function initChords(root, library) {
     views: $('ci-views'), options: $('ci-options'), more: $('ci-more'), band: $('ci-band'), jazzier: $('ci-jazzier'),
   };
   const stage = createStage($('ci-kb'), $('ci-notes'));
-  /** The song on the Transcribe tab: {title, song, chords, melody, key}, null when there is none. */
-  let there = null;
-  let cards = [];
-  let asked = 0; // a sheet is on its way
   const state = {
     /** @type {Item[]} */ items: [{ symbol: 'C' }], /** its key, when a song tells */ key: null, at: 0,
     /** voicings, next or passing */ view: 'voicings', /** where the passing chords lead */ to: '', /** what was heard last */ heard: '',
@@ -421,7 +415,7 @@ export function initChords(root, library) {
   };
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
-    asked++;
+    songs.stop();
     ui.input.blur(); // puts the phone's keyboard away
     if (read()) open('');
   });
@@ -431,63 +425,31 @@ export function initChords(root, library) {
   for (const mode of ['major', 'minor']) for (let tonic = 0; tonic < 12; tonic++) ui.key.add(new Option(keyName({ tonic, mode }), `${tonic} ${mode}`));
   ui.key.addEventListener('change', () => choose(state.at));
 
-  const drawSongs = () => {
-    const chosen = there?.song && ui.song.value === there.song ? OPEN : ui.song.value; // a kept sheet that has been opened
-    ui.song.replaceChildren(
-      new Option('My own chords', TYPED),
-      ...(there ? [new Option(there.title || 'Your recording', OPEN)] : []),
-      ...cards.filter((card) => card.id !== there?.song).map((card) => new Option(card.name || 'Your recording', card.id)),
-    );
-    ui.song.value = [...ui.song.options].some((o) => o.value === chosen) ? chosen : TYPED;
-  };
-  const back = () => {
-    const { mine } = state;
-    state.mine = null;
-    ui.song.value = TYPED;
-    drawn = [];
-    if (mine) take(mine.items, null, mine.at);
-    else read();
-  };
-  const chooseSong = async (id, at = 0) => {
-    const run = ++asked;
-    open('');
-    problem('');
-    ui.key.value = '';
-    if (id === TYPED) return back();
-    state.mine ??= { items: state.items, at: state.at };
-    const show = (song) => take(lineOf(song), song.key, at) || (problem('No chords were heard in this song.'), back());
-    if (id === OPEN) return there && show(there);
-    try {
-      const { arr, by } = await library.open(id);
-      if (run === asked) show(transpose(arr, by)); // in the key it was left in
-    } catch {
-      if (run !== asked) return;
-      back();
-      ui.saidLine.hidden = false;
-      ui.undo.disabled = true;
-      ui.said.textContent = "This sheet can't be opened now. Check your connection.";
-    }
-  };
-  ui.song.addEventListener('change', () => chooseSong(ui.song.value));
-  library.watch?.((list) => {
-    cards = list;
-    drawSongs();
-  });
-  // The song on the Transcribe tab: known as soon as its sheet is there.
-  window.addEventListener('song:chords', (e) => {
-    const was = ui.song.value === OPEN;
-    there = /** @type {CustomEvent} */ (e).detail;
-    drawSongs();
-    if (was || ui.song.value === OPEN) chooseSong(there ? OPEN : TYPED);
+  const songs = songList(ui.song, library, {
+    begin: () => {
+      open('');
+      problem('');
+      ui.key.value = '';
+      if (ui.song.value !== TYPED) state.mine ??= { items: state.items, at: state.at };
+    },
+    show: ({ arr }, at = 0) => take(lineOf(arr), arr.key, at),
+    back: () => {
+      const { mine } = state;
+      state.mine = null;
+      drawn = [];
+      if (mine) take(mine.items, null, mine.at);
+      else read();
+    },
+    say: problem,
   });
   // "Passing chords", over there.
   window.addEventListener('chords:show', (e) => {
+    const there = songs.there();
     if (!there) return;
-    ui.song.value = OPEN;
     const { at } = /** @type {CustomEvent} */ (e).detail;
     state.view = 'passing';
     // The place in the line, where a chord that is held counts once.
-    chooseSong(OPEN, Math.max(0, lineOf({ chords: there.chords.slice(0, at + 1) }).length - 1));
+    songs.choose(OPEN, Math.max(0, lineOf({ chords: there.arr.chords.slice(0, at + 1) }).length - 1));
   });
   ui.play.addEventListener('click', playRow);
   // To the other tabs (the links themselves open them). A bar for each chord, shared with those that were put in after it.
@@ -495,14 +457,13 @@ export function initChords(root, library) {
     const text = state.items.reduce((all, { symbol, added }, i) => all + (i ? (added ? ' ' : ' | ') : '') + symbol, '');
     window.dispatchEvent(new CustomEvent('band:chords', { detail: { text } }));
   });
-  ui.jazzier.addEventListener('click', () => window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords: state.items.map((x) => x.symbol), key: key() } })));
+  ui.jazzier.addEventListener('click', () => window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { line: state.items, key: key() } })));
   window.addEventListener('hashchange', () => {
     if (!state.timers.length) return;
     quiet();
     rest();
   });
 
-  drawSongs();
   open('');
   read();
   root.dataset.ready = 'true';

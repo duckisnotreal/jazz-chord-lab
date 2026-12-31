@@ -367,10 +367,11 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     }
   };
 
-  // Hand the chart to the Jazzier tab (the link itself opens it).
+  // The song, with its tune, to the Jazzier tab (the link itself opens it).
   ui.jazzier.addEventListener('click', () => {
-    const chords = [...ui.chart.querySelectorAll('.chart-chord')].map((b) => b.dataset.symbol);
-    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { chords, key: state.arr?.key ?? key() } }));
+    if (!state.arr) return;
+    tellChords(); // under the name it has now
+    window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: {} }));
   });
 
   ui.ideas.addEventListener('click', () => showIdeas(state.selected));

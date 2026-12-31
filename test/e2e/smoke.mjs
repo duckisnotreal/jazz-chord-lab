@@ -309,7 +309,7 @@ const PARTS = {
     await openTools(page);
     await page.click('#tx-jazzier');
     await page.waitForSelector('#jazzier:not([hidden]) .jz-chord');
-    check((await page.inputValue('#jz-input')).startsWith('Dm9 G'), 'the transcribed chords are sent to the Jazzier tab');
+    check((await page.inputValue('#jz-input')).startsWith('Dm9 G') && (await page.inputValue('#jz-song')) === 'open', 'the song is sent to the Jazzier tab');
     await page.evaluate(() => (location.hash = '#transcribe'));
 
     // The song goes to the Band tab, melody included.
@@ -551,14 +551,26 @@ const PARTS = {
     await jz.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
     const jzChords = () => jz.$$eval('.jz-chord', (els) => els.map((e) => e.dataset.symbol).join(' '));
     check((await jzChords()) === 'Cmaj9 Am9 Fmaj9 G13', 'C Am F G becomes Cmaj9 Am9 Fmaj9 G13');
-    await jz.fill('#jz-input', 'C');
-    await jz.press('#jz-input', 'Enter');
-    check((await jzChords()) === 'Cmaj9', 'C becomes Cmaj9');
+    const type = async (text) => {
+      if (await jz.isHidden('#jz-form')) await jz.click('#jz-change');
+      await jz.fill('#jz-input', text);
+      await jz.press('#jz-input', 'Enter');
+    };
+    const inSight = (q) => jz.evaluate((sel) => {
+      const { top, bottom } = document.querySelector(sel).getBoundingClientRect();
+      return top >= 0 && bottom <= window.innerHeight - (document.querySelector('.keys-below')?.clientHeight ?? 0);
+    }, q);
+    const chosen = () => jz.$eval('.jz-chord[aria-pressed="true"]', (e) => [...document.querySelectorAll('.jz-chord')].indexOf(e));
+    check((await inSight('#jz-play-new')) && (await inSight('#jz-kb')) && (await jz.isHidden('#jz-form')), 'Play and the keys are in sight at once, no typing first');
+    await type('C');
+    check((await jzChords()) === 'Cmaj9' && (await jz.isHidden('#jz-form')), 'C becomes Cmaj9');
     await jz.click('.jz-choices .btn[data-symbol="C69"]');
-    check((await jzChords()) === 'C69', 'another choice replaces the suggestion');
+    check((await jzChords()) === 'C69' && (await jz.textContent('#jz-name')) === 'C69', 'another choice replaces the suggestion');
+    check((await jz.locator('#jz-kb .key.on.new').count()) === 2 && (await jz.isVisible('#jz-legend')), 'the new notes are marked on the keys');
     // Buttons move like keys, and nothing gets lost by it.
+    await jz.waitForFunction(() => !document.querySelector('.ring')); // that of the choice before
     const copy = jz.locator('#jz-copy');
-    await copy.scrollIntoViewIfNeeded();
+    await jz.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); // not under the piano at the lower edge
     await jz.evaluate(() => {
       window.presses = 0;
       document.querySelector('#jz-copy').addEventListener('click', () => window.presses++);
@@ -595,10 +607,11 @@ const PARTS = {
     await jz.waitForSelector('#band:not([hidden]) .bd-bar');
     check((await jz.inputValue('#bd-input')) === 'C69', 'the chords are sent to the Band tab');
     await jz.evaluate(() => (location.hash = '#jazzier'));
+    await jz.click('#jz-change');
     await jz.fill('#jz-input', 'Dm hello G C');
     await jz.check('#jz-passing');
     await jz.click('#jz-form button[type="submit"]');
-    check((await jz.textContent('#jz-problem')).includes('hello'), 'an unknown chord is named');
+    check((await jz.textContent('#jz-problem')).includes('hello') && (await jz.isVisible('#jz-problem')), 'an unknown chord is named');
     check((await jzChords()) === 'Dm9 G13 Cmaj9', 'and the others still work');
     check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone (Jazzier)');
     await jz.click('#jz-play-new');
@@ -614,18 +627,48 @@ const PARTS = {
     await jz.uncheck('#jz-passing');
     await jz.click('#jazzier .jz-seg label >> nth=2');
     check((await jzChords()) === 'Dm11 Db9 Cmaj13', 'your own pick stays when an option changes');
-    await jz.fill('#jz-input', Array(40).fill('Dm7 G7 Cmaj7 A7').join(' '));
-    await jz.click('#jz-form button[type="submit"]');
+    // A passing chord that nobody wants.
+    await jz.check('#jz-passing');
+    await type('C F C G');
+    const withPassing = (await jzChords()).split(' ').length;
+    await jz.click('.jz-chord.added >> nth=0');
+    await jz.click('.jz-choices .btn:text-is("Leave it out")');
+    check(withPassing > 4 && (await jzChords()).split(' ').length === withPassing - 1, 'a passing chord can be left out');
+    await jz.uncheck('#jz-passing');
+
+    await type(Array(40).fill('Dm7 G7 Cmaj7 A7').join(' '));
     check((await jzChords()).split(' ').length === 160, 'a long song is not cut');
-    check(await jz.isVisible('#jz-hint'), 'a long song starts with no chord open');
     await jz.click('.jz-chord >> nth=100');
-    const gap = await jz.evaluate(() => document.querySelector('#jz-detail').getBoundingClientRect().top - document.querySelectorAll('.jz-chord')[100].getBoundingClientRect().bottom);
-    check(gap >= 0 && gap < 60, `the details open right under the chord (${Math.round(gap)} px)`);
+    check((await inSight('#jz-name')) && (await inSight('.jz-chord[aria-pressed="true"]')) && (await inSight('#jz-play-new')), 'far down in a long song: the chord, its keys and Play are in sight together');
+    await jz.click('#jz-play-new');
+    await jz.waitForSelector('.jz-chord.sounding', { timeout: 15_000 });
+    check((await chosen()) === 100, 'a long song plays from the chosen chord on');
+    await jz.waitForFunction(() => document.querySelectorAll('.jz-chord')[101].classList.contains('sounding'), null, { timeout: 15_000 });
+    await jz.click('#jz-play-new');
+    check((await chosen()) === 101 && (await jz.textContent('#jz-name')) === (await jz.$eval('.jz-chord >> nth=101', (e) => e.querySelector('.jz-to').textContent)), 'after Stop one can change the chord that was heard last');
     await jz.setViewportSize({ width: 320, height: 700 });
     check(await jz.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll at 320 px (Jazzier)');
-    await jz.fill('#jz-input', '???');
-    await jz.click('#jz-form button[type="submit"]');
-    check(await jz.isHidden('#jz-result'), 'nothing to show without a chord');
+    await type('???');
+    check((await jz.isHidden('#jz-result')) && (await jz.isVisible('#jz-form')), 'nothing to show without a chord, and the place to type is open');
+
+    // A song: its tune holds a C over C, F and Am.
+    await type('Dm G');
+    await jz.click('#jazzier .jz-seg label >> nth=1');
+    const song = (symbols) => jz.evaluate((list) => {
+      const chords = list.map((symbol, i) => ({ start: 2 * i, end: 2 * i + 2, chord: { symbol } }));
+      const melody = list.map((_, i) => ({ midi: 72, start: 2 * i, end: 2 * i + 1.9 }));
+      const arr = { chords, melody, key: { tonic: 0, mode: 'major' } };
+      window.dispatchEvent(new CustomEvent('song:chords', { detail: { title: 'My song', song: 'x', ...arr, arr } }));
+    }, symbols);
+    await song(['C', 'F', 'Am']);
+    check((await jzChords()) === 'Dm9 G13', 'a song that is opened elsewhere does not take over');
+    await jz.selectOption('#jz-song', { label: 'My song' });
+    check((await jzChords()) === 'C69 Fmaj9 Am7', `the chords of a song go with its tune (${await jzChords()})`);
+    check(/tune/.test(await jz.textContent('#jz-hint')), 'and the page says so');
+    await jz.click('.jz-choices .btn[data-symbol="Cmaj9"]');
+    check(/rubs against the tune/.test(await jz.textContent('#jz-why')), 'one that rubs against it can still be chosen, and is told');
+    await jz.selectOption('#jz-song', { label: 'My own chords' });
+    check((await jzChords()) === 'Dm9 G13' && !/tune/.test(await jz.textContent('#jz-hint')), 'back to my own chords');
   },
 
   /** The band: play, stop, switch players, styles, bars, score. */
@@ -1220,8 +1263,8 @@ const PARTS = {
     await page.waitForFunction(() => window.glides > 0);
     check(true, 'another choice: the voices go there');
     await page.waitForFunction(() => !document.querySelector('.kb-glide'));
-    check((await page.locator('.jz-pair .voicing-card:last-child .key.on').count()) > 2, 'and the keys are lit when they have arrived');
-    await page.click('.jz-pair .voicing-card:last-child .play');
+    check((await page.locator('#jz-kb .key.on').count()) > 2, 'and the keys are lit when they have arrived');
+    await page.click('.jz-choices .btn[aria-pressed="true"]');
     check((await moving(page, '.key')) > 0, 'the keys go down when they are heard');
     await page.goto(`${base}/#band`);
     await page.waitForSelector('.bd-bar');
@@ -1237,7 +1280,6 @@ const PARTS = {
     await count(calm);
     await calm.click('.jz-chord >> nth=2');
     await calm.click('.jz-choices .btn[aria-pressed="false"] >> nth=0');
-    await calm.click('.jz-pair .voicing-card:last-child .play');
     check((await calm.evaluate(() => window.glides)) === 0 && (await moving(calm, '.key')) === 0, 'calm: the keys light up and nothing moves');
     // Computers at schools often ask for less movement for everyone. The falling notes glide all the same: one plays along with them.
     const pc = await open({ context: { reducedMotion: 'reduce', viewport: { width: 1366, height: 768 } }, args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -2118,7 +2160,7 @@ const PARTS = {
 
     // Chosen on the Chords and Band pages while it is closed, then opened here: they still say which song it is.
     await page.tap('#tx-new');
-    const lists = { band: '#bd-song', chords: '#ci-song' };
+    const lists = { band: '#bd-song', chords: '#ci-song', jazzier: '#jz-song' };
     for (const [tab, list] of Object.entries(lists)) {
       await page.evaluate((to) => (location.hash = `#${to}`), tab);
       await page.waitForSelector(`#${tab}:not([hidden])`);
@@ -2129,8 +2171,8 @@ const PARTS = {
     await page.evaluate(() => (location.hash = '#transcribe'));
     await page.tap('.lib-open');
     await finished();
-    const now = await page.evaluate(() => ['#bd-song', '#ci-song', '#bd-bars', '#ci-line'].map((x) => document.querySelector(x).value ?? document.querySelector(x).textContent));
-    check(now.join() === ['open', 'open', bars, line].join(), `Band and Chords know the song by its name, closed or open (${now.map((x) => x.slice(0, 30)).join(' / ')}; before ${[bars, line].map((x) => x.slice(0, 30)).join(' / ')})`);
+    const now = await page.evaluate(() => ['#bd-song', '#ci-song', '#jz-song', '#bd-bars', '#ci-line'].map((x) => document.querySelector(x).value ?? document.querySelector(x).textContent));
+    check(now.join() === ['open', 'open', 'open', bars, line].join(), `Band, Chords and Jazzier know the song by its name, closed or open (${now.map((x) => x.slice(0, 30)).join(' / ')}; before ${[bars, line].map((x) => x.slice(0, 30)).join(' / ')})`);
 
     // The same recording once more: no second entry, and it keeps its name.
     await page.tap('#tx-new');

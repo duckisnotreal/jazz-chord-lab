@@ -89,13 +89,13 @@ if (typeof window !== 'undefined') {
   } else library.of('me'); // the button and the line for a login stay empty
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? library.flush() : library.refresh()));
   const chords = document.getElementById('chords');
-  if (chords) initChords(chords, library); // these two before the song that they hear about
+  if (chords) initChords(chords, library); // these three before the song that they hear about
+  const jazzier = document.getElementById('jazzier');
+  if (jazzier) initJazzier(jazzier, library);
   const band = document.getElementById('band');
   if (band) initBand(band, library);
   const transcribe = document.getElementById('transcribe');
   if (transcribe) initTranscribe(transcribe, account, library);
-  const jazzier = document.getElementById('jazzier');
-  if (jazzier) initJazzier(jazzier);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
   // Ear training asks which chord it was: the keys must not tell.
