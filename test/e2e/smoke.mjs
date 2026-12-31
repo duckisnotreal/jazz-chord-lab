@@ -317,6 +317,11 @@ const PARTS = {
     await page.waitForSelector('#band:not([hidden]) .bd-bar');
     check(/^Dm9 \| G(7|9|13) \| Cmaj9/.test(await page.inputValue('#bd-input')), `the song is sent to the Band tab in bars (${await page.inputValue('#bd-input')})`);
     check(await page.isVisible('#bd-lead'), 'with its melody');
+    check((await page.inputValue('#bd-song')) === 'open', 'the list of songs says which one it is');
+    await page.selectOption('#bd-song', '');
+    check((await page.inputValue('#bd-input')).startsWith('Dm9 | G13') && await page.isHidden('#bd-lead'), 'and brings back the chords that were there before');
+    await page.selectOption('#bd-song', 'open');
+    check(await page.isVisible('#bd-lead'), 'and the song again');
     await page.evaluate(() => (location.hash = '#transcribe'));
 
     // A score that finishes while the Ear tab is open is there on return.
@@ -629,6 +634,25 @@ const PARTS = {
     await page.goto(`${base}/#band`);
     await page.waitForSelector('#band[data-ready="true"]:not([hidden]) .bd-bar');
     check((await page.$$('.bd-bar')).length === 8, 'a bar for each bar typed');
+    const seen = await page.evaluate(() => {
+      const keys = document.querySelector('.keys-below').getBoundingClientRect().top;
+      return [...document.querySelectorAll('#bd-song, #bd-styles, #bd-play, #bd-tempo, .bd-pad, .bd-bar')].every((e) => e.getBoundingClientRect().bottom <= keys);
+    });
+    check(seen, 'song, style, Play, tempo, players and bars are all there without scrolling');
+    /** Type chords as a person does: open the form, write, Enter. */
+    const type = async (text) => {
+      if (await page.isHidden('#bd-form')) await page.click('#bd-change');
+      await page.fill('#bd-input', text);
+      await page.press('#bd-input', 'Enter');
+    };
+    await page.evaluate(() => {
+      window.hit = new Set();
+      const { animate } = Element.prototype;
+      Element.prototype.animate = function (...how) {
+        if (this.matches('.bd-lamp')) window.hit.add(this.parentElement.querySelector('input').value);
+        return animate.apply(this, how);
+      };
+    });
     const players = () => page.evaluate(async () => {
       const xml = await (await fetch(document.querySelector('#bd-dl-xml').href)).text();
       return [...xml.matchAll(/<part-name>(.*?)</g)].map((m) => m[1]).join(' ');
@@ -647,44 +671,60 @@ const PARTS = {
     await page.check('#bd-players input[value="strings"]');
     await page.waitForFunction(() => document.querySelector('.bd-bar:nth-child(1)') && [...document.querySelectorAll('.bd-bar')][1].classList.contains('sounding'), null, { timeout: 10_000 });
     check((await players()) === 'Trumpet Saxophone Strings Bass Drums', 'players switch on and off while the band plays');
+    check(await page.evaluate(() => ['bass', 'drums'].every((id) => window.hit.has(id))), "a player's key goes down with its notes");
     await page.click('#bd-styles label >> nth=3');
     await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
     check((await page.inputValue('#bd-tempo')) === '150', 'a new style brings its tempo and the band goes on');
+    await page.click('#bd-slower');
+    check((await page.inputValue('#bd-tempo')) === '145' && (await page.textContent('#bd-play')).includes('Stop'), 'one tap makes it slower while it plays');
+    await page.click('#bd-faster');
     await page.fill('#bd-name', 'For the club');
     const pdf = await saved(page, () => page.click('#bd-dl-pdf'));
     check(pdf.name === 'For the club.pdf' && pdf.pages >= 1, `a name typed while the score is written counts, also for the PDF (${pdf.name}, ${pdf.pages} pages)`);
     await page.click('.bd-bar >> nth=6');
     await page.waitForFunction(() => [...document.querySelectorAll('.bd-bar')][6].classList.contains('sounding'), null, { timeout: 10_000 });
     check(true, 'tapping a bar plays from there');
+    await page.setViewportSize({ width: 360, height: 500 });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(300);
     const [reading, first] = await page.evaluate(() => [window.scrollY, document.querySelector('.bd-bar').getBoundingClientRect().bottom]);
     await page.waitForFunction(() => document.querySelectorAll('.bd-bar')[0].classList.contains('sounding'), null, { timeout: 10_000 });
     await page.waitForTimeout(700);
     check(first < 0 && (await page.evaluate(() => window.scrollY)) === reading, 'the page stays where you read while the band plays');
+    await page.setViewportSize({ width: 360, height: 800 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.click('#bd-play');
     check((await page.$$('.bd-bar.sounding')).length === 0 && (await page.textContent('#bd-play')).includes('Play'), 'Stop stops');
     await page.uncheck('#bd-loop');
     await page.fill('#bd-tempo', '240');
     await page.press('#bd-tempo', 'Enter');
-    await page.fill('#bd-input', 'Dm7 G7 | C');
-    await page.press('#bd-input', 'Enter');
+    await type('Dm7 G7 | C');
+    check(await page.isHidden('#bd-form'), 'the chords are taken and the form goes away');
     check((await page.$$('.bd-bar')).length === 2 && await page.isHidden('#bd-each-field'), 'chords share a bar');
     await page.click('#bd-play');
     await page.waitForSelector('.bd-bar.sounding', { timeout: 20_000 });
     await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Play'), null, { timeout: 10_000 });
     check(true, 'without Repeat the band stops at the end');
-    await page.fill('#bd-input', 'C Am xyz F');
-    await page.press('#bd-input', 'Enter');
+    await type('C Am xyz F');
     check((await page.textContent('#bd-problem')).includes('xyz') && await page.isVisible('#bd-each'), 'without bars you choose how long a chord lasts, and an unknown chord is named');
+    // A long song: Play and the players stay in sight, and the bar that sounds is between them and the keys below.
+    await type(Array.from({ length: 40 }, (_, i) => ['Dm7 G7', 'Cmaj7'][i % 2]).join(' | '));
+    await page.locator('.bd-bar').nth(17).click();
+    await page.waitForFunction(() => document.querySelectorAll('.bd-bar')[20].classList.contains('sounding'), null, { timeout: 15_000 });
+    await page.waitForTimeout(700);
+    const places = await page.evaluate(() => ['#bd-play', '#bd-stage', '.bd-bar.sounding', '.keys-below'].map((x) => document.querySelector(x).getBoundingClientRect()).map((x) => [x.top, x.bottom]));
+    const [play, stage, sounds, keys] = places;
+    check(play[0] >= 0 && sounds[0] >= stage[1] && sounds[1] <= keys[0], `in a long song Play stays in sight, and the bar that sounds too (${places.flat().map(Math.round).join(' ')})`);
+    await page.click('#bd-play');
     await page.click('#bd-more summary');
     await page.waitForSelector('#bd-score svg', { timeout: 20_000 });
     check(true, 'the score is drawn when it is opened');
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll at 360 px');
-    await page.fill('#bd-input', '???');
-    await page.press('#bd-input', 'Enter');
-    check(await page.isHidden('#bd-result'), 'nothing to show without a chord');
+    await page.setViewportSize({ width: 320, height: 700 });
+    const room = () => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll('.bd-pad')].every((e) => e.scrollWidth <= e.clientWidth);
+    check(await page.evaluate(room), 'every name has room at 320 px');
+    await type('???');
+    check(await page.isHidden('#bd-result') && await page.isVisible('#bd-problem'), 'nothing to show without a chord');
   },
 
   /** Vietnamese, and back. */
@@ -693,14 +733,14 @@ const PARTS = {
     await page.goto(`${base}/#band`);
     await page.waitForSelector('#band[data-ready="true"]:not([hidden])');
     await page.click('#language');
-    check((await page.textContent('#bd-heading')) === 'Phối khí hợp âm của bạn cho ban nhạc' && (await page.getAttribute('html', 'lang')) === 'vi', 'one tap shows the page in Vietnamese');
+    check((await page.textContent('#bd-heading')) === 'Ban nhạc của bạn' && (await page.getAttribute('html', 'lang')) === 'vi', 'one tap shows the page in Vietnamese');
     await page.click('#bd-play');
     await page.waitForFunction(() => document.querySelector('#bd-play').textContent.includes('Dừng'), null, { timeout: 20_000 });
     check(true, 'texts that come later are Vietnamese too');
     await page.click('#bd-play');
     await page.reload();
     await page.waitForSelector('#band[data-ready="true"]:not([hidden])');
-    check((await page.textContent('#language')).trim() === 'English' && (await page.textContent('#bd-heading')).startsWith('Phối khí'), 'the choice is remembered');
+    check((await page.textContent('#language')).trim() === 'English' && (await page.textContent('#bd-heading')).startsWith('Ban nhạc'), 'the choice is remembered');
     for (const tab of ['transcribe', 'jazzier', 'band', 'ear']) {
       await page.evaluate((t) => (location.hash = `#${t}`), tab);
       await page.waitForTimeout(200);
@@ -2075,6 +2115,22 @@ const PARTS = {
     const slower = await sheet();
     const tempo = (xml) => Number(/<per-minute>([\d.]+)/.exec(xml)?.[1] ?? /tempo="([\d.]+)/.exec(xml)?.[1]);
     check(Math.abs(2 * tempo(slower) - tempo(before)) <= 2, `half as fast (${tempo(before)} -> ${tempo(slower)})`);
+
+    // Chosen on the Chords and Band pages while it is closed, then opened here: they still say which song it is.
+    await page.tap('#tx-new');
+    const lists = { band: '#bd-song', chords: '#ci-song' };
+    for (const [tab, list] of Object.entries(lists)) {
+      await page.evaluate((to) => (location.hash = `#${to}`), tab);
+      await page.waitForSelector(`#${tab}:not([hidden])`);
+      await page.selectOption(list, { label: 'Rời Em' });
+    }
+    await page.waitForFunction(() => !document.querySelector('#bd-lead-field').hidden, null, { timeout: 20_000 });
+    const [bars, line] = await page.evaluate(() => ['#bd-bars', '#ci-line'].map((x) => document.querySelector(x).textContent));
+    await page.evaluate(() => (location.hash = '#transcribe'));
+    await page.tap('.lib-open');
+    await finished();
+    const now = await page.evaluate(() => ['#bd-song', '#ci-song', '#bd-bars', '#ci-line'].map((x) => document.querySelector(x).value ?? document.querySelector(x).textContent));
+    check(now.join() === ['open', 'open', bars, line].join(), `Band and Chords know the song by its name, closed or open (${now.map((x) => x.slice(0, 30)).join(' / ')}; before ${[bars, line].map((x) => x.slice(0, 30)).join(' / ')})`);
 
     // The same recording once more: no second entry, and it keeps its name.
     await page.tap('#tx-new');

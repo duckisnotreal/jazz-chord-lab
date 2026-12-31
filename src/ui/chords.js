@@ -1,5 +1,6 @@
 // Chords tab (browser): a row of chords, one keyboard that shows what sounds, and three things to do with the chosen chord:
 // another voicing, a chord after it, passing chords to the next one. A tap lets you hear it, "Add" puts it in the row.
+import { transpose } from '../arrange/transpose.js';
 import { piano } from '../audio/piano.js';
 import { afterInJazz, afterInPop, afterInSong, fitsTune, keyAround, lineOf, passingChords } from '../music/chord-ideas.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
@@ -431,7 +432,7 @@ export function initChords(root, library) {
   ui.key.addEventListener('change', () => choose(state.at));
 
   const drawSongs = () => {
-    const chosen = ui.song.value;
+    const chosen = there?.song && ui.song.value === there.song ? OPEN : ui.song.value; // a kept sheet that has been opened
     ui.song.replaceChildren(
       new Option('My own chords', TYPED),
       ...(there ? [new Option(there.title || 'Your recording', OPEN)] : []),
@@ -457,8 +458,8 @@ export function initChords(root, library) {
     const show = (song) => take(lineOf(song), song.key, at) || (problem('No chords were heard in this song.'), back());
     if (id === OPEN) return there && show(there);
     try {
-      const { arr } = await library.open(id);
-      if (run === asked) show(arr);
+      const { arr, by } = await library.open(id);
+      if (run === asked) show(transpose(arr, by)); // in the key it was left in
     } catch {
       if (run !== asked) return;
       back();
@@ -477,7 +478,7 @@ export function initChords(root, library) {
     const was = ui.song.value === OPEN;
     there = /** @type {CustomEvent} */ (e).detail;
     drawSongs();
-    if (was) chooseSong(there ? OPEN : TYPED);
+    if (was || ui.song.value === OPEN) chooseSong(there ? OPEN : TYPED);
   });
   // "Passing chords", over there.
   window.addEventListener('chords:show', (e) => {

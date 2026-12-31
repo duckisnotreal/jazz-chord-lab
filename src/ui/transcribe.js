@@ -27,7 +27,6 @@ import { createCompare } from './compare.js';
 import { createListening } from './listening.js';
 import { createPractice } from './practice.js';
 import { createScore } from './score.js';
-import { songForBand } from '../band/from-song.js';
 import { calm } from './motion.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { easyVersion } from '../arrange/easy.js';
@@ -378,8 +377,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
 
   // The finished song, melody included, to the Band tab.
   ui.band.addEventListener('click', () => {
-    const detail = state.arr && songForBand(state.arr, state.cache?.title);
-    if (detail) window.dispatchEvent(new CustomEvent('band:chords', { detail }));
+    if (!state.arr) return;
+    tellChords(); // under the name it has now
+    window.dispatchEvent(new CustomEvent('band:chords', { detail: {} }));
   });
 
   ui.now.addEventListener('click', () => state.heroSpan && selectSpan(state.heroSpan));
@@ -622,7 +622,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
 
   /** The Chords tab knows which song is open. */
-  const tellChords = () => window.dispatchEvent(new CustomEvent('song:chords', { detail: state.arr && state.cache ? { title: state.cache.title, song: state.cache.song, chords: state.arr.chords, melody: state.arr.melody, key: state.arr.key } : null }));
+  const tellChords = () => window.dispatchEvent(new CustomEvent('song:chords', { detail: state.arr && state.cache ? { title: state.cache.title, song: state.cache.song, chords: state.arr.chords, melody: state.arr.melody, key: state.arr.key, arr: state.arr } : null }));
   /** Draw the arrangement there is; false when a newer one is on its way. */
   const write = async (run) => {
     const { arr, cache } = state;

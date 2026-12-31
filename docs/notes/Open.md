@@ -12,7 +12,7 @@ tags: [noctave, todo]
 
 ## The pages
 
-- [ ] Band page: tidier
+- [ ] Jazzier page: the last one with the old order (typing first, then the result)
 - [ ] The many small files as one, only if opening feels slow with mobile data
 
 ## Not tried on real devices
@@ -22,7 +22,6 @@ tags: [noctave, todo]
 
 ## Admin panel
 
-- [ ] The owner has to run the line for the new rules once; until then some numbers are a dash
 - [ ] Sheets made each day: needs an index in the database, left out for now
 
 ## Before it is made known

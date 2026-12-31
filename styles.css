@@ -260,7 +260,7 @@ h3 { font-size: 1.15rem; }
 .small { font-size: 0.875rem; }
 
 /* No boxes: everything lies on the one black lacquer, and a line parts what is not the same */
-:is(.tx-voicings, .jz-detail, .bd-mixer, .bd-score, .ear-stats).card { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+:is(.tx-voicings, .jz-detail, .bd-fold, .ear-stats).card { padding-top: 1.25rem; border-top: 1px solid var(--line); }
 /* What the sheet stands on */
 .ledge { height: 14px; margin-inline: -12px; border-radius: 3px; background: var(--ledge); }
 
@@ -284,7 +284,7 @@ h3 { font-size: 1.15rem; }
 /* What is pressed is a key: a face, a lip in front of it and a rim against the lacquer. It goes down with the
    finger and springs back. Light lies where the pointer is: src/ui/press.js says where, and lets a ring go out. */
 @property --lit { syntax: "<number>"; inherits: false; initial-value: 0; }
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play) {
+:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play) {
   --face: var(--key-face);
   --edge: var(--key-lip);
   --rim: var(--key-rim);
@@ -302,18 +302,18 @@ h3 { font-size: 1.15rem; }
   transition: translate var(--up), box-shadow var(--up), border-color var(--fade), background-color var(--fade), opacity var(--fade), --lit 320ms ease-out;
 }
 .btn { --deep: 4px; }
-[data-theme="light"] :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play) { --lamp: 120 105 160; }
+[data-theme="light"] :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play) { --lamp: 120 105 160; }
 @media (hover: hover) {
-  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play):hover:where(:not(:disabled, [aria-disabled="true"])) { --lit: 1; }
+  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play):hover:where(:not(:disabled, [aria-disabled="true"])) { --lit: 1; }
 }
 .btn.primary { --face: var(--metal); --lamp: 255 255 255; --bright: 0.45; --edge: var(--metal-lip); --rim: transparent; --gleam: var(--metal-shine); color: var(--on-accent); }
 .btn.second { color: var(--accent-text); }
 .btn.danger { --face: linear-gradient(#b32f46, #97263a); --lamp: 255 190 190; --bright: 0.2; --edge: #5d1422; --rim: transparent; --gleam: #cf5266; color: #fff; }
-:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play):active:where(:not(:disabled, [aria-disabled="true"])) { --deep: 1px; translate: 0 min(var(--sink, 3px), 3px); transition: translate var(--down), box-shadow var(--down), border-color var(--down); } /* --sink: less at the upper edge, or the key would leave the finger */
+:is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play):active:where(:not(:disabled, [aria-disabled="true"])) { --deep: 1px; translate: 0 min(var(--sink, 3px), 3px); transition: translate var(--down), box-shadow var(--down), border-color var(--down); } /* --sink: less at the upper edge, or the key would leave the finger */
 /* A key that is held down because what it opened is open */
 .btn[aria-expanded="true"] { --deep: 1px; translate: 0 3px; --face: var(--surface-2); }
 /* The chosen one is ivory (and ebony on the white piano) */
-:is(.chart-chord, .jz-chord, .bd-bar, .ear-level, .btn):is([aria-current="true"], [aria-pressed="true"]):where(:not(.sounding, .primary)) { --face: var(--chosen-face); --edge: var(--chosen-edge); --rim: transparent; --gleam: transparent; --lamp: 255 255 255; --text: var(--on-chosen); --muted: var(--chosen-soft); --accent-text: var(--chosen-soft); color: var(--on-chosen); }
+:is(.chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .btn):is([aria-current="true"], [aria-pressed="true"]):where(:not(.sounding, .primary)) { --face: var(--chosen-face); --edge: var(--chosen-edge); --rim: transparent; --gleam: transparent; --lamp: 255 255 255; --text: var(--on-chosen); --muted: var(--chosen-soft); --accent-text: var(--chosen-soft); color: var(--on-chosen); }
 /* The one that sounds is down, and blue */
 :is(.chart-chord, .jz-chord, .bd-bar).sounding { --face: var(--sounding); --edge: var(--rh); --rim: var(--rh); --gleam: transparent; --deep: 1px; translate: 0 2px; --accent-text: var(--rh-text); color: var(--rh-text); }
 .ring { position: fixed; z-index: 60; overflow: hidden; pointer-events: none; mix-blend-mode: screen; --wave: rgb(69 195 245 / 0.75); }
@@ -942,7 +942,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   html, body { background: #fff; color: #000; }
   body { min-height: 0; padding-bottom: 0 !important; }
   .site-header, .site-footer, .keys-below, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
-  #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
+  #band > :not(#bd-result), #bd-result > :not(.bd-score), .bd-score summary,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, .score-known, .ledge, #tx-unsure-note { display: none !important; }
   main { max-width: none; padding: 0; }
@@ -958,7 +958,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-bottom: 1.25rem; }
 .jz-form p { margin: 0; }
 .jz-label { font-weight: 600; }
-.jz-form input[type="text"] {
+.jz-form :is(input[type="text"], textarea) {
   flex: 1 1 14rem;
   min-width: 0;
   min-height: 52px;
@@ -1381,8 +1381,33 @@ body { --nav: 0px; }
 @media (max-width: 345px) { .ear-choices { grid-template-columns: minmax(0, 1fr); } }
 
 /* Band */
-#bd-tempo { width: 5.5rem; }
-.bd-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem 0.4rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.bd-form { margin: 0.6rem 0 1rem; }
+.bd-form textarea { min-height: 5.25rem; line-height: 1.5; resize: vertical; }
+.bd-form .btn { justify-self: start; }
+.bd-styles { width: fit-content; max-width: 100%; margin: 0.8rem 0 0.25rem; }
+.bd-styles label:has(input:disabled) { opacity: 0.4; cursor: default; }
+.bd-stage { padding-block: 0.6rem 0.75rem; background: var(--bg); }
+@media (min-height: 34rem) { .bd-stage { position: sticky; top: 0; z-index: 3; } }
+.bd-start { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.8rem; }
+#bd-play { flex: 0 1 15rem; min-height: 52px; padding-inline: 0.75rem; white-space: nowrap; }
+.bd-tempo { display: flex; align-items: stretch; gap: 0.25rem; }
+.bd-tempo .btn { width: 44px; padding: 0; font-size: 1.35rem; line-height: 1; }
+.bd-tempo label { display: grid; align-content: center; justify-items: center; cursor: text; }
+.bd-tempo label span { margin-top: -0.35rem; font-size: 0.82rem; line-height: 1.1; color: var(--muted); }
+#bd-tempo { width: 3.6rem; min-height: 0; padding: 0; line-height: 1.3; border-color: transparent; background: none; font-family: var(--display); font-size: 1.15rem; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+#bd-tempo::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+/* The players are keys: ivory plays, ebony is silent. Each goes down with its own notes. */
+.bd-players { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem 0.35rem; margin: 0; padding: 0; list-style: none; }
+.bd-pad { position: relative; display: grid; place-items: center; min-height: 52px; padding: 0.3rem; border-radius: var(--radius); color: var(--muted); font-weight: 600; text-align: center; cursor: pointer; overflow: hidden; }
+.bd-pad:has(input:checked) { --face: var(--chosen-face); --edge: var(--chosen-edge); --rim: transparent; --gleam: transparent; --lamp: 255 255 255; color: var(--on-chosen); }
+.bd-pad:has(input:focus-visible) { outline: 3px solid var(--rh); outline-offset: 3px; }
+.bd-on { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.bd-lamp { position: absolute; inset: auto 0 0; height: 5px; background: var(--rh); opacity: 0; }
+.bd-players li:nth-child(n + 4) .bd-lamp { background: var(--lh); }
+.bd-tip { margin: 0 0 0.75rem; }
+#bd-status { margin: 0; }
+#bd-status:not(:empty) { margin-bottom: 0.75rem; }
+.bd-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem 0.4rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
 .bd-bars li { display: grid; }
 .bd-bar {
   display: flex;
@@ -1403,21 +1428,28 @@ body { --nav: 0px; }
 .bd-bar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; text-align: left; line-height: 1.15; }
 .bd-bar .held { color: var(--muted); font-weight: 400; }
 .bd-bar.sounding .held { color: inherit; }
-.bd-mixer { margin-bottom: 1rem; }
-.bd-mixer h3 { margin-bottom: 0.2rem; }
-.bd-mixer p { margin: 0 0 0.6rem; }
-.bd-players { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.25rem 1.5rem; margin: 0; padding: 0; list-style: none; }
-.bd-player { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; }
+.bd-ways { gap: 0.5rem 1.1rem; }
+.bd-pair { display: flex; gap: 1.1rem; white-space: nowrap; }
+.bd-volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.25rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+.bd-volume-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; font-weight: 600; }
 .bd-volume { width: 100%; margin: 0; min-height: 44px; accent-color: var(--chosen); }
 .bd-volume:disabled { opacity: 0.35; }
-.bd-score { margin-bottom: 1rem; }
-.bd-score summary { min-height: 44px; display: flex; align-items: center; gap: 0.6rem; cursor: pointer; font-weight: 700; list-style: none; }
-.bd-score summary::-webkit-details-marker { display: none; }
-.bd-score summary::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--fade); }
-.bd-score[open] summary::before { rotate: 45deg; }
+.bd-fold { margin-bottom: 1rem; }
+.bd-fold summary { min-height: 44px; display: flex; align-items: center; gap: 0.6rem; cursor: pointer; font-weight: 700; list-style: none; }
+.bd-fold summary::-webkit-details-marker { display: none; }
+.bd-fold summary::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--fade); }
+.bd-fold[open] summary::before { rotate: 45deg; }
 
 @media (max-width: 640px) {
+  #bd-play { flex: 1 1 9.5rem; }
+  .bd-styles { width: 100%; }
+  .bd-players { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bd-pad { min-height: 48px; }
   .bd-bar { font-size: 0.9rem; padding-inline: 0.5rem; }
+  .bd-bars.roomy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 350px) {
+  .bd-pad { padding-inline: 0; font-size: 0.92rem; }
   .bd-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1426,7 +1458,7 @@ body { --nav: 0px; }
   .lid-move { transform: none; }
   :is(.lid-dim, .lid-top) { opacity: 1; }
   *, ::before, ::after, ::backdrop { transition: none !important; }
-  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play) { translate: none !important; }
+  :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play) { translate: none !important; }
   .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, .tx-piano, .score-known::before, .score-known::after, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }
 }
 

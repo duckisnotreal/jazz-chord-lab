@@ -1,5 +1,7 @@
-// Band tab (browser): chords in, a small jazz band out. Hear it, switch players
+// Band tab (browser): chords or a song in, a small jazz band out. Hear it, switch players
 // off and play along, take the full score with you.
+import { transpose } from '../arrange/transpose.js';
+import { songForBand } from '../band/from-song.js';
 import { arrangeBand, arrangeRounds, layOut, PLAYERS, STYLES } from '../band/parts.js';
 import { readBars } from '../band/read-bars.js';
 import { createBand } from '../band/player.js';
@@ -12,9 +14,15 @@ import { calm } from './motion.js';
 
 const MIN_BPM = 40;
 const MAX_BPM = 240;
+/** What the band plays before anybody has written chords. */
+const FIRST = 'Dm9 | G13 | Cmaj9 | A7b9 | Dm9 | G7alt | C69 | C69';
 const DRAW_MS = 250; // the score follows once the changes stop
 const DRAW_AHEAD = 0.5; // s of music kept ready while the score is drawn, plus twice what the last one took
 const VOLUME = 0.8;
+const TEMPO_STEP = 5;
+const LONG = 7; // letters: a bar with a longer name, or with two chords, needs room
+const OPEN = 'open'; // the song on the Transcribe tab
+const TYPED = '';
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -23,20 +31,29 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-/** @param {HTMLElement} root the #band section */
-export function initBand(root) {
+/**
+ * @param {HTMLElement} root the #band section
+ * @param {ReturnType<typeof import('../library/library.js').createLibrary>} library
+ */
+export function initBand(root, library) {
   const $ = (id) => /** @type {any} */ (root.querySelector(`#${id}`));
   const ui = {
+    song: $('bd-song'), change: $('bd-change'), lost: $('bd-lost'), stage: $('bd-stage'), slower: $('bd-slower'), faster: $('bd-faster'), volumes: $('bd-volumes'),
     form: $('bd-form'), input: $('bd-input'), problem: $('bd-problem'), styles: $('bd-styles'), each: $('bd-each'), eachField: $('bd-each-field'),
     tempo: $('bd-tempo'), players: $('bd-players'), lead: $('bd-lead'), leadField: $('bd-lead-field'), result: $('bd-result'), play: $('bd-play'),
     loop: $('bd-loop'), count: $('bd-count'), again: $('bd-again'), status: $('bd-status'), bars: $('bd-bars'), more: $('bd-more'), print: $('bd-print'),
   };
   const state = {
-    /** chords sent from the Transcribe tab with their places and the melody */ sent: null,
+    /** a whole song, with the places of its chords and its melody */ sent: null, /** the mark of the last one */ of: '', /** the player's own chords, while a song is there */ mine: '',
     song: null, /** the name of the sheet */ title: '', /** as written */ parts: null, /** as played, with or without another round */ rounds: null, /** the typed chords it was made from */ typed: '', style: STYLES[0], seed: 1, bpm: STYLES[0].bpm, /** the tempo was set by hand */ ownTempo: false,
     off: new Set(['strings']), volume: Object.fromEntries(PLAYERS.map((p) => [p.id, VOLUME])),
     timer: 0, /** the drawn score is out of date */ dirty: true, /** s the last drawing took */ drawing: 0, /** the bar that sounds */ bar: -1, /** the bar playing began at */ from: 0, loading: false,
   };
+  /** The song on the Transcribe tab: {title, song, arr}, null when there is none. */
+  let there = null;
+  let cards = []; // the sheets that are kept
+  let asked = 0;
+  const pads = new Map(); // player -> its key
   const swing = () => state.style.swing;
   const heard = () => Object.fromEntries(Object.entries(state.parts).filter(([id]) => !state.off.has(id)));
   const score = createScore($('bd-score'), { xml: $('bd-dl-xml'), midi: $('bd-dl-midi'), pdf: $('bd-dl-pdf'), name: $('bd-name') }, {
@@ -50,9 +67,11 @@ export function initBand(root) {
   const showPlaying = () => {
     ui.play.textContent = state.loading ? 'Loading the band…' : band.playing ? '\u25A0 Stop' : '\u25B6 Play the band';
   };
+  /** Neither under the players, who stay at the top, nor under the keys at the lower edge. */
   const inView = (e) => {
     const { top, bottom } = e.getBoundingClientRect();
-    return top >= 0 && bottom <= window.innerHeight;
+    const roof = getComputedStyle(ui.stage).position === 'sticky' ? ui.stage.offsetHeight : 0;
+    return top >= roof && bottom <= window.innerHeight - (document.querySelector('.keys-below')?.clientHeight ?? 0);
   };
   const light = (bar) => {
     if (bar === state.bar) return;
@@ -65,7 +84,15 @@ export function initBand(root) {
     const now = ui.bars.children[bar];
     if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   };
+  /** A player's key goes down with each note. */
+  const strike = (id, wait) => {
+    if (calm() || document.hidden) return;
+    const pad = pads.get(id);
+    pad.lamp.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { delay: wait * 1000, duration: 320, easing: 'ease-out' });
+    pad.key.animate([{ translate: '0 0' }, { translate: '0 2px', offset: 0.15 }, { translate: '0 0' }], { delay: wait * 1000, duration: 220, easing: 'ease-out' });
+  };
   const band = createBand({
+    onNote: strike,
     onBeat: (beat) => light(Math.floor(beat / state.song.per)),
     onEnd: () => {
       light(-1);
@@ -108,12 +135,14 @@ export function initBand(root) {
     const { chords, total, per } = state.song;
     const bar = per * DIVISIONS;
     const items = [];
+    let roomy = false;
     for (let lo = 0; lo < total; lo += bar) {
       const n = lo / bar;
       const here = chords.filter((c) => c.start < lo + bar && c.start + c.len > lo);
       const b = el('button', 'bd-bar');
       b.type = 'button';
       b.setAttribute('aria-label', `Play from bar ${n + 1}`);
+      roomy ||= here.length > 1 || here.some((c) => c.symbol.length > LONG);
       for (const c of here) {
         const begins = Math.max(lo, c.start);
         const name = el('span', c.start < lo ? 'held' : '', prettySymbol(c.symbol));
@@ -126,6 +155,7 @@ export function initBand(root) {
       items.push(li);
     }
     ui.bars.replaceChildren(...items);
+    ui.bars.classList.toggle('roomy', roomy);
     state.bar = -1;
   };
 
@@ -198,6 +228,7 @@ export function initBand(root) {
         : !chords.length ? 'Type at least one chord, like C.'
           : barred && bars.some((b) => b.length > per) ? `A bar has room for ${per} chords. The rest went into a bar of its own.` : '';
       ui.input.setAttribute('aria-invalid', String(!chords.length || unknown.length > 0));
+      if (ui.problem.textContent) showForm(true);
       const each = slashed ? 1 : { bar: per, half: per === 3 ? 3 : 2, two: 2 * per }[ui.each.value];
       state.song = chords.length ? { ...layOut(bars, per, barred ? undefined : each), per, key: keyOfChords(chords), bpm: state.bpm } : null;
     }
@@ -207,6 +238,11 @@ export function initBand(root) {
     // A song keeps its own metre.
     for (const input of ui.styles.querySelectorAll('input')) input.disabled = Boolean(sent) && STYLES.find((s) => s.id === input.value).per !== sent.song.per;
     arrange();
+  };
+
+  const showForm = (open) => {
+    ui.form.hidden = !open;
+    ui.change.setAttribute('aria-expanded', String(open));
   };
 
   const pickStyle = (style) => {
@@ -230,13 +266,14 @@ export function initBand(root) {
     ui.styles.append(label);
   }
   for (const { id, name } of PLAYERS) {
-    const row = el('li', 'bd-player');
-    const label = el('label', 'jz-check');
-    const on = el('input');
+    const pad = el('label', 'bd-pad');
+    const on = el('input', 'bd-on'); // as large as the key: a finger and a screen reader both meet the switch itself
     on.type = 'checkbox';
     on.value = id;
     on.checked = !state.off.has(id);
-    label.append(on, el('span', '', name));
+    const lamp = el('i', 'bd-lamp');
+    pad.append(on, el('span', '', name), lamp);
+    pads.set(id, { key: pad, lamp });
     const volume = el('input', 'bd-volume');
     volume.type = 'range';
     volume.min = '0';
@@ -259,44 +296,134 @@ export function initBand(root) {
       apply();
     });
     apply();
-    row.append(label, volume);
-    ui.players.append(row);
+    const place = el('li');
+    place.append(pad);
+    ui.players.append(place);
+    const row = el('li', 'bd-volume-row');
+    row.append(el('span', '', name), volume);
+    ui.volumes.append(row);
   }
   ui.tempo.addEventListener('change', () => {
     state.ownTempo = ui.tempo.value !== '';
     setTempo(Number(ui.tempo.value) || state.style.bpm);
     drawScore();
   });
+  for (const [button, by] of [[ui.slower, -TEMPO_STEP], [ui.faster, TEMPO_STEP]]) {
+    button.addEventListener('click', () => {
+      state.ownTempo = true;
+      // To the next round number: 142 goes to 145, or back to 140.
+      setTempo(by > 0 ? Math.floor(state.bpm / by) * by + by : Math.ceil(state.bpm / by) * by + by);
+      drawScore();
+    });
+  }
   ui.each.addEventListener('change', compose);
   ui.lead.addEventListener('change', arrange);
   ui.again.addEventListener('click', () => {
     state.seed++;
     arrange();
   });
+  ui.change.addEventListener('click', () => {
+    showForm(ui.form.hidden);
+    if (!ui.form.hidden) ui.input.focus();
+  });
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
+    ui.input.blur(); // puts the phone's keyboard away
     compose();
+    if (!ui.problem.textContent || state.sent) showForm(false);
+  });
+  ui.input.value ||= FIRST;
+  ui.input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    ui.form.requestSubmit();
   });
   ui.input.addEventListener('input', () => {
     if (!ui.input.value.trim()) state.title = ''; // room for another song
     if (!state.sent) return;
     // Edited chords are a new song: the melody no longer fits.
     state.sent = null;
+    state.of = '';
     state.ownTempo = false;
+    ui.song.value = TYPED;
   });
 
-  // --- Chords from the other tabs --------------------------------------------------
-  window.addEventListener('band:chords', (e) => {
-    const { text, song } = /** @type {CustomEvent} */ (e).detail;
+  // --- Songs, and chords from the other tabs ---------------------------------------
+  const drawSongs = () => {
+    const chosen = there?.song && ui.song.value === there.song ? OPEN : ui.song.value; // a kept sheet that has been opened
+    ui.song.replaceChildren(
+      new Option('My own chords', TYPED),
+      ...(there ? [new Option(there.title || 'Your recording', OPEN)] : []),
+      ...cards.filter((card) => card.id !== there?.song).map((card) => new Option(card.name || 'Your recording', card.id)),
+    );
+    ui.song.value = [...ui.song.options].some((o) => o.value === chosen) ? chosen : TYPED;
+  };
+  /** @param {string} text the chords as typed @param {any} [song] the same with its melody @param {string} [id] its mark: the same song again keeps the style and the tempo */
+  const take = (text, song, id = '') => {
+    showForm(false);
     ui.input.value = text;
+    const before = state.sent;
     state.sent = song ? { song } : null;
     state.title = song?.title ?? '';
-    state.ownTempo = Boolean(song);
-    if (song) {
-      setTempo(song.bpm);
-      pickStyle(song.per === 3 ? STYLES.find((s) => s.per === 3) : STYLES.find((s) => s.id === (song.bpm < 90 ? 'ballad' : 'swing')));
+    if (!song || !id || id !== state.of) {
+      state.ownTempo = Boolean(song);
+      if (song) {
+        setTempo(song.bpm);
+        pickStyle(song.per === 3 ? STYLES.find((s) => s.per === 3) : STYLES.find((s) => s.id === (song.bpm < 90 ? 'ballad' : 'swing')));
+      } else if (before) setTempo(state.style.bpm);
     }
+    state.of = id;
     compose();
+  };
+  const lost = (text) => {
+    ui.lost.textContent = text;
+    ui.lost.hidden = !text;
+  };
+  const back = () => {
+    ui.song.value = TYPED;
+    take(state.mine);
+  };
+  const chooseSong = async (id) => {
+    const run = ++asked;
+    quiet();
+    lost('');
+    if (id === TYPED) return back();
+    if (!state.sent) state.mine = ui.input.value;
+    const show = (arr, title, mark) => {
+      const found = arr && songForBand(arr, title);
+      if (found) return take(found.text, found.song, mark);
+      back();
+      lost('No chords were heard in this song.');
+    };
+    if (id === OPEN) return show(there?.arr, there?.title, there?.song);
+    try {
+      const { arr, by } = await library.open(id);
+      if (run === asked) show(transpose(arr, by), cards.find((card) => card.id === id)?.name, id);
+    } catch {
+      if (run !== asked) return;
+      back();
+      lost("This sheet can't be opened now. Check your connection.");
+    }
+  };
+  ui.song.addEventListener('change', () => chooseSong(ui.song.value));
+  library.watch?.((list) => {
+    cards = list;
+    drawSongs();
+  });
+  // The song on the Transcribe tab: known as soon as its sheet is there.
+  window.addEventListener('song:chords', (e) => {
+    const was = ui.song.value === OPEN;
+    there = /** @type {CustomEvent} */ (e).detail;
+    drawSongs();
+    if (was || ui.song.value === OPEN) chooseSong(there ? OPEN : TYPED);
+  });
+  window.addEventListener('band:chords', (e) => {
+    const { text } = /** @type {CustomEvent} */ (e).detail;
+    lost('');
+    ui.song.value = text === undefined ? OPEN : TYPED;
+    if (text === undefined) return void chooseSong(OPEN);
+    asked++;
+    take(text);
   });
   window.addEventListener('hashchange', () => {
     if (band.playing || state.loading) quiet();
