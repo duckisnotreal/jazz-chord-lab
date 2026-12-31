@@ -11,6 +11,13 @@ export const ENTRIES = [
   ['Sheet music from your piano recordings', 'Bản nhạc từ bản thu piano của bạn'],
   ['Upload a piano song and get the notes, the chord names and a clean score to print. If somebody sings, the piano sheet leaves the singing out.', 'Tải lên một bài piano để nhận nốt nhạc, tên hợp âm và bản nhạc sạch để in. Nếu có người hát, bản nhạc piano sẽ bỏ phần hát ra.'],
   ['Made by Liber', 'Sản phẩm của Liber'],
+  ['Menu', 'Menu'],
+  ['Close menu', 'Đóng menu'],
+  ['From the recording to the sheet', 'Từ bản thu ra bản nhạc'],
+  ['Voicings and passing chords', 'Thế bấm và hợp âm lướt'],
+  ['Richer chords for the same song', 'Hợp âm giàu màu hơn cho cùng một bài'],
+  ['The same chords for more instruments', 'Cùng hợp âm đó cho nhiều nhạc cụ'],
+  ['Hear a chord, name it', 'Nghe hợp âm, gọi tên nó'],
 
   // Login
   ['Log in', 'Đăng nhập'],
@@ -212,7 +219,6 @@ export const ENTRIES = [
   ['Fix the barlines', 'Sửa vạch nhịp'],
   ['Tap the beat', 'Gõ theo nhịp'],
   ['Chords', 'Hợp âm'],
-  ['Voicings and passing chords', 'Thế bấm và hợp âm lướt'],
   ['▶ Play from here', '▶ Nghe từ đây'],
   ['Undo', 'Hoàn tác'],
   ['{chords}: now in your chords.', '{chords}: đã có trong hợp âm của bạn.'],

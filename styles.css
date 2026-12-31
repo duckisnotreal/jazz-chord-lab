@@ -26,7 +26,13 @@
   --lh: #a184ff; /* the same in the left hand */
   --new: #ffb42e;
   --felt: #a3264b; /* the line over the keys */
-  --wool: #671029; /* the inside of the piano */
+  --wool: #671029; /* the inside of the piano: felt, its fibres, what is written on it, and the strings */
+  --wool-deep: #3d0717;
+  --on-wool: #e6c6c8;
+  --fibre: url("icons/felt.png");
+  --wire: linear-gradient(#f6e3b8, #c59a4c 42%, #6d4a1a);
+  --wound: repeating-linear-gradient(100deg, transparent 0 2px, #0006 2px 3px);
+  --hum: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23f6e3b8' stop-opacity='.75'/%3E%3Cstop offset='.5' stop-color='%23f6e3b8' stop-opacity='.16'/%3E%3Cstop offset='1' stop-color='%23f6e3b8' stop-opacity='.75'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 20C32-5 68-5 100 20C68 45 32 45 0 20z'/%3E%3C/svg%3E");
 
   --bg: var(--lacquer);
   --surface: #141118;
@@ -63,6 +69,7 @@
   --ledge: linear-gradient(#8d8496, #2a2531 2px, #141118 55%, #08070b); /* what the sheet stands on */
   --shade: rgb(0 0 0 / 0.55);
   --shade-deep: #000;
+  --veil: rgb(8 7 11 / 0.6); /* over the page while the lid comes down */
   --rh-text: #d6f1ff;
   --rule: rgb(233 211 166 / 0.13); /* the lines behind the falling notes */
   --rule-soft: rgb(233 211 166 / 0.09);
@@ -114,6 +121,7 @@
   --ledge: linear-gradient(#fff, #dcd9e4 2px, #c9c6d4 55%, #b5b1c2);
   --shade: rgb(48 38 74 / 0.24);
   --shade-deep: rgb(48 38 74 / 0.4);
+  --veil: rgb(48 38 74 / 0.4);
   --rh-text: #075c86;
   --rule: rgb(40 30 60 / 0.13);
   --rule-soft: rgb(40 30 60 / 0.09);
@@ -145,8 +153,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 1.1rem max(1.5rem, (100% - 69rem) / 2);
 }
+.site-header, .lid-top { padding: 1.1rem max(1.5rem, (100% - 69rem) / 2); }
 
 .site-header h1 {
   margin: 0;
@@ -156,9 +164,15 @@ body {
   font-weight: 500;
 }
 
-.site-header h1 { display: flex; align-items: center; gap: 0.6rem; }
-.site-header h1 svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: var(--brass); stroke-width: 1.5; stroke-linecap: round; }
-.site-header h1 .lit { stroke: var(--rh); }
+.site-header h1, .lid-top { gap: var(--name-gap, 0.6rem); }
+.site-header h1 svg, .lid-top .name svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: var(--brass); stroke-width: 1.5; stroke-linecap: round; }
+:is(.site-header, .lid) .lit { stroke: var(--rh); }
+
+/* The name opens the menu, a lid with the strings behind it: src/ui/lid.js */
+.name { position: relative; display: flex; align-items: center; gap: inherit; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-stretch: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.name::before { content: ""; position: absolute; inset: 0 -0.5rem; } /* room for a finger */
+.name::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 1px 0 calc(0.35rem - var(--name-gap, 0.6rem)); border: solid var(--accent-text); border-width: 0 2px 2px 0; translate: 0 -2px; rotate: 45deg; transition: translate 160ms ease-out; }
+@media (hover: hover) { .name:hover::after { translate: 0 1px; } }
 
 .tabs { display: flex; gap: 0.25rem; }
 .tabs svg .full { fill: currentcolor; stroke: none; }
@@ -846,7 +860,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 
 @media (max-width: 600px) {
   main { padding: 1rem; }
-  .site-header { padding: 0.75rem 1rem; }
+  .site-header, .lid-top { padding: 0.75rem 1rem; }
   .site-footer { padding: 1rem; }
   .tx-row .btn { flex: 1 1 auto; }
   .tx-controls > :is(.btn, .field:not(.sheet-name)) { flex: 1 1 auto; padding-inline: 0.5rem; white-space: normal; line-height: 1.2; }
@@ -972,8 +986,9 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-play { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
 /* The Chords page: the row of chords, one keyboard, and what can be done with the chosen chord. The keyboard stays in sight
    while the list under it is read, so that a tap can be seen */
-.ci-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.6rem; margin-bottom: 0.35rem; }
+.ci-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; margin-bottom: 0.35rem; }
 .ci-top select { width: 100%; }
+@media (max-width: 400px) { .ci-top { gap: 0.5rem; } .ci-top select { padding-inline: 0.65rem; } }
 .ci-line { position: relative; display: flex; gap: 0.2rem; margin: 0 -1rem; padding: 0.4rem 1rem 0.8rem; overflow-x: auto; overscroll-behavior-x: contain; list-style: none; scrollbar-width: none; }
 .ci-line::-webkit-scrollbar { display: none; }
 .ci-line li { flex: none; display: flex; }
@@ -1047,8 +1062,54 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-legend { font-size: 0.875rem; color: var(--muted); }
 .jz-dot { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.35rem; border-radius: 3px; background: var(--new); vertical-align: -1px; }
 
+/* ---- The menu: the lid of the piano ---- */
+/* Its edge is drawn over the page, and behind it lie the felt and a string for each page. src/ui/lid.js moves it. */
+.lid { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: #f5f0e6; overflow: hidden; }
+.lid-top .name { --brass: #e3c58f; --rh: #45c3f5; }
+.lid::backdrop { background: none; }
+.lid:focus { outline: none; }
+.lid-dim, .lid-move, .lid-clip, .lid-in { position: absolute; inset: 0; will-change: transform; }
+.lid-dim { background: var(--veil); opacity: 0; will-change: opacity; }
+.lid-move { transform: translateY(-100%); }
+.lid-clip { overflow: hidden; }
+.lid-in { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-top: 5rem; background: var(--fibre), var(--wool); overflow-y: auto; overscroll-behavior: contain; }
+.lid-rim { position: absolute; inset: 100% 0 auto; height: 18px; background: var(--ledge); }
+.lid-rim::after { content: ""; position: absolute; inset: 100% 0 auto; height: 56px; background: linear-gradient(rgb(0 0 0 / 0.67), transparent); }
+/* The name stands where it stood on the page */
+.lid-top { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; justify-content: space-between; opacity: 0; will-change: opacity; }
+.lid-top .name { gap: inherit; font: 500 1.35rem/1.55 var(--display); font-stretch: 125%; }
+.lid-top .name::after { translate: 0 2px; rotate: 225deg; border-color: currentcolor; }
+.lid-top .btn svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; }
+.lid-list { display: grid; grid-auto-rows: 1fr; min-height: 0; margin: 0; padding: 0; list-style: none; }
+.lid-list li { position: relative; display: grid; min-height: 4.4rem; }
+.lid-list a { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; padding: 0 max(1.5rem, (100% - 69rem) / 2) clamp(10px, 1.7vh, 18px); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.lid-list a:focus-visible { outline: 2px solid #f6e3b8; outline-offset: -4px; }
+.lid-list b { font: 500 clamp(1.75rem, min(5.4vw, 8.4vh), 4.6rem)/1 var(--display); font-stretch: 125%; letter-spacing: -0.03em; transition: transform 220ms cubic-bezier(0.22, 0.8, 0.24, 1); }
+.lid-list span { color: var(--on-wool); text-align: right; }
+@media (hover: hover) { .lid-list a:hover b { transform: translateX(14px); } .lid-list a:hover span { color: inherit; } }
+.lid-list a:focus-visible b { transform: translateX(14px); }
+/* The strings get thinner towards the treble; the low ones are wound */
+.cord { position: absolute; inset: auto 0 0; height: var(--thick); background: var(--wire); box-shadow: 0 5px 5px var(--wool-deep); pointer-events: none; }
+.lid-list li:nth-child(1) { --thick: 7px; }
+.lid-list li:nth-child(2) { --thick: 6px; }
+.lid-list li:nth-child(3) { --thick: 5px; }
+.lid-list li:nth-child(4) { --thick: 4px; }
+.lid-list li:nth-child(5) { --thick: 3px; }
+.lid-list li:nth-child(-n + 3) .cord { background: var(--wound), var(--wire); }
+.hum { position: absolute; left: 0; top: 50%; width: 100%; height: 36px; margin-top: -18px; background: var(--hum) 0 0 / 100% 100% no-repeat; transform: scaleY(0); will-change: transform, opacity; }
+/* The page one is on: its pin sits on the string */
+.lid-list a[aria-current] + .cord::after { content: ""; position: absolute; left: max(1.5rem, (100% - 69rem) / 2); top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1cf, #d9b87c 45%, #8a662c); box-shadow: 0 0 0 1px #5d431a, 0 3px 4px var(--wool-deep); }
+.lid-foot { margin: 0; padding: 1.25rem max(1.5rem, (100% - 69rem) / 2) max(1.25rem, env(safe-area-inset-bottom)); color: var(--on-wool); }
+@media (max-width: 700px) {
+  .lid-list a { flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 0.35rem; padding-inline: 1rem; }
+  .lid-list span { text-align: left; line-height: 1.3; }
+  .lid-list a[aria-current] + .cord::after { left: auto; right: 1rem; }
+  .lid-foot { padding-inline: 1rem; }
+}
+@media (max-height: 560px) and (orientation: landscape) { .lid-list span { display: none; } .lid-list li { min-height: 3rem; } .lid-in { padding-top: 4rem; } }
+
 @media (max-width: 600px) {
-  .site-header h1 { font-size: 1.2rem; }
+  :is(.site-header h1, .lid-top .name) { font-size: 1.2rem; }
   .language { font-size: 0.95rem; }
   .jz-levels, .jz-seg { width: 100%; }
   .tx-compare { inset-block-end: var(--nav); width: 100%; gap: 0 0.5rem; padding: 0 1rem 0.55rem; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: var(--glass-full); }
@@ -1101,17 +1162,24 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .header-end { gap: 0.35rem; }
   #ac-open:not(.ac-me) { padding-inline: 0.5rem; font-size: 0.82rem; }
 }
-@media (max-width: 389px) {
-  .site-header h1 { gap: 0.4rem; font-size: 1.05rem; }
-  .site-header h1 svg { width: 1.1rem; height: 1.1rem; }
-  .site-header .language { padding-inline: 0.55rem; }
+@media (max-width: 400px) {
+  .site-header { column-gap: 0.3rem; }
+  .header-end { gap: 0.25rem; }
+  .site-header, .lid-top { --name-gap: 0.4rem; }
+  :is(.site-header h1, .lid-top .name) { font-size: 1.05rem; }
+  :is(.site-header h1, .lid-top .name) svg { width: 1.1rem; height: 1.1rem; }
+  .site-header .language { padding-inline: 0.5rem; }
 }
-@media (max-width: 372px) { [lang="vi"] .site-header h1 svg { display: none; } }
+@media (max-width: 380px) { [lang="vi"] :is(.site-header h1, .lid-top .name) svg { display: none; } }
 @media (max-width: 345px) {
-  .site-header { column-gap: 0.25rem; padding-inline: 0.75rem; }
-  .site-header h1 svg { display: none; }
+  .site-header { column-gap: 0.25rem; }
+  .site-header, .lid-top { padding-inline: 0.5rem; }
+  .name::after { margin-left: calc(0.2rem - var(--name-gap)); }
+  :is(.site-header h1, .lid-top .name) svg { display: none; }
   .header-end { gap: 0.2rem; }
   #ac-open:not(.ac-me) { padding-inline: 0.4rem; }
+  [lang="vi"] :is(.site-header h1, .lid-top .name) { font-size: 0.98rem; }
+  [lang="vi"] .site-header .language { padding-inline: 0.3rem; }
 }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
   .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1306,6 +1374,8 @@ body { --nav: 0px; }
 
 /* The device asks for less movement, and nobody has switched it on here: src/ui/motion.js */
 :root[data-calm] {
+  .lid-move { transform: none; }
+  :is(.lid-dim, .lid-top) { opacity: 1; }
   *, ::before, ::after, ::backdrop { transition: none !important; }
   :is(.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play) { translate: none !important; }
   .ac-dialog[open], .ac-dialog[open]::backdrop, .pay-auto::before, .tx-compare #tx-cmp-play::before, :is(.jz-chord, .bd-bar).sounding::after, .ear-history .new, .ear-choice.wrong, .tx-piano, .score-known::before, .score-known::after, #tx-score svg, main > section > *, .tx-learn, .tx-tools, .tx-learn-path .just::after { animation: none !important; }

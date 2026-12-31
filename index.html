@@ -31,7 +31,7 @@
   <!-- preload: scripts/preload.mjs -->
   <script>
     function ahead() {
-      for (const file of 'main.js ui/transcribe.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js band/from-song.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js audio/echo.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
+      for (const file of 'main.js ui/transcribe.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js ui/lid.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js band/from-song.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js audio/echo.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: 'src/' + file }));
       }
     }
@@ -50,7 +50,7 @@
 </head>
 <body>
   <header class="site-header">
-    <h1><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5v13M6.2 3v11.5M13.5 9.5v5"/><path class="lit" d="M9.8 6.5v8"/></svg>Noctave</h1>
+    <h1><button id="menu" class="name" type="button" aria-haspopup="dialog" aria-controls="lid" translate="no"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5v13M6.2 3v11.5M13.5 9.5v5"/><path class="lit" d="M9.8 6.5v8"/></svg>Noctave</button></h1>
     <nav class="tabs" aria-label="Sections">
       <a href="#transcribe" data-tab="transcribe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg><span>Transcribe</span></a>
       <a href="#chords" data-tab="chords"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.6 3.5v14.6"/><g class="full"><ellipse cx="11.9" cy="7.6" rx="3.7" ry="2.2"/><ellipse cx="11.9" cy="13" rx="3.7" ry="2.2"/><ellipse cx="11.9" cy="18.4" rx="3.7" ry="2.2"/></g></svg><span>Chords</span></a>
@@ -622,6 +622,29 @@
     </div>
     <p id="ac-note" class="ac-note" role="status" hidden></p>
     <p id="ac-privacy" class="muted small">We keep your email, your sheets, the number of songs you made and bought, and a mark of this device and its network, so that the free songs stay fair. Your audio never leaves your device.</p>
+  </dialog>
+
+  <dialog id="lid" class="lid" aria-label="Menu">
+    <div class="lid-top">
+      <button class="name" type="button" translate="no" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5v13M6.2 3v11.5M13.5 9.5v5"/><path class="lit" d="M9.8 6.5v8"/></svg>Noctave</button>
+      <button class="btn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>Close menu</button>
+    </div>
+    <div class="lid-dim"></div>
+    <div class="lid-move">
+      <div class="lid-clip">
+        <div class="lid-in">
+          <ul class="lid-list">
+            <li><a href="#transcribe"><b>Transcribe</b><span>From the recording to the sheet</span></a><i class="cord"><i class="hum"></i></i></li>
+            <li><a href="#chords"><b>Chords</b><span>Voicings and passing chords</span></a><i class="cord"><i class="hum"></i></i></li>
+            <li><a href="#jazzier"><b>Jazzier</b><span>Richer chords for the same song</span></a><i class="cord"><i class="hum"></i></i></li>
+            <li><a href="#band"><b>Band</b><span>The same chords for more instruments</span></a><i class="cord"><i class="hum"></i></i></li>
+            <li><a href="#ear"><b>Ear training</b><span>Hear a chord, name it</span></a><i class="cord"><i class="hum"></i></i></li>
+          </ul>
+          <p class="lid-foot">Made by Liber</p>
+        </div>
+      </div>
+      <div class="lid-rim"></div>
+    </div>
   </dialog>
 
   <footer class="site-footer">

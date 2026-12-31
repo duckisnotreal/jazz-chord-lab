@@ -12,14 +12,13 @@ tags: [noctave, todo]
 
 ## The pages
 
-- [ ] The lid menu of the demo, opened from the name at the top left, see [[Design#The menu as a lid]]
 - [ ] Band page: tidier
 - [ ] The many small files as one, only if opening feels slow with mobile data
 
 ## Not tried on real devices
 
 - [ ] Key by key with the microphone and a real piano
-- [ ] The new look, the eclipse, the gliding notes and the exact version on a real iPhone
+- [ ] The new look, the lid menu, the eclipse, the gliding notes and the exact version on a real iPhone
 
 ## Before it is made known
 

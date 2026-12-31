@@ -1342,6 +1342,86 @@ const PARTS = {
   },
 
   /** The page itself: the sheet comes soon, the tabs lie under the thumb, and nothing sticks out, in both languages. */
+  // The menu: a lid that comes down from the name at the top left
+  async lid({ base, open, check }) {
+    const phone = await open({ context: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } });
+    await phone.goto(`${base}/#ear`);
+    await phone.waitForSelector('#ear[data-ready="true"]', { timeout: MINUTE });
+    const state = (page) => page.evaluate(() => {
+      const lid = document.querySelector('#lid');
+      const move = lid.querySelector('.lid-move').getBoundingClientRect();
+      return { open: lid.open, way: lid.open ? Math.round(100 * (1 + move.top / innerHeight)) : 0, hash: location.hash, shown: [...document.querySelectorAll('main > section:not([hidden])')].map((s) => s.id).join(), here: [...lid.querySelectorAll('[aria-current]')].map((a) => a.hash).join() };
+    });
+    const down = (page) => page.waitForFunction(() => document.querySelector('#lid').open && document.querySelector('.lid-move').getBoundingClientRect().top > -1, null, { timeout: MINUTE });
+    const gone = (page) => page.waitForFunction(() => !document.querySelector('#lid').open, null, { timeout: MINUTE });
+    await phone.tap('#menu');
+    await down(phone);
+    const first = await state(phone);
+    check(first.here === '#ear', `the page one is on is marked in the menu (${first.here})`);
+    const seen = await phone.evaluate(() => {
+      const names = [...document.querySelectorAll('.name')].map((n) => n.getBoundingClientRect());
+      const box = document.querySelector('.lid-in');
+      return { moved: Math.hypot(names[0].left - names[1].left, names[0].top - names[1].top), rows: [...document.querySelectorAll('.lid-list a')].map((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight ? Math.round(r.height) : 0; }), wide: box.scrollWidth - box.clientWidth };
+    });
+    check(seen.moved < 1.5, `the name stays where it was while the lid comes down (${seen.moved.toFixed(1)} px)`);
+    check(seen.rows.length === 5 && seen.rows.every((h) => h >= 44), `all five pages are in sight and big enough for a finger (${seen.rows})`);
+    check(seen.wide === 0, 'nothing sticks out at the side');
+    await phone.screenshot({ path: SCREENSHOT.replace('.png', '-lid.png') });
+    await phone.tap('.lid-list a[href="#chords"]');
+    await gone(phone);
+    const other = await state(phone);
+    check(other.shown === 'chords' && other.hash === '#chords', `a line of the menu opens its page (${other.shown})`);
+    check(await phone.evaluate(() => document.activeElement.id === 'ci-heading' && scrollY === 0), 'the new page starts at its heading');
+    await phone.tap('#menu');
+    await down(phone);
+    await phone.tap('.lid-list a[href="#chords"]');
+    await gone(phone);
+    check((await state(phone)).shown === 'chords', 'the page one is on already is just uncovered again');
+    await phone.context().close();
+
+    const pc = await open({ context: { viewport: { width: 1280, height: 720 } } });
+    await pc.goto(base);
+    await pc.waitForSelector('#transcribe[data-ready="true"]', { timeout: MINUTE });
+    await pc.focus('#menu');
+    await pc.keyboard.press('Enter');
+    await down(pc);
+    await pc.keyboard.press('Escape');
+    await gone(pc);
+    check(await pc.evaluate(() => document.activeElement.id === 'menu'), 'Escape lifts the lid, and the keyboard is back at the name');
+    // Held still half way, then pressed again: it turns round there and does not jump
+    await pc.click('#menu');
+    await pc.waitForFunction(() => document.querySelector('.lid-move').getAnimations().length > 0, null, { timeout: MINUTE });
+    const turned = await pc.evaluate(() => {
+      const move = document.querySelector('.lid-move');
+      for (const el of document.querySelectorAll('.lid-move, .lid-in, .lid-dim, .lid-top')) for (const a of el.getAnimations()) { a.pause(); a.currentTime = 250; }
+      const before = move.getBoundingClientRect().top;
+      document.querySelector('.lid-top .btn').click();
+      return { before, after: move.getBoundingClientRect().top };
+    });
+    check(turned.before < -50 && turned.before > -670 && Math.abs(turned.after - turned.before) < 3, `pressed half way it turns round where it is (${turned.before.toFixed(0)}, ${turned.after.toFixed(0)})`);
+    await gone(pc);
+    check((await state(pc)).shown === 'transcribe', 'and the page is as it was');
+    await pc.click('#menu');
+    await down(pc);
+    await pc.evaluate(() => { location.hash = '#band'; }); // as with the browser's own Back
+    await gone(pc);
+    check((await state(pc)).shown === 'band', 'a page that comes from elsewhere is uncovered too');
+    await pc.context().close();
+
+    const calm = await open({ context: { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' } });
+    await calm.goto(base);
+    await calm.waitForSelector('#transcribe[data-ready="true"]', { timeout: MINUTE });
+    const still = await calm.evaluate(() => {
+      document.querySelector('#menu').click();
+      const lid = document.querySelector('#lid');
+      return { top: lid.querySelector('.lid-move').getBoundingClientRect().top, seen: getComputedStyle(lid.querySelector('.lid-top')).opacity, moving: lid.getAnimations({ subtree: true }).length };
+    });
+    check(still.top === 0 && still.seen === '1' && still.moving === 0, `with less movement the menu is simply there (${JSON.stringify(still)})`);
+    await calm.click('.lid-top .btn');
+    await gone(calm);
+    await calm.context().close();
+  },
+
   async layout({ base, open, check }) {
     // Another page shows this one inside itself: there is nothing in it to press.
     const other = await open();
