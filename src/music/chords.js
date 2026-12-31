@@ -207,6 +207,30 @@ export function nameChord(notes, key) {
   return { best: candidates[0], candidates };
 }
 
+/**
+ * The chord that these keys make, by the rules and not by likeness: every key belongs to it, and only its 5th may be missing.
+ * '' when they make none.
+ * @param {number[]} midis
+ */
+export function chordOf(midis) {
+  const played = new Set(midis.map(pc));
+  if (played.size < 3) return '';
+  const bass = pc(Math.min(...midis));
+  let best = { cost: Infinity, symbol: '' };
+  for (const root of [bass, ...[...played].filter((p) => p !== bass)]) {
+    CHORD_TYPES.forEach((type, i) => {
+      const missing = type.intervals.filter((x) => !played.has(pc(root + x)));
+      if (type.intervals.length - missing.length !== played.size || missing.some((x) => x !== 7)) return;
+      const cost = i + 100 * missing.length + (root === bass ? 0 : /^(m|dim|6|m6|7|m7|maj7|m7b5)?$/.test(type.quality) ? 20 : 60);
+      if (cost >= best.cost) return;
+      const name = spellRoot(root, undefined, type.quality) + type.quality;
+      const tones = type.intervals.map((x) => pc(root + x));
+      best = { cost, symbol: root === bass ? name : `${name}/${spellNote(bass, undefined, { symbol: name, root, quality: type.quality, tones })}` };
+    });
+  }
+  return best.symbol;
+}
+
 const SYMBOL_RE = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/;
 const LETTER_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 

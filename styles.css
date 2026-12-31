@@ -177,9 +177,6 @@ body {
 @media (hover: hover) { .name:hover::after { scale: 1.18 1; } }
 
 .tabs { display: flex; gap: 0.25rem; }
-.tabs svg .full { fill: currentcolor; stroke: none; }
-.tabs svg .thick { stroke-width: 2.6; }
-.tabs svg { display: none; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 .language {
   min-height: 42px;
@@ -397,7 +394,6 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .ac-dialog[open]::backdrop { animation: appear 260ms ease-out; }
 @keyframes rise { from { opacity: 0; translate: 0 1.25rem; } }
 @keyframes appear { from { opacity: 0; } }
-@keyframes stand { from { translate: 0 100%; } }
 .ac-dialog::backdrop { background: rgb(8 7 11 / 0.78); }
 .ac-dialog h2 { margin: 0 2.5rem 0.4rem 0; font-size: 1.35rem; }
 .ac-dialog h2:focus { outline: 0; }
@@ -882,8 +878,8 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-hero { padding: 1.25rem 0 1.5rem; }
   .tx-score-paper { padding: 0.25rem; }
   .tx-score-paper, .ledge { margin-inline: -1rem; border-radius: 0; }
-  /* A finished song: its name on one line, the row of its chords, and then the sheet. The piano comes after it; while the
-     sheet plays, the piano comes up and stands on the player */
+  /* A finished song: its name on one line, the row of its chords, and then the sheet. The piano comes after it: what
+     sounds is shown on the keys at the lower edge */
   #transcribe[data-stage="done"]:not([hidden]) { display: flex; flex-direction: column; margin-top: -1rem; } /* every line above the sheet is a line less of it */
   #transcribe[data-stage="done"] > * { min-width: 0; }
   [data-stage="done"]:not([data-results="false"]) .tx-piano { order: 1; }
@@ -913,17 +909,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
     overflow: hidden;
     text-align: right;
   }
-  [data-stage="done"]:has(#tx-cmp-play[data-on="true"]) .tx-piano {
-    position: sticky;
-    bottom: calc(var(--nav) + var(--bar, 6rem));
-    z-index: 4;
-    --kb-high: 3.4rem;
-    margin: 0.5rem -1rem 0;
-    background: var(--bg);
-    box-shadow: 0 -0.9rem 1.6rem -0.6rem var(--shade);
-    animation: stand 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  [data-stage="done"]:has(#tx-cmp-play[data-on="true"]) .tx-piano > :is(.tx-hero, .tx-strings) { display: none; }
   [data-stage="done"] .tx-empty { flex: 1 0 100%; }
   [data-stage="done"] .tx-piano { --kb-high: 4.25rem; margin-top: 0.5rem; }
   [data-stage="done"] .tx-chart-wrap { margin: 0 -1rem 0.25rem; padding: 0.4rem 1rem 0.25rem; }
@@ -936,7 +921,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   :root, :root[data-theme="light"] { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; color: #000; }
   body { min-height: 0; padding-bottom: 0 !important; }
-  .site-header, .site-footer, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
+  .site-header, .site-footer, .keys-below, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
   #bd-heading, .bd-bars, .bd-mixer, .bd-score summary,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, .score-known, .ledge, #tx-unsure-note { display: none !important; }
@@ -1192,36 +1177,70 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   #language::after { content: attr(data-short); font-size: 0.95rem; }
 }
 
-/* On a phone the tabs lie under the thumb, as in an app; the player stands on them */
 @media (min-width: 23.5rem) and (max-width: 600px) { /* key, tools and PDF in one row */
   .tx-score-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   .tx-score-head .tx-version { grid-column: 1 / -1; }
 }
+/* On phones and tablets the lower edge of the page is a piano to play on, and the player stands on it. The pages are in the
+   menu under the name. --keys: how many white keys are in sight, --from: how many lie before them. */
 body { --nav: 0px; }
-@media (max-width: 62rem) { /* phones, and tablets held upright */
+.keys-below { display: none; }
+@media (max-width: 62rem) {
   body { --nav: calc(3.7rem + env(safe-area-inset-bottom)); padding-bottom: var(--nav); }
-  .tabs {
+  .tabs { display: none; }
+  .keys-below {
+    --keys: 15;
+    --from: 16;
     position: fixed;
     inset: auto 0 0;
     z-index: 6;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0;
+    display: block;
     height: var(--nav);
-    padding: 0 max(0.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0.25rem, env(safe-area-inset-left));
-    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
     background: var(--nav-bg);
+    touch-action: none; /* a finger that slides plays */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .tabs a { flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0; font-size: 0.72rem; line-height: 1.1; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .tabs svg { display: block; width: 1.6rem; height: 1.6rem; transition: translate var(--up); }
-  .tabs a:active svg { translate: 0 2px; transition: translate var(--down); }
-  .tabs a[aria-current="page"] svg { color: var(--chosen); }
-  .tabs a[aria-current="page"]::after { inset: -1px 28% auto; }
+  .keys-row { height: 100%; overflow: hidden; }
+  .keys-below .kb-wrap {
+    width: calc(52 / var(--keys) * 100%);
+    height: 100%;
+    overflow: visible;
+    transform: translateX(calc(var(--from) / -52 * 100%));
+    transform-origin: 0 0;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .keys-below.far .kb-wrap { transform: scaleX(calc(var(--keys) / 52)); } /* all 88 of them */
+  .keys-below .kb { min-width: 0; height: 100%; min-height: 0; max-height: none; aspect-ratio: auto; cursor: pointer; }
+  /* What the fingers played, on a slip of paper */
+  .keys-name {
+    position: absolute;
+    bottom: calc(100% + 0.6rem);
+    left: 50%;
+    margin: 0;
+    padding: 0.15rem 0.9rem 0.25rem;
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--paper-ink);
+    box-shadow: 0 3px 10px -2px rgb(0 0 0 / 0.5);
+    font: 700 1.5rem/1.3 var(--display);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 0.5rem);
+    transition: opacity 160ms ease-out, transform 160ms ease-out;
+  }
+  .keys-name.on { opacity: 1; transform: translate(-50%, 0); }
   /* Both hands are needed: nothing else is in the way */
   body:has(#transcribe:not([hidden]) > .tx-compare:is(.learning, .tapping):not([hidden])) { --nav: env(safe-area-inset-bottom); }
-  body:has(#transcribe:not([hidden]) > .tx-compare:is(.learning, .tapping):not([hidden])) .tabs { display: none; }
+  body:has(#transcribe:not([hidden]) > .tx-compare:is(.learning, .tapping):not([hidden])) .keys-below { display: none; }
 }
-@media (min-width: 600.02px) and (max-width: 62rem) { /* the player of a tablet stands above the tabs, its slider on a line of its own */
+@media (min-width: 600.02px) and (max-width: 62rem) { .keys-below { --keys: 22; } }
+@media (min-width: 850px) and (max-width: 62rem) { .keys-below { --keys: 29; --from: 9; } }
+@media (min-width: 600.02px) and (max-width: 62rem) { /* the player of a tablet stands above the keys, its slider on a line of its own */
   .tx-compare { inset-block-end: calc(var(--nav) + 0.6rem); }
   .tx-compare:not(.learning, .tapping) input[type="range"] { order: 0; flex: 1 1 60%; }
   .tx-compare .tx-cmp-time { order: 0; }

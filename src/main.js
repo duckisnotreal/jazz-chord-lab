@@ -15,6 +15,7 @@ import { initMotion } from './ui/motion.js';
 import { initPress, slide } from './ui/press.js';
 import { initTheme } from './ui/theme.js';
 import { initLid } from './ui/lid.js';
+import { initKeysBelow } from './ui/keys-below.js';
 import { within } from './hear/download.js';
 
 const TABS = ['transcribe', 'chords', 'jazzier', 'band', 'ear'];
@@ -97,6 +98,8 @@ if (typeof window !== 'undefined') {
   if (band) initBand(band);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
+  // Ear training asks which chord it was: the keys must not tell.
+  initKeysBelow(/** @type {any} */ (document.getElementById('keys-below')), () => ear?.hidden === false);
   const language = document.getElementById('language');
   if (language) initLanguage(/** @type {HTMLButtonElement} */ (language));
 }
