@@ -315,7 +315,8 @@ const RH_CENTER = 64;
 /** The notes that give a chord its colour: everything but the root and a plain 5th. */
 const colours = (quality) => INTERVALS.get(quality).filter((i) => i !== 0 && i !== 7);
 
-function distance(a, b) {
+/** How far the fingers go from one grip to another, in half steps. @param {number[]} a @param {number[]} b */
+export function distance(a, b) {
   const near = (x, list) => Math.min(...list.map((y) => Math.abs(x - y)));
   return (a.reduce((s, x) => s + near(x, b), 0) / a.length + b.reduce((s, x) => s + near(x, a), 0) / b.length) / 2;
 }
@@ -324,10 +325,10 @@ function distance(a, b) {
  * A two-hand voicing per chord, chosen so the right hand moves little and the
  * colour notes are there.
  * @param {string[]} symbols
+ * @param {number[]|null} [prev] the right hand before the first of them
  * @returns {{lh:number[], rh:number[]}[]}
  */
-export function voiceChords(symbols) {
-  let prev = null;
+export function voiceChords(symbols, prev = null) {
   return symbols.map((symbol) => {
     const { root, quality } = parseSymbol(symbol);
     const tones = chordTones(symbol);

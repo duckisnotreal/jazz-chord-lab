@@ -173,8 +173,11 @@ const PARTS = {
 
     // Clicking a chord opens the voicing panel with suggested voicings.
     await page.click('#tx-chart .chart-chord >> nth=1');
-    const cards = await page.$$eval('#tx-voicings .voicing-card', (els) => els.length);
-    check(cards >= 3, `voicing panel shows As played plus suggestions (${cards} cards)`);
+    const shapes = await page.$$eval('#tx-voicings [data-shape]', (els) => els.map((e) => e.dataset.shape));
+    check(shapes.length >= 5 && shapes[0] === 'As played', `the voicing panel has what was played and other shapes (${shapes.join(', ')})`);
+    const heard = await page.textContent('#tx-voicings .voicing-notes');
+    await page.click('#tx-voicings [data-shape] >> nth=2');
+    check((await page.textContent('#tx-voicings .voicing-notes')) !== heard, 'and a tap on one shows its keys');
 
     // Play the sheet, switch to the recording at the same place, start at a bar.
     const place = () => page.$eval('#tx-cmp-seek', (el) => Number(el.value));
@@ -780,77 +783,115 @@ const PARTS = {
     check(true, 'and Try again draws it');
   },
 
-  /** Ideas for one chord: voicings, where it goes, passing chords; alone, typed as a song, and from the song that is open. */
+  /** The Chords page: voicings, where a chord goes, passing chords; tapped together, typed, and from the song that is open. */
   async chords({ base, open, check }) {
     const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
     await page.goto(`${base}/#chords`);
     await page.waitForSelector('#chords[data-ready="true"]:not([hidden])');
     const text = (id) => page.textContent(id);
     const symbols = (at) => page.$$eval(at, (els) => els.map((e) => e.dataset.symbol));
-    const ideas = () => page.$$eval('#ci-pass [data-chords]', (els) => els.map((e) => e.dataset.chords));
+    const row = async () => (await symbols('#ci-line .chart-chord')).join(' ');
+    const ideas = () => page.$$eval('#ci-options [data-chords]', (els) => els.map((e) => e.dataset.chords));
+    const view = (name) => page.locator('#ci-views label', { has: page.locator(`[value="${name}"]`) }).click();
+    const add = (chords) => page.locator('#ci-options .ci-option', { has: page.locator(`[data-chords="${chords}"], [data-symbol="${chords}"]`) }).first().locator('.ci-add').click();
+    const keys = () => text('#ci-notes');
     // Not innerWidth: a phone zooms out until everything fits, and then says that it does.
     const fits = () => page.evaluate((wide) => document.documentElement.scrollWidth <= wide && [...document.querySelectorAll('.tabs a')].every((x) => x.getBoundingClientRect().right <= wide), page.viewportSize().width);
-    check((await text('#ci-voicings-of')) === 'Voicings for C' && (await page.$$eval('#ci-voicings .voicing-card', (els) => els.length)) > 1, 'a C chord gets its voicings');
-    check((await symbols('#ci-next .ci-group:first-child .ci-to')).slice(0, 3).sort().join() === 'Am,F,G', `and where pop songs go from it (${await symbols('#ci-next .ci-group:first-child .ci-to')})`);
+    const inSight = (at) => page.$eval(at, (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top; });
+
+    const shapes = await page.$$eval('#ci-options [data-shape]', (els) => els.map((e) => e.dataset.shape));
+    check((await row()) === 'C' && shapes.length >= 5 && new Set(shapes).size === shapes.length, `a C chord gets its voicings (${shapes.join(', ')})`);
+    check(await inSight('#ci-kb') && await inSight('#ci-options .ci-hear'), 'the keyboard and the first voicing are in sight without scrolling');
+    const plain = await keys();
+    await page.click('#ci-options [data-shape="Big"]');
+    const big = await keys();
+    check(big !== plain && (await page.getAttribute('[data-shape="Big"]', 'aria-pressed')) === 'true', `a tap plays another one and shows its keys (${plain}, then ${big})`);
     const usual = page.viewportSize();
     for (const width of [390, 360, 320]) {
       await page.setViewportSize({ width, height: 660 });
-      await page.waitForTimeout(150);
-      check(await fits(), `the page and its five tabs fit on a phone, ${width} px wide`);
+      for (const name of ['voicings', 'next', 'passing']) {
+        await view(name);
+        await page.waitForTimeout(100);
+        check(await fits(), `${name}: the page and its five tabs fit on a phone, ${width} px wide`);
+      }
     }
     await page.setViewportSize(usual);
+    await view('next');
+    check((await symbols('#ci-options .ci-list:nth-of-type(1) .ci-hear')).slice(0, 3).sort().join() === 'Am,F,G', `where pop songs go from it (${await symbols('#ci-options .ci-list:nth-of-type(1) .ci-hear')})`);
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-phone'), fullPage: true });
-    await page.click('#ci-next .ci-to[data-symbol="Am"]');
-    check((await text('#ci-pass-of')) === 'Passing chords from C to Am' && (await ideas()).includes('G/B') && (await ideas()).includes('E7'), `passing chords to the one that is tapped (${(await ideas()).join(', ')})`);
-    await page.click('#ci-pass [data-chords="E7"]');
-    check((await page.$$eval('#ci-pass .ci-idea-more .voicing-card h4', (els) => els.map((e) => e.textContent).join(' '))) === 'C E7 Am', 'a tap opens the way with its keys');
-    await page.fill('#ci-target', 'Dm7');
-    await page.click('#ci-target-form button');
-    check((await ideas()).includes('C#dim7'), 'any other next chord can be typed');
+    await add('Am');
+    check((await row()) === 'C Am' && /Am/.test(await text('#ci-said')), 'one tap puts the next chord in the row');
+    await page.click('#ci-line .ci-plus');
+    check((await text('#ci-options h4')) === 'Passing chords from C to Am' && (await ideas()).includes('G/B') && (await ideas()).includes('E7'), `the + between two chords: passing chords (${(await ideas()).join(', ')})`);
+    await page.click('#ci-options [data-chords="E7"]');
+    await page.waitForFunction(() => document.querySelector('#ci-name').textContent === 'E7', null, { timeout: 20_000 });
+    check((await row()) === 'C Am', 'a tap lets you hear the way, and the keyboard shows each chord');
+    await page.waitForFunction(() => document.querySelector('#ci-name').textContent === 'C', null, { timeout: 20_000 });
+
+    // Any chord, from its root and its kind.
+    await page.click('#ci-change');
+    check(await page.isHidden('#ci-options'), 'changing a chord: one thing at a time');
+    await page.click('#ci-roots [data-symbol="F#"]');
+    await page.click('#ci-kinds [data-symbol="F#m7b5"]');
+    check((await row()) === 'F#m7b5 Am' && (await text('#ci-name')) === 'F♯m7♭5', `any chord can be tapped together (${await row()})`);
+    await page.click('#ci-change');
+    check(await page.isVisible('#ci-options'), 'and then the page is as before');
+
+    await page.click('.ci-type');
     await page.fill('#ci-input', 'Dm7 G7 Cmaj7 xyz');
     await page.click('#ci-form button');
-    check((await symbols('#ci-line .chart-chord')).join(' ') === 'Dm7 G7 Cmaj7' && /xyz/.test(await text('#ci-problem')) && (await text('#ci-pass-of')) === 'Passing chords from Dm7 to G7', 'several chords are a song of their own');
+    check((await row()) === 'Dm7 G7 Cmaj7' && /xyz/.test(await text('#ci-problem')) && await page.isVisible('#ci-form'), 'chords can be typed, and what is not one is named');
+    await page.fill('#ci-input', 'Dm7 G7 Cmaj7');
+    await page.click('#ci-form button');
+    check(await page.isHidden('#ci-form') && await page.isHidden('#ci-problem'), 'when all is well the form is gone');
+
     // Into the row, back, and to the band.
-    const row = async () => (await symbols('#ci-line .chart-chord')).join(' ');
-    await page.click('#ci-pass [data-chords="Am7 D7"]');
-    await page.click('#ci-pass .ci-idea-more .btn.primary');
-    check((await row()) === 'Dm7 Am7 D7 G7 Cmaj7' && (await page.inputValue('#ci-input')) === 'Dm7 Am7 D7 G7 Cmaj7' && (await page.$$eval('#ci-line .added', (els) => els.length)) === 2, `a passing chord goes into the row (${await row()})`);
+    await view('passing');
+    await add('Am7 D7');
+    check((await row()) === 'Dm7 Am7 D7 G7 Cmaj7' && (await page.$$eval('#ci-line .added', (els) => els.length)) === 2, `passing chords go into the row (${await row()})`);
+    await page.waitForFunction(() => document.querySelector('#ci-line').getBoundingClientRect().top >= 0, null, { timeout: 5000 }).catch(() => {}); // it glides there
+    check(await inSight('#ci-line'), 'and the page goes back to the row, to show it');
+    await page.click('#ci-line .chart-chord');
     await page.click('#ci-play');
     await page.waitForFunction(() => document.querySelectorAll('#ci-line .chart-chord')[1].classList.contains('sounding'), null, { timeout: 20_000 });
-    check(await page.isHidden('#ci-problem'), 'and an old complaint is gone');
-    check((await page.textContent('#ci-play')).includes('Stop'), 'the row is played, and the chord that sounds is lit');
+    check((await text('#ci-play')).includes('Stop'), 'the row is played, and the chord that sounds is lit');
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-row'), fullPage: true });
     await page.click('#ci-play');
     await page.click('#ci-undo');
     check((await row()) === 'Dm7 G7 Cmaj7' && (await page.isDisabled('#ci-undo')), 'and can be taken back');
-    await page.click('#ci-line li:last-child .chart-chord');
-    await page.fill('#ci-target', 'Fmaj7');
-    await page.click('#ci-target-form button[type="submit"]');
-    await page.click('#ci-add');
-    check((await row()) === 'Dm7 G7 Cmaj7 Fmaj7' && (await text('#ci-voicings-of')) === 'Voicings for Fmaj7', 'the next chord can be added, and it goes on from there');
-    await page.click('#ci-line li:nth-child(2) .chart-chord');
-    await page.click('#ci-pass [data-chords="Dm7 G7"], #ci-pass [data-chords="Db7"]');
-    await page.click('#ci-pass .ci-idea-more .btn.primary');
+    await page.click('#ci-line .ci-end .btn');
+    await page.click('.ci-other');
+    await page.click('#ci-roots [data-symbol^="F"]:not([data-symbol^="F#"])');
+    await page.click('#ci-kinds [data-symbol="Fmaj7"]');
+    await page.click('#ci-change');
+    check((await row()) === 'Dm7 G7 Cmaj7 Fmaj7' && (await text('#ci-name')) === 'Fmaj7', 'any next chord can be added, and it goes on from there');
+    await page.locator('#ci-line .ci-plus').nth(1).click();
+    await add('Dm7 G7').catch(() => {}); // a two-five into C, when it is among the ideas
     const made = await row();
     await page.click('#ci-band');
     await page.waitForSelector('#band:not([hidden])');
     check((await page.inputValue('#bd-input')).replace(/[| ]+/g, ' ') === made && (await page.inputValue('#bd-input')).includes(' | '), `the band gets it, passing chords in the same bar (${await page.inputValue('#bd-input')})`);
+
     // The song that is open.
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
     await page.click('#tx-example');
     await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
-    await page.click('#tx-chart .chart-chord:nth-child(3), #tx-chart li:nth-child(3) .chart-chord');
+    await page.click('#tx-chart li:nth-child(3) .chart-chord');
     await page.click('#tx-voicings .voicing-title a');
     await page.waitForSelector('#chords:not([hidden])');
-    check((await text('#ci-voicings-of')) === 'Voicings for Bm' && (await text('#ci-pass-of')) === 'Passing chords from Bm to F♯m' && (await page.$eval('#ci-song', (s) => s.selectedOptions[0].text)) === 'Canon in D', 'from a chord of the song that is open to its ideas');
-    check((await page.textContent('#ci-next .ci-group:first-child h4')) === 'In this song' && (await symbols('#ci-next .ci-group:first-child .ci-to'))[0] === 'F#m', 'with what this song does');
+    check((await text('#ci-name')) === 'Bm' && (await text('#ci-options h4')) === 'Passing chords from Bm to F♯m' && (await page.$eval('#ci-song', (s) => s.selectedOptions[0].text)) === 'Canon in D', 'from a chord of the song that is open to its passing chords');
+    const tune = await page.$$eval('#ci-options .ci-tune', (els) => els.map((e) => e.classList.contains('fits')));
+    check(tune.length > 0 && tune.join() === [...tune].sort((a, b) => b - a).join(), `those that go with its tune come first (${tune.filter(Boolean).length} of ${tune.length})`);
+    await view('next');
+    check((await text('#ci-options h4')) === 'In this song' && (await symbols('#ci-options .ci-hear'))[0] === 'F#m', 'where this song goes from there');
     await page.selectOption('#ci-song', '');
-    check((await symbols('#ci-line .chart-chord'))[0] === 'Dm7', 'and back to the chords that were typed');
+    check((await row()) === made, 'and back to my own chords');
     await page.click('#language');
     await page.setViewportSize({ width: 320, height: 660 });
+    await view('passing');
     await page.waitForTimeout(150);
-    check((await fits()) && (await text('#ci-voicings-of')) === 'Thế bấm cho Dm7', 'in Vietnamese, too, on the smallest phone');
+    check((await fits()) && /^Hợp âm lướt từ/.test(await text('#ci-options h4')), 'in Vietnamese, too, on the smallest phone');
     await page.screenshot({ path: SCREENSHOT.replace('transcribe', 'chords-vi') });
     await page.click('#language');
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -1334,7 +1375,7 @@ const PARTS = {
     const paper = (page) => page.$eval('#tx-score', (el) => Math.round(el.getBoundingClientRect().top + scrollY));
     /** What is wider than the screen, or hangs over the edge of the card it belongs to. */
     const outside = (page) => page.evaluate((wide) => [...document.querySelectorAll('main *, header *')].filter((el) => {
-      if (!el.checkVisibility() || el.closest('.kb-wrap, .tx-chart-wrap, .tx-score-paper, .ci-line, .tx-learn-parts, .visually-hidden, svg')) return false;
+      if (!el.checkVisibility() || el.closest('.kb-wrap, .tx-chart-wrap, .tx-score-paper, .ci-line, .tx-learn-parts, .ledge, .visually-hidden, svg')) return false;
       const r = el.getBoundingClientRect();
       const card = el.parentElement.closest('.card, .tx-tools, .tx-compare')?.getBoundingClientRect();
       return r.width > 1 && (r.right > wide + 1 || r.left < -1 || (card && r.right > card.right + 1));
@@ -1343,6 +1384,22 @@ const PARTS = {
     await Promise.all([song(phone), song(computer)]);
     check((await paper(computer)) < 680, `the sheet begins on the first screen of a computer (${await paper(computer)})`);
     check((await paper(phone)) < 660, `and soon on a phone (${await paper(phone)})`);
+    for (const [name, page] of [['computer', computer], ['phone', phone]]) {
+      const at = await page.evaluate(() => ['#tx-chart-wrap', '#tx-score'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top)));
+      check(at[0] < at[1] && at[0] < page.viewportSize().height / 2 + 60, `${name}: the chords stand above the sheet (${at})`);
+      const usual = page.viewportSize();
+      await page.setViewportSize({ width: usual.width, height: 420 }); // the song is short: a low window, so that there is something to scroll
+      await page.waitForTimeout(200);
+      const stays = await page.evaluate(async () => {
+        scrollTo(0, document.querySelector('#tx-score').getBoundingClientRect().top + scrollY + 60);
+        await new Promise((done) => setTimeout(done, 200));
+        const r = document.querySelector('#tx-chart .chart-chord').getBoundingClientRect();
+        return { sheet: Math.round(document.querySelector('#tx-score').getBoundingClientRect().top), chords: Math.round(r.top), onTop: Boolean(document.elementFromPoint(r.left + 20, r.top + 20)?.closest('#tx-chart')) };
+      });
+      check(stays.sheet < 0 && stays.chords >= 0 && stays.chords < 30 && stays.onTop, `${name}: and stay there while the sheet moves on (${JSON.stringify(stays)})`);
+      await page.setViewportSize(usual);
+      await page.evaluate(() => scrollTo(0, 0));
+    }
     const thumb = await phone.evaluate(() => {
       const [tabs, player] = ['.tabs', '#tx-compare'].map((q) => document.querySelector(q).getBoundingClientRect());
       const hit = [...document.querySelectorAll('.tabs a')].every((a) => { const r = a.getBoundingClientRect(); return r.height >= 44 && a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });

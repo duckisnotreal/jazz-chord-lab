@@ -27,7 +27,7 @@ They lie in `.claude/skills`; nothing of them is part of the site.
 
 ## The demo page
 
-December 2026, a page of its own among the owner's artifacts on claude.ai. ==The site has not changed.== The question to the owner is open: should the real site look like this? See [[Open]].
+December 2026, a page of its own among the owner's artifacts on claude.ai. It was the draft of the look that the site has since 31 December 2026; [[#Four materials]] is now the rule for both.
 
 - One idea carries it: a brass string divides the engraved sheet from the wave of the recording, moves with the music, can be dragged and swings with every note. Everything else is quiet.
 - The other parts can be tried, not only read: key and easy version, richer chords, a tune that waits for the finger, a chord to recognise.
@@ -45,10 +45,13 @@ The second version, after "improve the colour and design language". The first on
 | what is written | a sheet of paper that stands on a ledge |
 | the inside | felt, `#671029`: behind the menu, as the cloth over the keys at the end, as the thin line over every keyboard. Nowhere else |
 
+- On the site the tokens stand at the top of `styles.css` (`--lacquer` and the others), for both themes: the light one is a white grand, where ebony marks what is chosen. A `.ledge` lies under every sheet.
 - Answers to choose from are keys as well: the right one goes down and turns blue.
 - Text on every material is at least 7 to 1 in contrast.
 
 ### The menu as a lid
+
+Only in the demo. The five tabs of the site stay in sight; a lid could open from the name at the top left, see [[Open]].
 
 - A lacquer edge is drawn over the page. What lies behind it moves the other way by four fifths, so it seems to have been there all along; each string begins to ring when the edge passes it.
 - ==Only `transform` and `opacity`, given to the browser as finished movements (`element.animate`).== Then the movement goes on whatever the page is busy with. A timeline in script had to wait for the page.

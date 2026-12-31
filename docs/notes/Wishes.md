@@ -10,6 +10,7 @@ What the owner of [[Start|Noctave]] has asked for. These hold until they say oth
 
 - A clean piano arrangement: the chords make sense, the melody makes sense, as in the recording. Best for a piano alone.
 - ==A singer is removed completely.== The sung tune is not written for the piano, not even where the piano plays it too. It has its own sheet (*Singer*).
+- The row of chords stands above the sheet and stays there while the sheet moves on. *Download MIDI* stays in *Tools*.
 - Other instruments are ignored in the piano sheet. The bass has its own sheet; drums and guitar may follow.
 
 ## The look
@@ -17,6 +18,7 @@ What the owner of [[Start|Noctave]] has asked for. These hold until they say oth
 - A black concert grand: lacquer, brass, ivory; the light theme is a white one, where ebony marks what is chosen. Gold only for the one main button. Blue and violet are what sounds.
 - Good movement, nothing that looks generated: things move because they show the music or answer a hand. Where a device asks for less movement only the falling notes go on.
 - The phone counts as much as the PC. What matters must be seen without scrolling: "I don't see any buttons" was said once.
+- Voicings and passing chords must be easy: tap instead of type, one thing at a time, hear it before it is taken.
 - English first, with a button for Vietnamese. Under the pages: *Made by Liber*.
 
 ## Rules of the site

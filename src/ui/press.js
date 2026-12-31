@@ -4,7 +4,7 @@ import { calm } from './motion.js';
 
 const KEYS = '.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play';
 /** What is heard when it is pressed. Everything else only sinks and comes back. */
-const SOUNDS = '.chart-chord, .jz-chord, .bd-bar, .ci-to, .play, .tx-beat-pad, [data-on], [data-sounds]';
+const SOUNDS = '.chart-chord, .jz-chord, .bd-bar, .ci-hear, .play, .tx-beat-pad, [data-on], [data-sounds]';
 const RING = 620; // ms
 const SLIDE = 300;
 const GLIDE = 'cubic-bezier(0.22, 1, 0.36, 1)';
