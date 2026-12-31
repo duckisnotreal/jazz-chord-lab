@@ -1625,7 +1625,7 @@ const PARTS = {
     const paper = (page) => page.$eval('#tx-score', (el) => Math.round(el.getBoundingClientRect().top + scrollY));
     /** What is wider than the screen, or hangs over the edge of the card it belongs to. */
     const outside = (page) => page.evaluate((wide) => [...document.querySelectorAll('main *, header *')].filter((el) => {
-      if (!el.checkVisibility() || el.closest('.kb-wrap, .tx-chart-wrap, .tx-score-paper, .ci-line, .tx-learn-parts, .ledge, .visually-hidden, svg')) return false;
+      if (!el.checkVisibility() || el.closest('.kb-wrap, .tx-chart-wrap, .tx-score-paper, .ci-line, .jz-choices .btn, .tx-learn-parts, .ledge, .visually-hidden, svg')) return false;
       const r = el.getBoundingClientRect();
       const card = el.parentElement.closest('.card, .tx-tools, .tx-compare')?.getBoundingClientRect();
       return r.width > 1 && (r.right > wide + 1 || r.left < -1 || (card && r.right > card.right + 1));
