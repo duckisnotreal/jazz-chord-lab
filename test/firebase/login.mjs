@@ -373,7 +373,7 @@ const PARTS = {
     // A quick press, before the page knows who this is: the window stays open, and shows the account.
     const later = async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); };
     await other.context().route(/\/vendor\/firebase\//, later);
-    await other.reload();
+    await other.reload({ waitUntil: 'domcontentloaded' });
     await other.click('#ac-open');
     check((await text(other, '#ac-title')) !== 'Your account', 'pressed before the page knows who this is');
     await left(other, '4 free songs left');
