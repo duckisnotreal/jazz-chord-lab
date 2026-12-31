@@ -68,7 +68,7 @@ export function initAccount($, account) {
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
   let entering = false; // the window is open to log in
-  let early = false; // it was opened before the page knew who this is
+  let early = false; // it was opened while the page still asked who this is
   let next = null; // what to go on with once someone is logged in
   let pressed = false; // a press began beside the window
   let unsent = false; // the mail with the link did not go out
