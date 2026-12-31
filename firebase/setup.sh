@@ -78,7 +78,8 @@ list_accounts() {
   while :; do
     page=$(google "$IDENTITY/v1/projects/$project/accounts:batchGet?maxResults=${PAGE:-400}${next:+&nextPageToken=$next}") || return 1
     pick "JSON.stringify({ writes: (r.users ?? []).filter((u) => u.email && u.emailVerified).map((u) => ({ update: { name: '$documents/accounts/' + u.localId,
-      fields: { email: { stringValue: u.email.toLowerCase() }, at: { timestampValue: new Date(Number(u.lastLoginAt ?? u.createdAt ?? 0)).toISOString() } } } })) })" <<< "$page" > accounts.json || return 1
+      fields: { email: { stringValue: u.email.toLowerCase() }, at: { timestampValue: new Date(Number(u.lastLoginAt ?? u.createdAt ?? 0)).toISOString() },
+        joined: { timestampValue: new Date(Number(u.createdAt ?? u.lastLoginAt ?? 0)).toISOString() } } } })) })" <<< "$page" > accounts.json || return 1
     listed=$((listed + $(pick 'r.writes.length' < accounts.json)))
     if ! grep -qF '"writes":[]' accounts.json; then google "$DATABASE/v1/$documents:commit" -d @accounts.json > /dev/null || return 1; fi
     rm -f accounts.json

@@ -20,6 +20,11 @@ tags: [noctave, todo]
 - [ ] Key by key with the microphone and a real piano
 - [ ] The new look, the lid menu, the eclipse, the gliding notes and the exact version on a real iPhone
 
+## Admin panel
+
+- [ ] The owner has to run the line for the new rules once; until then some numbers are a dash
+- [ ] Sheets made each day: needs an index in the database, left out for now
+
 ## Before it is made known
 
 - [ ] A page about privacy and terms: needs decisions of the owner

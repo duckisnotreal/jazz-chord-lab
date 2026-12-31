@@ -36,10 +36,11 @@ export function initGift($, account, { turnTo, withService, say }) {
     draw();
   };
 
-  ui.open.addEventListener('click', () => {
+  const show = () => {
     again();
     turnTo(view);
-  });
+  };
+  ui.open.addEventListener('click', show);
   ui.form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const { to, songs, problem } = readGift(ui.who.value, ui.many.value);
@@ -65,4 +66,13 @@ export function initGift($, account, { turnTo, withService, say }) {
     again();
     ui.who.focus();
   });
+
+  return {
+    /** The page with this address in it. @param {string} email */
+    giveTo(email) {
+      ui.who.value = email;
+      show();
+      ui.many.focus();
+    },
+  };
 }

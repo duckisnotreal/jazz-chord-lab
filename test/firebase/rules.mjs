@@ -146,10 +146,36 @@ const newcomer = (email = `${randomUUID()}@example.com`, verified = true) => {
   check((await list(admin.who, own.email)).body.filter((x) => x.document).length === 1, 'the admin finds the account by it');
   check(!(await list(b.who, own.email)).ok && !(await list(a.who, own.email)).ok && !(await read(b.who, `accounts/${a.uid}`)).ok && !(await read(null, `accounts/${a.uid}`)).ok, 'and nobody else');
   check(!(await commit(a.who, [{ delete: `${ROOT}/accounts/${a.uid}` }])), 'it stays');
+  // With the day the account was made
+  check(await commit(a.who, [put(`accounts/${a.uid}`, { ...own, joined: new Date(Date.now() - 864e5) })]), 'with the day it was made');
+  check(!(await commit(a.who, [put(`accounts/${a.uid}`, { ...own, joined: new Date(Date.now() + 864e5) })])) && !(await commit(a.who, [put(`accounts/${a.uid}`, { ...own, joined: 'long ago' })])), 'not a day to come, nor anything but a day');
   // A present, as the page writes it
   const present = (who, id) => commit(who, [put(`payments/gift-${id}`, { uid: a.uid, email: own.email, songs: 12, price: 0 }), { update: { name: `${ROOT}/bought/${a.uid}`, fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'songs', increment: { integerValue: '12' } }] }]);
   check(!(await present(a.who, 'x')) && !(await present(b.who, 'x')), 'nobody makes a present to oneself or to others');
   check(await present(admin.who, 'x') && (await read(a.who, `bought/${a.uid}`)).body.fields.songs.integerValue === '12', 'only the admin does');
+}
+// The admin panel: the counts of everybody, for the admin only. Songs and sheets stay closed for the admin, too.
+{
+  const admin = newcomer('admin@example.com');
+  const a = newcomer();
+  const id = hash(randomUUID());
+  check(await commit(a.who, song({ uid: a.uid, device: randomUUID(), id })), 'somebody makes a sheet');
+  check(await commit(a.who, [put(`people/${a.uid}/cards/${id}`, { name: 'My song' })]), 'and keeps it');
+  const from = (name) => ({ from: [{ collectionId: name }] });
+  const count = (who, name) => call(`${ROOT}:runAggregationQuery`, who, { structuredAggregationQuery: { structuredQuery: from(name), aggregations: [{ alias: 'n', count: {} }] } });
+  const sum = (who, name) => call(`${ROOT}:runAggregationQuery`, who, { structuredAggregationQuery: { structuredQuery: from(name), aggregations: [{ alias: 'n', sum: { field: { fieldPath: 'used' } } }] } });
+  const strangers = [['another person', a.who], ['nobody', null], ['an admin whose address is not confirmed', newcomer('admin@example.com', false).who], ['an address that only looks like it', newcomer('admin@example.com.evil.org').who]];
+  for (const name of ['accounts', 'people', 'bought', 'payments', 'orders']) {
+    check((await count(admin.who, name)).ok && (await call(`${ROOT}:runQuery`, admin.who, { structuredQuery: from(name) })).ok, `the admin counts and lists ${name}`);
+    for (const [who, token] of strangers) check((await count(token, name)).status === 403 && (await call(`${ROOT}:runQuery`, token, { structuredQuery: from(name) })).status === 403, `${who} does not: ${name}`);
+  }
+  for (const name of ['people', 'bought']) {
+    check((await sum(admin.who, name)).ok, `the admin adds up ${name}`);
+    for (const [who, token] of strangers) check((await sum(token, name)).status === 403, `${who} does not: ${name}`);
+  }
+  check((await read(admin.who, `people/${a.uid}`)).ok, 'the admin sees how many songs somebody has used');
+  for (const path of [`people/${a.uid}/cards/${id}`, `people/${a.uid}/cards`, `people/${a.uid}/sheets/${id}`, `people/${a.uid}/sheets`, `people/${a.uid}/songs/${id}`, `people/${a.uid}/songs`]) check((await read(admin.who, path)).status === 403, `but not ${path.split('/').slice(2).join(' ').replace(id, 'one')}`);
+  check(!(await commit(admin.who, [put(`people/${a.uid}`, { used: 0 })])), 'and cannot change the count');
 }
 // Songs that are paid for
 const PACK = { songs: 2, price: 10000 };

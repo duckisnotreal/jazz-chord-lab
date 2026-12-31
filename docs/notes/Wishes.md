@@ -23,5 +23,5 @@ What the owner of [[Start|Noctave]] has asked for. These hold until they say oth
 
 ## Rules of the site
 
-- 4 songs are free for each account, device and network in 30 days; 2 more cost 10,000 ₫ (VietQR, SePay). The admin has no limit and can give songs away.
+- 4 songs are free for each account, device and network in 30 days; 2 more cost 10,000 ₫ (VietQR, SePay). The admin has no limit, can give songs away, and has a panel with the number of people and sheets. It never shows what somebody made.
 - Improve it without asking each time, publish what has passed all tests, and tell plainly what changed.
