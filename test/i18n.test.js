@@ -18,7 +18,7 @@ const wordless = (t) => !/[a-z]{3}/i.test(t.replace(/\b[A-G][#b]?(m|maj|dim|sus|
 const decode = (t) => t.replace(/&nbsp;/g, ' ').replace(/&ndash;/g, '–').replace(/&mdash;/g, '—').replace(/&#9654;/g, '▶').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
 test('Vietnamese: every text of the page itself', () => {
-  const body = read('../index.html').replace(/^[\s\S]*<body>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<button id="language"[\s\S]*?<\/button>/, '').replace(/<h1>.*?<\/h1>/, '');
+  const body = read('../index.html').replace(/^[\s\S]*<body>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<button id="language"[\s\S]*?<\/button>/, '').replace(/<button[^>]*translate="no"[\s\S]*?<\/button>/g, '').replace(/<h1>.*?<\/h1>/, '');
   const texts = body.split(/<[^>]*>/).map(decode);
   const attributes = [...body.matchAll(/(?:aria-label|placeholder|title|data-empty)="([^"]*)"/g)].map((m) => decode(m[1]));
   assert.deepEqual(missing([...texts, ...attributes].filter((t) => t && !wordless(t))), []);

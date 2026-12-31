@@ -14,6 +14,7 @@ import { deviceStore } from './library/store.js';
 import { initMotion } from './ui/motion.js';
 import { initPress, slide } from './ui/press.js';
 import { initTheme } from './ui/theme.js';
+import { initLid } from './ui/lid.js';
 import { within } from './hear/download.js';
 
 const TABS = ['transcribe', 'chords', 'jazzier', 'band', 'ear'];
@@ -61,6 +62,7 @@ if (typeof window !== 'undefined') {
   initMotion(document.getElementById('motion'), /** @type {any} */ (document.getElementById('motion-switch')));
   initTheme(/** @type {any} */ (document.getElementById('theme')));
   initPress(document);
+  initLid(/** @type {any} */ (document.getElementById('menu')), /** @type {any} */ (document.getElementById('lid')));
   window.addEventListener('hashchange', route);
   route();
   let account = OPEN;

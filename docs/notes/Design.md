@@ -51,11 +51,13 @@ The second version, after "improve the colour and design language". The first on
 
 ### The menu as a lid
 
-Only in the demo. The five tabs of the site stay in sight; a lid could open from the name at the top left, see [[Open]].
+On the site it opens from the name at the top left (`src/ui/lid.js`); the five tabs stay in sight. It makes no sound there: only the strings are seen to ring.
 
 - A lacquer edge is drawn over the page. What lies behind it moves the other way by four fifths, so it seems to have been there all along; each string begins to ring when the edge passes it.
 - ==Only `transform` and `opacity`, given to the browser as finished movements (`element.animate`).== Then the movement goes on whatever the page is busy with. A timeline in script had to wait for the page.
 - Start two pictures after `showModal()`, start the sound when the lid is down, and never lock the page with `overflow: hidden`: that lays the whole page out again. Hold back `wheel` and `touchmove` instead.
 - A second press turns it round from where it is: read the place, begin the new movement there, cancel the old one.
 - A link jumps the page while it is still covered, then the lid goes up.
-- Measured on a phone slowed down four times. Longest wait between two pictures, from the press to the end: opening 83 to 100 ms before, 50 to 67 ms now; closing 67 to 117 ms before, 50 ms now. What is left lies before the lid starts; while it moves no picture is lost (17 ms). Not tried on a real phone yet.
+- Measured on a phone slowed down four times. Longest wait between two pictures, from the press to the end: opening 83 to 100 ms before, 50 to 67 ms now; closing 67 to 117 ms before, 50 ms now. What is left lies before the lid starts; while it moves no picture is lost (17 ms). On the site, same slow phone: 50 ms the first time, then 17 ms. Not tried on a real phone yet.
+- The name in the lid stands exactly where the name on the page stands, so it seems to stay while the lid comes down. A small pin sits on the string of the page one is on.
+- The header has little room on phones: with the mark next to the name it is measured on one line from 320 px, in both languages. Vietnamese needs more room, so the logo goes first.
