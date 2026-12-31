@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWaiter, handsIn, handsOf, partsOf, roundOf, stepsOf } from '../src/practice/parts.js';
-import { comingKeys, countOf, inSight } from '../src/practice/fall.js';
+import { comingKeys, countOf, inSight, keysFor } from '../src/practice/fall.js';
 import { learnedOf } from '../src/practice/learned.js';
 import { joined, pathOf } from '../src/practice/path.js';
 import { pressed } from '../src/practice/midi-in.js';
@@ -122,4 +122,23 @@ test('pressed: only a key that goes down', () => {
   assert.equal(pressed([0x80, 60, 64]), null);
   assert.equal(pressed([0xb0, 64, 127]), null, 'the pedal');
   assert.equal(pressed([0xfe]), null);
+});
+
+test('keysFor: whole octaves where there is room, on a phone only the keys that are needed', () => {
+  const whites = ({ low, high }) => Array.from({ length: high - low + 1 }, (_, i) => low + i).filter((m) => ![1, 3, 6, 8, 10].includes(m % 12)).length;
+  assert.deepEqual(keysFor([45, 64, 69, 72], 1072), { low: 36, high: 84 });
+  assert.deepEqual(keysFor([45, 64, 69, 72], 398), { low: 41, high: 76 }); // F2 to E5: 21 white keys instead of 29
+  assert.equal(whites(keysFor([45, 64, 69, 72], 398)), 21);
+  assert.deepEqual(keysFor([], 398), { low: 60, high: 84 }, 'nothing to play: two octaves from middle C');
+  for (let least = 21; least <= 108; least++) {
+    for (let most = least; most <= 108; most++) {
+      for (const room of [0, 288, 398, 1072]) {
+        const { low, high } = keysFor([most, least], room);
+        const what = `${least} to ${most} in ${room} px: ${low} to ${high}`;
+        assert.ok(low <= least && high >= most && low >= 21 && high <= 108, what);
+        assert.ok(![1, 3, 6, 8, 10].includes(low % 12) && ![1, 3, 6, 8, 10].includes(high % 12), `${what} ends with white keys`);
+        assert.ok(whites({ low, high }) >= 14, what);
+      }
+    }
+  }
 });

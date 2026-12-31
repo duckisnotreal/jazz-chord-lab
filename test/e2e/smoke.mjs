@@ -1001,6 +1001,46 @@ const PARTS = {
   },
 
   /** Learning a piece: parts, one hand, slowly and faster, key by key with a digital piano, and what is learned stays learned. */
+  async falling({ base, open, check }) {
+    const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined } });
+    // The example with its left hand an octave lower: nearly five octaves, more keys than a phone has room for.
+    await page.route('**/canon.json*', async (route) => {
+      const song = await (await route.fetch()).json();
+      for (const x of song.notes) if (x.midi < 55) x.midi -= 12;
+      await route.fulfill({ json: song });
+    });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden]) .tx-input');
+    await page.click('#tx-example');
+    await page.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: TIMEOUT });
+    await page.click('#tx-learn-bar');
+    await page.click('#tx-learn label:has([value="steps"])');
+    // Each note falls onto its own key: the picture above the keys is exactly as wide as they are, and it lies on them.
+    const landed = () => page.evaluate(() => {
+      const [c, keys, box] = ['.fall', '#tx-learn-keys .kb', '#tx-learn-keys'].map((q) => document.querySelector(q));
+      const [a, k] = [c, keys].map((e) => e.getBoundingClientRect());
+      const { data } = c.getContext('2d').getImageData(0, c.height - Math.round((3 * c.width) / a.width), c.width, 1); // 3 px up: below the names of the notes
+      const lies = (key) => {
+        const r = key.getBoundingClientRect();
+        return [0.22, 0.78].every((part) => {
+          const i = 4 * Math.round(((r.left + r.width * part - a.left) / a.width) * c.width);
+          return data[i + 3] > 200 && data[i + 2] > 150;
+        });
+      };
+      return { apart: Math.max(Math.abs(a.left - k.left), Math.abs(a.right - k.right)), all: keys.querySelector('.key.on') !== null && [...keys.querySelectorAll('.key.on')].every(lies), whites: keys.querySelectorAll('.white').length, scrolls: box.scrollWidth > box.clientWidth };
+    });
+    const { height } = page.viewportSize();
+    for (const width of [390, 430, 320, 1200]) {
+      await page.setViewportSize({ width, height });
+      for (const [i, hand] of ['right', 'left', 'both'].entries()) {
+        await page.click(`#tx-learn-path li:nth-child(${i + 1}) button`);
+        await page.click('#tx-learn-next');
+        await page.waitForTimeout(450); // the notes glide to their place
+        const at = await landed();
+        check(at.apart < 0.5 && at.all, `each note falls onto its own key (${width} px, ${hand}, ${at.whites} white keys, ${at.scrolls ? 'to scroll' : 'all in sight'})`);
+      }
+    }
+  },
   async learning({ base, open, check }) {
     const page = await open({ context: { ...devices['iPhone 13'], defaultBrowserType: undefined }, args: ['--autoplay-policy=no-user-gesture-required'] });
     await page.addInitScript(() => {
@@ -1399,6 +1439,9 @@ const PARTS = {
     await page.click('#tx-learn-ear');
     await page.waitForSelector('#tx-learn-ear[data-state="on"]', { timeout: MINUTE });
     check((await page.innerText('#tx-learn-ear')).trim() === 'Listening', 'the microphone is on, and the page says so');
+    const inks = () => page.evaluate(() => ['#tx-learn-ear', '#tx-learn-parts [aria-current]'].map((q) => getComputedStyle(document.querySelector(q)).color).join(' / '));
+    await page.waitForFunction(() => document.querySelector('#tx-learn-ear').getAnimations().length === 0);
+    check(new Set((await inks()).split(' / ')).size === 1, `and it can be read: dark on the ivory key, like the chosen part (${await inks()})`);
     const press = async (midis, wait = 1200) => {
       const began = Date.now();
       const before = await said();

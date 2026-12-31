@@ -9,7 +9,7 @@ import { noteName, prettySymbol } from '../music/theory.js';
 import { learnedOf } from '../practice/learned.js';
 import { canConnect, connectPiano } from '../practice/midi-in.js';
 import { createFollower } from '../practice/by-ear.js';
-import { comingKeys } from '../practice/fall.js';
+import { comingKeys, keysFor } from '../practice/fall.js';
 import { EAR_SR, createKeyEar } from '../practice/key-ear.js';
 import { createWaiter, handsIn, handsOf, partsOf, roundOf, stepsOf } from '../practice/parts.js';
 import { joined, pathOf } from '../practice/path.js';
@@ -195,7 +195,7 @@ export function createPractice($, { stage, pause, mark, light }) {
     }
     mark(barAt(step.at), true);
     keyboard.highlight(step.keys);
-    ui.say.textContent = `Keys: ${step.keys.map((k) => prettySymbol(noteName(k.midi, key))).join(' ')}`;
+    ui.say.textContent = `Keys: ${[...step.keys].sort((a, b) => a.midi - b.midi).map((k) => prettySymbol(noteName(k.midi, key))).join(' ')}`;
   };
   const beginSteps = () => {
     waiter = createWaiter(stepsOf(sheet, now(), hands()));
@@ -311,13 +311,11 @@ export function createPractice($, { stage, pause, mark, light }) {
     else invite();
     paint();
   };
-  /** The keys that this needs, in whole octaves: fewer keys are larger keys. */
+  /** The keys that this needs. */
   let range = '';
   const keys = () => {
     const midis = roundOf(sheet, now(), { hands: hands(), speed: 1 }).show.map((x) => x.midi);
-    if (!midis.length) midis.push(60);
-    const low = Math.max(21, 12 * Math.floor(Math.min(...midis) / 12));
-    const high = Math.min(108, Math.max(low + 24, 12 * Math.floor(Math.max(...midis) / 12) + 12));
+    const { low, high } = keysFor(midis, ui.keys.clientWidth);
     keyboard?.clear();
     if (range === `${low} ${high}` && fall) return;
     range = `${low} ${high}`;
