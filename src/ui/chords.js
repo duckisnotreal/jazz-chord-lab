@@ -100,7 +100,11 @@ export function initChords(root, library) {
     }
     show(steps[0].symbol, steps[0].hands);
     const begun = await piano.playSequence(steps.map((x) => all(x.hands)), BEAT).catch(() => false);
-    if (turn !== state.turn || !begun) return;
+    if (turn !== state.turn) return;
+    if (!begun) { // no sound on this device just now: the button must not go on saying Stop
+      quiet();
+      return rest();
+    }
     steps.forEach((_, i) => state.timers.push(setTimeout(() => step(i), i * BEAT * 1000)));
     state.timers.push(setTimeout(() => {
       quiet();
