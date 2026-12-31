@@ -86,3 +86,4 @@ In the same order as the Chords page since 31 December 2026: what it is about, t
 - **Play and the players stay in sight** in a long song (sticky, only if the window is at least 34rem high); the bar that sounds is brought between them and the keys below.
 - Tempo goes in steps of 5, to round numbers; the number itself can still be typed.
 - Loudness and the score are folded away. The files are not: "wheres my download midi" was asked once already.
+- A sheet that is kept in another key is played in that key here and on the Chords page (`by` beside `arr` in the library). Before 31 December both took the key of the recording.

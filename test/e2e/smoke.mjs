@@ -2116,6 +2116,22 @@ const PARTS = {
     const tempo = (xml) => Number(/<per-minute>([\d.]+)/.exec(xml)?.[1] ?? /tempo="([\d.]+)/.exec(xml)?.[1]);
     check(Math.abs(2 * tempo(slower) - tempo(before)) <= 2, `half as fast (${tempo(before)} -> ${tempo(slower)})`);
 
+    // Chosen on the Chords and Band pages while it is closed, then opened here: they still say which song it is.
+    await page.tap('#tx-new');
+    const lists = { band: '#bd-song', chords: '#ci-song' };
+    for (const [tab, list] of Object.entries(lists)) {
+      await page.evaluate((to) => (location.hash = `#${to}`), tab);
+      await page.waitForSelector(`#${tab}:not([hidden])`);
+      await page.selectOption(list, { label: 'Rời Em' });
+    }
+    await page.waitForFunction(() => !document.querySelector('#bd-lead-field').hidden, null, { timeout: 20_000 });
+    const [bars, line] = await page.evaluate(() => ['#bd-bars', '#ci-line'].map((x) => document.querySelector(x).textContent));
+    await page.evaluate(() => (location.hash = '#transcribe'));
+    await page.tap('.lib-open');
+    await finished();
+    const now = await page.evaluate(() => ['#bd-song', '#ci-song', '#bd-bars', '#ci-line'].map((x) => document.querySelector(x).value ?? document.querySelector(x).textContent));
+    check(now.join() === ['open', 'open', bars, line].join(), `Band and Chords know the song by its name, closed or open (${now.map((x) => x.slice(0, 30)).join(' / ')}; before ${[bars, line].map((x) => x.slice(0, 30)).join(' / ')})`);
+
     // The same recording once more: no second entry, and it keeps its name.
     await page.tap('#tx-new');
     await page.setInputFiles('#tx-file', file);

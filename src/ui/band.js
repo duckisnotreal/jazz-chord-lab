@@ -1,5 +1,6 @@
 // Band tab (browser): chords or a song in, a small jazz band out. Hear it, switch players
 // off and play along, take the full score with you.
+import { transpose } from '../arrange/transpose.js';
 import { songForBand } from '../band/from-song.js';
 import { arrangeBand, arrangeRounds, layOut, PLAYERS, STYLES } from '../band/parts.js';
 import { readBars } from '../band/read-bars.js';
@@ -349,7 +350,7 @@ export function initBand(root, library) {
 
   // --- Songs, and chords from the other tabs ---------------------------------------
   const drawSongs = () => {
-    const chosen = ui.song.value;
+    const chosen = there?.song && ui.song.value === there.song ? OPEN : ui.song.value; // a kept sheet that has been opened
     ui.song.replaceChildren(
       new Option('My own chords', TYPED),
       ...(there ? [new Option(there.title || 'Your recording', OPEN)] : []),
@@ -396,8 +397,8 @@ export function initBand(root, library) {
     };
     if (id === OPEN) return show(there?.arr, there?.title, there?.song);
     try {
-      const { arr } = await library.open(id);
-      if (run === asked) show(arr, cards.find((card) => card.id === id)?.name, id);
+      const { arr, by } = await library.open(id);
+      if (run === asked) show(transpose(arr, by), cards.find((card) => card.id === id)?.name, id);
     } catch {
       if (run !== asked) return;
       back();
@@ -414,7 +415,7 @@ export function initBand(root, library) {
     const was = ui.song.value === OPEN;
     there = /** @type {CustomEvent} */ (e).detail;
     drawSongs();
-    if (was) chooseSong(there ? OPEN : TYPED);
+    if (was || ui.song.value === OPEN) chooseSong(there ? OPEN : TYPED);
   });
   window.addEventListener('band:chords', (e) => {
     const { text } = /** @type {CustomEvent} */ (e).detail;
