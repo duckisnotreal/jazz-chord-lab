@@ -22,14 +22,32 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm install --no-save --no-package-lock --no-fund --no-audit firebase-tools@14 playwright
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --no-save --no-package-lock --no-fund --no-audit firebase-tools@14
       - name: The rules
         working-directory: firebase
         run: npx firebase emulators:exec --config firebase.json --project demo-noctave --only firestore "node ../test/firebase/rules.mjs"
       - name: The list of the accounts
         working-directory: firebase
         run: npx firebase emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/people.mjs"
-      - name: The admin panel in a browser
+
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [mail, google blocked, window line, network admin, panel, sheets, pay] # as in scripts/check-all.sh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --no-save --no-package-lock --no-fund --no-audit firebase-tools@14 playwright
+      - run: npx playwright install --with-deps chromium
+      - name: In a browser
         working-directory: firebase
-        run: npx firebase emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/login.mjs panel"
+        run: npx firebase emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/login.mjs ${{ matrix.parts }}"
