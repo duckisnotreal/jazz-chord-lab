@@ -328,12 +328,12 @@ export function initBand(root, library) {
   });
   ui.input.addEventListener('input', () => {
     if (!ui.input.value.trim()) state.title = ''; // room for another song
+    songs.typed(); // no sheet that is on its way takes it over
     if (!state.sent) return;
     // Edited chords are a new song: the melody no longer fits.
     state.sent = null;
     state.of = '';
     state.ownTempo = false;
-    songs.typed();
   });
 
   // --- Songs, and chords from the other tabs ---------------------------------------

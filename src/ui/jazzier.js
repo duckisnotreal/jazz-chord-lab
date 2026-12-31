@@ -239,12 +239,12 @@ export function initJazzier(root, library) {
     drawStage();
     drawChoices();
   };
-  /** Other chords. A pick stays with its chord when more is typed after it. @param {Chord[]} chords */
-  const use = (chords) => {
+  /** Other chords. A pick stays with its chord when more is typed after it, but not in another song. @param {Chord[]} chords @param {boolean} another */
+  const use = (chords, another) => {
     const same = chords.map((c) => c.symbol).join(' ') === state.chords.map((c) => c.symbol).join(' ');
     state.chords = chords;
     if (!same) {
-      for (const [k, pick] of state.mine) if (chords[parseInt(k, 10)]?.symbol !== pick.from) state.mine.delete(k);
+      for (const [k, pick] of state.mine) if (another || chords[parseInt(k, 10)]?.symbol !== pick.from) state.mine.delete(k);
       state.out.clear();
       state.steps = [];
       state.at = 0;
@@ -261,7 +261,7 @@ export function initJazzier(root, library) {
     ui.lost.textContent = text;
     ui.lost.hidden = !text;
   };
-  const read = () => {
+  const read = (another = false) => {
     const { chords, unknown } = readChords(ui.input.value);
     const names = unknown.slice(0, 5).join(', ');
     ui.problem.textContent = unknown.length
@@ -270,7 +270,7 @@ export function initJazzier(root, library) {
     ui.problem.hidden = !ui.problem.textContent;
     ui.input.setAttribute('aria-invalid', String(!chords.length || unknown.length > 0));
     showForm(Boolean(ui.problem.textContent));
-    use(chords);
+    use(chords, another);
   };
   /** Chords from a song or from another tab. @param {{symbol:string, over?:any[], tune?:any[]}[]} line @param {any} [own] their key */
   const take = (line, own = null) => {
@@ -282,14 +282,14 @@ export function initJazzier(root, library) {
     ui.problem.hidden = true;
     ui.input.removeAttribute('aria-invalid');
     showForm(false);
-    use(chords);
+    use(chords, true);
     return true;
   };
   const back = () => {
     Object.assign(state, { own: null, sent: false });
     ui.key.value = '';
     ui.input.value = state.typed;
-    read();
+    read(true);
   };
 
   ui.change.addEventListener('click', () => {
@@ -299,7 +299,6 @@ export function initJazzier(root, library) {
   ui.form.addEventListener('submit', (e) => {
     e.preventDefault();
     ui.input.blur(); // puts the phone's keyboard away
-    songs.stop();
     say('');
     if (state.sent) showForm(false);
     else read();
@@ -309,12 +308,12 @@ export function initJazzier(root, library) {
     e.preventDefault();
     ui.form.requestSubmit();
   });
-  // Edited chords are a new row: the key and the tune of the song no longer fit.
+  // Edited chords are a new row: the key and the tune of the song no longer fit, and no sheet that is on its way takes it over.
   ui.input.addEventListener('input', () => {
+    songs.typed();
     if (!state.sent) return;
     Object.assign(state, { own: null, sent: false });
     ui.key.value = '';
-    songs.typed();
   });
   ui.key.addEventListener('change', suggest);
   ui.passing.addEventListener('change', () => {

@@ -667,6 +667,25 @@ const PARTS = {
     check(/tune/.test(await jz.textContent('#jz-hint')), 'and the page says so');
     await jz.click('.jz-choices .btn[data-symbol="Cmaj9"]');
     check(/rubs against the tune/.test(await jz.textContent('#jz-why')), 'one that rubs against it can still be chosen, and is told');
+    await song(['C', 'G']);
+    check((await jzChords()) === 'C69 G13', 'a choice does not stay for another song');
+    // A kept sheet can take a moment to come.
+    const late = (typing) => jz.evaluate(async (types) => {
+      const { songList } = await import(new URL('src/ui/songs.js', document.baseURI).href);
+      const select = document.createElement('select');
+      const shown = [];
+      let tell, come;
+      const library = { watch: (f) => (tell = f), open: () => new Promise((r) => (come = r)) };
+      const songs = songList(select, library, { begin() {}, show: ({ title }) => shown.push(title), back() {}, say() {} });
+      tell([{ id: 'a', name: 'Kept' }]);
+      const done = songs.choose('a');
+      if (types) songs.typed();
+      come({ arr: { chords: [], melody: [], key: { tonic: 0, mode: 'major' } }, by: 0 });
+      await done;
+      return `${select.value} ${shown}`;
+    }, typing);
+    check((await late(false)) === 'a Kept', 'a kept sheet that comes late is shown');
+    check((await late(true)) === ' ', 'but not over chords that were typed in the meantime');
     await jz.selectOption('#jz-song', { label: 'My own chords' });
     check((await jzChords()) === 'Dm9 G13' && !/tune/.test(await jz.textContent('#jz-hint')), 'back to my own chords');
   },
