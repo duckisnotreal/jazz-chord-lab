@@ -20,7 +20,7 @@ together() {
 if [ "${1:-}" = login ]; then
   tools="${FIREBASE_TOOLS:-${TMPDIR:-/tmp}/noctave-firebase-tools}"
   [ -x "$tools/node_modules/.bin/firebase" ] || npm install --silent --no-fund --no-audit --prefix "$tools" firebase-tools@14 > /dev/null
-  for group in mail 'google blocked' 'window line' 'network admin' sheets pay; do
+  for group in mail 'google blocked' 'window line' 'network admin' panel sheets pay; do
     wanted=$((wanted + $(wc -w <<< "$group")))
     (cd firebase && timeout 600 "$tools/node_modules/.bin/firebase" emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/login.mjs $group") > "$OUT/login-${group%% *}.txt" 2>&1
   done

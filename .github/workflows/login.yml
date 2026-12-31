@@ -1,0 +1,53 @@
+name: Who may see and do what
+
+# The rules of the database, on Google's own simulators, before a change of them is published.
+on:
+  pull_request:
+    paths: [firebase/**, src/account/**, src/ui/admin.js, test/firebase/**, .github/workflows/login.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --no-save --no-package-lock --no-fund --no-audit firebase-tools@14
+      - name: The rules
+        working-directory: firebase
+        run: npx firebase emulators:exec --config firebase.json --project demo-noctave --only firestore "node ../test/firebase/rules.mjs"
+      - name: The list of the accounts
+        working-directory: firebase
+        run: npx firebase emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/people.mjs"
+
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [mail, google blocked, window line, network admin, panel, sheets, pay] # as in scripts/check-all.sh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --no-save --no-package-lock --no-fund --no-audit firebase-tools@14 playwright
+      - run: npx playwright install --with-deps chromium
+      - name: In a browser
+        working-directory: firebase
+        run: npx firebase emulators:exec --config firebase.json --project demo-noctave "node ../test/firebase/login.mjs ${{ matrix.parts }}"

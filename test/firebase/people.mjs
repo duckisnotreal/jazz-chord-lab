@@ -16,4 +16,5 @@ const { documents = [] } = await (await fetch(`${D}/v1/projects/${P}/databases/(
 const mails = documents.map((d) => d.fields.email.stringValue).sort();
 console.log(mails, documents[0].fields.at);
 assert.deepEqual(mails, ["o'hara@example.com", 'old.friend@example.com']);
+assert.ok(documents.every((d) => Math.abs(Date.parse(d.fields.joined.timestampValue) - Date.now()) < 600_000), 'with the day the account was made');
 console.log('list: right');
