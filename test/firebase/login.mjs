@@ -370,6 +370,16 @@ const PARTS = {
     await other.waitForSelector('#ac-note.problem:not([hidden])', { timeout: 20_000 });
     check(await other.isHidden('#admin'), 'also when the button is made to appear');
 
+    // A quick press, before the page knows how many songs are left: the window stays open, and shows the account.
+    const later = async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); };
+    await other.context().route('http://127.0.0.1:8080/**', later);
+    await other.reload();
+    await other.click('#ac-open');
+    check((await text(other, '#ac-title')) !== 'Your account', 'pressed while the page still asks');
+    await left(other, '4 free songs left');
+    check((await other.isVisible('#ac-leave')) && (await text(other, '#ac-title')) === 'Your account', 'the window stays open, with the account');
+    await other.context().unroute('http://127.0.0.1:8080/**', later);
+
     const page = await device({ phone: true, network: '198.51.100.32' });
     await left(page, 'Log in first. 4 songs are free.');
     await join1(page, 'admin@example.com');

@@ -43,6 +43,7 @@ import { playedMidi, toMidi } from '../export/midi.js';
 import { toMusicXML } from '../export/musicxml.js';
 import { LINES, lineToMidi, lineToMusicXML } from '../export/line-sheet.js';
 import { linePart, moveLine } from '../arrange/line-part.js';
+import { songBelow } from './keys-below.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
@@ -1081,7 +1082,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     const span = spanAt(t);
     if (span !== state.heroSpan) setHero(span, { showNotes: false });
     markSounding(span);
-    keyboard.highlight(written ?? heard().filter((x) => x.start <= t && t < x.end));
+    const now = written ?? heard().filter((x) => x.start <= t && t < x.end);
+    keyboard.highlight(now);
+    songBelow(compare.playing ? now : []);
   }
 
   // Only with a mouse: iPhones grey out MP3 files when asked for audio and video.

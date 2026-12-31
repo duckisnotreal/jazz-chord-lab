@@ -91,6 +91,14 @@ function note(ctx, midi, at, dur) {
   return { source, gain, ctx };
 }
 
+/** @type {((midis:number[], seconds:number)=>void)[]} */
+const listeners = [];
+
+function strikeAll(ctx, midis, dur) {
+  for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
+  for (const fn of listeners) fn(midis, dur);
+}
+
 function strike(ctx, midi, at, dur) {
   const sound = note(ctx, midi, at, dur);
   playing.add(sound);
@@ -127,7 +135,7 @@ async function playChord(midis, dur = 1.5) {
   const ctx = wakeSound();
   await arrived(midis);
   if (id !== playId) return; // stop() was called meanwhile
-  for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
+  strikeAll(ctx, midis, dur);
 }
 
 /**
@@ -143,7 +151,7 @@ async function playSequence(chords, beatSec = 0.9) {
   if (id !== playId) return false;
   chords.forEach((midis, i) => {
     const go = () => {
-      if (id === playId) for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, beatSec * 0.95);
+      if (id === playId) strikeAll(ctx, midis, beatSec * 0.95);
     };
     if (i === 0) go();
     else timers.push(setTimeout(go, i * beatSec * 1000));
@@ -151,4 +159,7 @@ async function playSequence(chords, beatSec = 0.9) {
   return true;
 }
 
-export const piano = { prepare, playChord, playSequence, stop };
+/** Tell somebody which notes are struck, and for how many seconds they ring. @param {(midis:number[], seconds:number)=>void} fn */
+const onStrike = (fn) => void listeners.push(fn);
+
+export const piano = { prepare, playChord, playSequence, stop, onStrike };

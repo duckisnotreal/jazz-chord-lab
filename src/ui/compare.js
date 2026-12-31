@@ -4,6 +4,7 @@ import { createSheetPlayer, sheetNotes } from '../audio/sheet-player.js';
 import { piano } from '../audio/piano.js';
 import { speakerDelay } from '../audio/sound.js';
 import { clock } from './clock.js';
+import { songBelow } from './keys-below.js';
 
 const SLOW = 300; // ms: a shorter wait is nothing to talk about
 const HINT = 'Switch while it plays to compare the sheet with the recording.';
@@ -39,6 +40,7 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
       if (!on && ui.play.dataset.on === 'true') onEnd();
       ui.play.textContent = on ? 'Pause' : 'Play';
       ui.play.dataset.on = String(on);
+      if (!on) songBelow([]);
     },
     onWait(on) {
       clearTimeout(slow);
@@ -72,6 +74,9 @@ export function createCompare($, { score, onTime, onSeek, onEnd = () => {} }) {
   window.addEventListener('hashchange', () => isOn() && player.pause());
 
   return {
+    get playing() {
+      return player.playing;
+    },
     /**
      * @param {any} arr @param {{pcm:Float32Array, sr:number, tune?:number}} src @param {{notes:any[], moved?:any[], pedal?:any[]}} heard
      * @param {File|null} [file] the recording as it was uploaded

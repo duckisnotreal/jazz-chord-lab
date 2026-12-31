@@ -68,6 +68,7 @@ export function initAccount($, account) {
   let isNew = false; // a new account, not a login
   let refused = false; // a song was refused just now
   let entering = false; // the window is open to log in
+  let early = false; // it was opened while the page still asked who this is
   let next = null; // what to go on with once someone is logged in
   let pressed = false; // a press began beside the window
   let unsent = false; // the mail with the link did not go out
@@ -148,6 +149,7 @@ export function initAccount($, account) {
     ui.google.hidden = app;
     ui.inside.hidden = !app;
     entering = account.state.phase !== 'in';
+    early = account.state.phase === 'loading';
     draw(account.state);
     if (entering && !app) account.service?.prepare();
     if (account.state.phase === 'unconfirmed') look();
@@ -237,13 +239,15 @@ export function initAccount($, account) {
     if (!ui.box.open) return;
     if (state.phase === 'unconfirmed') look();
     if (state.phase === 'out') entering = true;
+    if (state.phase !== 'loading' && state.phase !== 'in') early = false;
     // Without free songs too, if there is something to go on with: a song that has a sheet already is free.
-    if (state.phase === 'in' && entering && (state.admin || state.left || state.bought || next)) {
+    // Someone who was logged in all along wanted to see the account: then it stays open.
+    if (state.phase === 'in' && entering && (next || (!early && (state.admin || state.left || state.bought)))) {
       const go = next;
       ui.box.close();
       go?.();
     } else if (state.phase === 'in' && entering) {
-      entering = false; // no songs left: whether some can be bought
+      entering = false; // the account, and whether songs can be bought
       lookForMore();
     }
   });
