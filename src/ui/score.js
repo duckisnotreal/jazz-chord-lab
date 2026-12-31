@@ -66,11 +66,11 @@ const tidy = (text) => text.replace(/\s+/g, ' ').trim();
  * @param {HTMLElement} el where the score SVG goes
  * @param {{xml:HTMLAnchorElement, midi:HTMLAnchorElement, played?:HTMLAnchorElement, pdf:HTMLButtonElement, name:HTMLInputElement}} links the
  *   downloads, and the name that the visitor gives the sheet
- * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, toPlayed?:()=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void, covered?:()=>number}} [opts]
+ * @param {{toXml?:(music:T, meta:{title?:string})=>string, toMid?:(music:T)=>Uint8Array, toPlayed?:()=>Uint8Array, names?:boolean, onBar?:(bar:number)=>void, onName?:(name:string)=>void, covered?:()=>number, above?:()=>number}} [opts]
  *   how the music is written (an Arrangement by default), the performance as MIDI for links.played, whether players are named, what a tap on a bar does, and
- *   who wants to know a new name; covered: from where on, in px from the top of the window, something else covers the sheet
+ *   who wants to know a new name; covered: from where on, in px from the top of the window, something else covers the sheet; above: how much is covered there at the top
  */
-export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toPlayed, names = false, onBar = null, onName = null, covered = () => window.innerHeight - PLAYER_ROOM } = {}) {
+export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toPlayed, names = false, onBar = null, onName = null, covered = () => window.innerHeight - PLAYER_ROOM, above = () => 0 } = {}) {
   let osmd = null;
   const files = [links.xml, links.midi, links.played].filter(Boolean);
   let urls = [];
@@ -145,8 +145,9 @@ export function createScore(el, links, { toXml = toMusicXML, toMid = toMidi, toP
     if (!watched) return;
     const r = marker.getBoundingClientRect();
     const free = covered();
+    const top = above();
     // A little below the middle of what can be seen: the chord names are above the bar.
-    if (r.top < SCROLL_ROOM || r.bottom > free) window.scrollBy({ top: r.top - Math.max(CHORDS, Math.min(window.innerHeight / 3, (free - r.height) / 2)), behavior: 'smooth' });
+    if (r.top < top + SCROLL_ROOM || r.bottom > free) window.scrollBy({ top: r.top - top - Math.max(CHORDS, Math.min(window.innerHeight / 3, (free - top - r.height) / 2)), behavior: 'smooth' });
   }
   let lit = [];
   /** Which bars somebody can play: a gold line under each. @param {number[]} bars @param {number[]} [fresh] of them: since this moment, a light runs over them */

@@ -1,6 +1,6 @@
 // Ideas for one chord: where it likes to go, and which chords pass from it to the next one.
 import { MOVES } from './chord-moves.js';
-import { CHORD_TYPES, parseSymbol } from './chords.js';
+import { CHORD_TYPES, chordTones, parseSymbol } from './chords.js';
 import { inSignature, pc, spellRoot } from './theory.js';
 
 /** @typedef {import('./theory.js').Key} Key */
@@ -149,11 +149,14 @@ export function passingChords(from, to, key) {
   // The fives.
   if (pulls) {
     if (kindOf(a.quality) === 'maj') add([`${rootName(from)}7`], 'soft', 'Add the 7th to the first chord, and it pulls into the next.');
+    if (kindOf(a.quality) === 'maj' && a.bass === null && !/^sus/.test(a.quality)) add([`${rootName(from)}/${above(goal, -1, -1)}`], 'soft', 'The chord stays, and the bass climbs to the note just under the next one.');
   } else {
     add([at(4, 7, '7')], 'soft', 'The five of the next chord: it pulls you there.');
     if (!small) add([`${above(goal, 3, 5)}/${above(goal, 4, 7)}`], 'soft', 'The four over the five: a soft, open pull, as in gospel.');
   }
+  add([at(4, 7, '7sus4'), at(4, 7, '7')], 'soft', 'The five, held back first and then let go.');
   add([at(1, 2, small ? 'm7b5' : 'm7'), at(4, 7, small ? '7b9' : '7')], 'jazzy', 'A two-five: the classic way of jazz into any chord.');
+  add([at(1, 2, '7'), at(4, 7, '7')], 'jazzy', 'The five of the five, and then the five: one pull after the other.');
   add([at(-1, -1, 'dim7')], 'jazzy', fall === 2 ? 'The half step between them: the bass climbs, and all the notes lead on.' : 'A half step under the next chord: all its notes lead on.');
   if (fall === 10) add([`${above(rootName(from), -1, -1)}${small ? 'm7' : 'maj7'}`], 'jazzy', 'The half step between them: the whole hand slides down.');
   if (!small && pc(b.root - key.tonic) === 0 && key.mode === 'major') {
@@ -161,7 +164,48 @@ export function passingChords(from, to, key) {
     add([at(3, 5, 'm7'), at(6, 10, '7')], 'jazzy', 'The back door: home from a whole step below.');
   }
   add([at(1, 1, '7')], 'spicy', 'The tritone substitute: the bass slides down a half step.');
+  add([at(5, 8, 'm7'), at(1, 1, '7')], 'spicy', 'A two-five from far away: it lands a half step above the next chord and slides in.');
   add([at(4, 7, small ? '7alt' : '13b9')], 'spicy', 'The five with altered notes: more tension before the next chord.');
   add([at(1, 1, small ? 'm7' : 'maj7')], 'spicy', 'The next chord a half step higher, and then it falls into place.');
   return out;
+}
+
+/**
+ * The chords of a sheet as they follow each other, each with what the tune does while the chord is about to change.
+ * @param {{chords:{start:number, end:number, chord:{symbol:string}}[], melody?:{midi:number, start:number, end:number}[]}} arr
+ * @returns {{symbol:string, tune:{at:number, pc:number}[]}[]} at: 0 = the second half of the chord begins, 1 = the next chord
+ */
+export function lineOf({ chords, melody = [] }) {
+  const line = [];
+  for (const { start, end, chord } of chords) {
+    if (!parseSymbol(chord.symbol)) continue;
+    const last = line.at(-1);
+    if (last?.symbol === chord.symbol) last.end = end;
+    else line.push({ symbol: chord.symbol, start, end });
+  }
+  return line.map(({ symbol, start, end }) => {
+    const half = (start + end) / 2;
+    const over = melody.filter((n) => Math.min(n.end, end) - Math.max(n.start, half) > 0.06);
+    // The tune rests there: its last note still rings in the ear.
+    const heard = over.length ? over : melody.filter((n) => n.start > start - 0.06 && n.start < half).slice(-1);
+    return { symbol, tune: heard.map((n) => ({ at: Math.max(0, (n.start - half) / (end - half)), pc: pc(n.midi) })) };
+  });
+}
+
+/** Whether a note of the tune sounds well over a chord: one of its notes, or a colour that rubs against none of them. */
+function soundsOver(p, symbol) {
+  const { root, quality } = parseSymbol(symbol);
+  const tones = chordTones(symbol);
+  if (tones.includes(p)) return true;
+  if (kindOf(quality) === 'dom' && pc(p - root) !== 5 && pc(p - root) !== 11) return true; // a dominant takes every colour
+  return !tones.some((t) => pc(p - t) === 1 || pc(t - p) === 1);
+}
+
+/**
+ * Do these passing chords go with the tune? They share the second half of the chord before.
+ * @param {string[]} chords @param {{at:number, pc:number}[]} tune @returns {boolean|null} null: there is no tune at this place
+ */
+export function fitsTune(chords, tune) {
+  if (!tune?.length) return null;
+  return tune.every(({ at, pc: p }) => soundsOver(p, chords[Math.min(chords.length - 1, Math.floor(at * chords.length + 0.05))]));
 }

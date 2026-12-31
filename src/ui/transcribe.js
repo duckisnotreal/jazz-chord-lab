@@ -28,6 +28,7 @@ import { createListening } from './listening.js';
 import { createPractice } from './practice.js';
 import { createScore } from './score.js';
 import { songForBand } from '../band/from-song.js';
+import { calm } from './motion.js';
 import { createVoicingPanel } from './voicing-panel.js';
 import { easyVersion } from '../arrange/easy.js';
 import { moveKey, moveNotes, SHIFTS, transpose } from '../arrange/transpose.js';
@@ -188,6 +189,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       const tops = [$('tx-compare'), root.querySelector('.tx-piano')].filter((e, i) => !e.hidden && (i === 0 || getComputedStyle(e).position === 'sticky')).map((e) => e.getBoundingClientRect().top);
       return Math.min(window.innerHeight, ...tops);
     },
+    above: () => ui.chartWrap.offsetHeight, // the row of chords stays at the top
     onBar: (bar) => (practice.on ? practice.goTo(bar) : barFix.on ? barFix.pick(compare.startOf(bar)) : compare.playBar(bar)),
     onName: (name) => {
       state.cache.title = name;
@@ -309,7 +311,10 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     state.selected = span;
     panel.show(span, key(span?.start));
     markSelected();
-    if (span) compare.seek(span.start);
+    if (!span) return;
+    compare.seek(span.start);
+    // Its voicings are above the sheet: come to them, but don't take a sheet away that is being played from.
+    if (state.arr && $('tx-cmp-play').dataset.on !== 'true' && $('tx-voicings').getBoundingClientRect().top < ui.chartWrap.offsetHeight) $('tx-voicings').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   };
 
   /** @param {ChordSpan[]} spans chart entries (each with a chord) */
@@ -616,7 +621,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
   };
 
   /** The Chords tab knows which song is open. */
-  const tellChords = () => window.dispatchEvent(new CustomEvent('song:chords', { detail: state.arr && state.cache ? { title: state.cache.title, song: state.cache.song, chords: state.arr.chords.map((s) => s.chord.symbol).filter(Boolean), key: state.arr.key } : null }));
+  const tellChords = () => window.dispatchEvent(new CustomEvent('song:chords', { detail: state.arr && state.cache ? { title: state.cache.title, song: state.cache.song, chords: state.arr.chords, melody: state.arr.melody, key: state.arr.key } : null }));
   /** Draw the arrangement there is; false when a newer one is on its way. */
   const write = async (run) => {
     const { arr, cache } = state;
