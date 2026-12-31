@@ -60,4 +60,5 @@ On the site it opens from the name at the top left (`src/ui/lid.js`); the five t
 - A link jumps the page while it is still covered, then the lid goes up.
 - Measured on a phone slowed down four times. Longest wait between two pictures, from the press to the end: opening 83 to 100 ms before, 50 to 67 ms now; closing 67 to 117 ms before, 50 ms now. What is left lies before the lid starts; while it moves no picture is lost (17 ms). On the site, same slow phone: 50 ms the first time, then 17 ms. Not tried on a real phone yet.
 - The name in the lid stands exactly where the name on the page stands, so it seems to stay while the lid comes down. A small pin sits on the string of the page one is on.
-- The header has little room on phones: with the mark next to the name it is measured on one line from 320 px, in both languages. Vietnamese needs more room, so the logo goes first.
+- ==The button must look like a button.== At first the name only had a small arrow; the user saw a picture of the open menu and could not find it on the site. Now the name is a key of the same felt with three strings on it, and in the lid it melts into the felt.
+- The header has little room on phones: measured on one line from 320 px, in both languages. Vietnamese needs more room, so the logo goes first (under 460 px, English under 410 px), at the very smallest also the strings.

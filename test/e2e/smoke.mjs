@@ -1354,6 +1354,9 @@ const PARTS = {
     });
     const down = (page) => page.waitForFunction(() => document.querySelector('#lid').open && document.querySelector('.lid-move').getBoundingClientRect().top > -1, null, { timeout: MINUTE });
     const gone = (page) => page.waitForFunction(() => !document.querySelector('#lid').open, null, { timeout: MINUTE });
+    // It has to look like something to press, not like a title with a mark
+    const key = await phone.evaluate(() => { const el = document.querySelector('#menu'); const r = el.getBoundingClientRect(); return { felt: getComputedStyle(el).backgroundImage.includes('felt.png'), strings: parseFloat(getComputedStyle(el, '::after').width), wide: Math.round(r.width), high: Math.round(r.height) }; });
+    check(key.felt && key.strings >= 13 && key.wide >= 100 && key.high >= 42, `the menu is a key of felt with strings (${JSON.stringify(key)})`);
     await phone.tap('#menu');
     await down(phone);
     const first = await state(phone);
@@ -1503,7 +1506,7 @@ const PARTS = {
         check(free, `${language}, tablet of ${width} px: the player is not behind the tabs`);
       }
       await computer.setViewportSize(usual);
-      for (const width of [390, 360, 320]) {
+      for (const width of [430, 390, 360, 320]) {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
           await phone.tap(`[data-tab="${tab}"]`);
