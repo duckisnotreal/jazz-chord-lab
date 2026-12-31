@@ -868,10 +868,10 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-score-paper, .ledge { margin-inline: -1rem; border-radius: 0; }
   /* A finished song: its name on one line, the row of its chords, and then the sheet. The piano comes after it; while the
      sheet plays, the piano comes up and stands on the player */
-  #transcribe[data-stage="done"]:not([hidden]) { display: flex; flex-direction: column; }
+  #transcribe[data-stage="done"]:not([hidden]) { display: flex; flex-direction: column; margin-top: -1rem; } /* every line above the sheet is a line less of it */
   #transcribe[data-stage="done"] > * { min-width: 0; }
   [data-stage="done"]:not([data-results="false"]) .tx-piano { order: 1; }
-  [data-stage="done"] .tx-input { padding: 0.35rem 0; }
+  [data-stage="done"] .tx-input { padding: 0 0 0.3rem; } /* room for the front of its key */
   [data-stage="done"] .tx-song { flex-wrap: nowrap; }
   [data-stage="done"] #tx-learn-open { display: none; } /* it is in the player, always in sight */
   [data-stage="done"] .tx-hero {
@@ -910,8 +910,9 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   [data-stage="done"]:has(#tx-cmp-play[data-on="true"]) .tx-piano > :is(.tx-hero, .tx-strings) { display: none; }
   [data-stage="done"] .tx-empty { flex: 1 0 100%; }
   [data-stage="done"] .tx-piano { --kb-high: 4.25rem; margin-top: 0.5rem; }
-  [data-stage="done"] .tx-chart-wrap { margin: 0 -1rem 0.5rem; padding-inline: 1rem; }
-  [data-stage="done"] .chart-chord { min-width: 4.5rem; padding: 0.35rem 0.6rem; }
+  [data-stage="done"] .tx-chart-wrap { margin: 0 -1rem 0.25rem; padding: 0.4rem 1rem 0.25rem; }
+  [data-stage="done"] .chart-chord { gap: 0; min-width: 4.5rem; padding: 0.2rem 0.6rem 0.3rem; line-height: 1.3; }
+  [data-stage="done"] :is(.tx-score-head, .tx-score-note) { margin-bottom: 0.5rem; }
   [data-stage="done"] .chart-symbol { font-size: 1.1rem; }
 }
 
@@ -1228,7 +1229,7 @@ body { --nav: 0px; }
 .ear-choice-label { font-size: 1.05rem; }
 .ear-choice-sym, .ear-mark { grid-column: 2; color: #525a6b; font-size: 0.8rem; line-height: 1.35; }
 .ear-choice.right { --face: linear-gradient(#7fd6f8, #45c3f5); --edge: #1f7fa6; --deep: 1px; translate: 0 5px; }
-.ear-choice.wrong { --face: linear-gradient(#f6cfc8, #fbe6e1 30%); border: 2px dashed #b0281c; animation: no 300ms ease-out; }
+.ear-choice.wrong { --face: linear-gradient(#f6cfc8, #fbe6e1 30%); border: 2px dashed #b0281c; margin: -1px; animation: no 300ms ease-out; } /* the thicker line grows outwards: nothing below moves */
 .ear-choice:is(.right, .wrong) :is(.ear-choice-sym, .ear-mark) { color: #12203a; }
 @keyframes no { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
 .ear-choice:has(.ear-mark) .ear-choice-sym { display: none; }
