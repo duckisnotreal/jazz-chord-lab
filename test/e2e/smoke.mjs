@@ -1506,7 +1506,7 @@ const PARTS = {
         check(free, `${language}, tablet of ${width} px: the player is not behind the tabs`);
       }
       await computer.setViewportSize(usual);
-      for (const width of [390, 360, 320]) {
+      for (const width of [430, 390, 360, 320]) {
         await phone.setViewportSize({ width, height: 664 });
         for (const tab of ['transcribe', 'chords', 'jazzier', 'band', 'ear']) {
           await phone.tap(`[data-tab="${tab}"]`);
