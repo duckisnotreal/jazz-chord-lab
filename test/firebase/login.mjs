@@ -332,6 +332,71 @@ const PARTS = {
     check(!(await page.locator('#ac-left').isVisible()), 'which is not counted');
   },
 
+  /** The admin panel: the numbers, who came last, a present from there; and nothing for anybody else. Runs alone: it counts everybody. */
+  async panel() {
+    const DAY = 864e5;
+    const root = `projects/${PROJECT}/databases/(default)/documents`;
+    const field = (v) => (typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() } : { stringValue: v });
+    const docs = {}; // 30 people: 3 today, 2 yesterday, the others long ago
+    const noon = new Date().setHours(0, 0, 1, 0);
+    for (let i = 0; i < 30; i++) docs[`accounts/person${i}`] = { email: `person${i}@example.com`, at: new Date(), joined: new Date(noon - (i < 3 ? 0 : i < 5 ? 1 : 30 + i) * DAY - i) };
+    docs['people/person0'] = { used: 4, at: new Date() };
+    docs['people/person1'] = { used: 1, at: new Date(Date.now() - 2 * DAY) };
+    docs['people/person9'] = { used: 4, at: new Date(Date.now() - 20 * DAY) };
+    docs['bought/person0'] = { songs: 4, used: 3, at: new Date() };
+    docs['bought/person9'] = { songs: 2 }; // nothing used yet
+    docs['payments/sepay-1-x'] = { uid: 'person0', code: 'NOC22222', songs: 4, price: 20000, at: new Date() };
+    docs['payments/gift-1'] = { uid: 'person9', email: 'person9@example.com', songs: 2, price: 0, at: new Date() };
+    const seed = await fetch(`http://127.0.0.1:8080/v1/${root}:commit`, { method: 'POST', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ writes: Object.entries(docs).map(([path, fields]) => ({ update: { name: `${root}/${path}`, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, field(v)])) } })) }) });
+    check(seed.ok, '30 people');
+
+    const other = await device({ network: '198.51.100.31' });
+    await left(other, 'Log in first. 4 songs are free.');
+    await join1(other, 'nosy@example.com');
+    await confirmMail('nosy@example.com');
+    await left(other, '4 free songs left');
+    await other.click('#ac-open');
+    check(await other.isHidden('#ac-admin'), 'another person has no button for the panel');
+    const answer = await other.evaluate(async () => {
+      const load = (file) => import(new URL(`src/account/${file}.js`, location.href).href);
+      const [{ createService }, { FIREBASE }] = await Promise.all(['service', 'config'].map(load));
+      const service = await createService(FIREBASE);
+      const list = await service.newest().then(() => 'open', (err) => err.code);
+      document.querySelector('#ac-admin').hidden = false; // somebody who can program
+      document.querySelector('#ac-admin').click();
+      return { list, numbers: await service.numbers([Date.now() - 1000, Date.now()], 0) };
+    });
+    check(answer.list === 'permission-denied' && answer.numbers.isOld && ['people', 'makers', 'usedUp', 'free', 'paid', 'payments', 'active'].every((x) => answer.numbers[x] === null), 'and the database tells that person nothing');
+    await other.waitForSelector('#ac-note.problem:not([hidden])', { timeout: 20_000 });
+    check(await other.isHidden('#admin'), 'also when the button is made to appear');
+
+    const page = await device({ phone: true, network: '198.51.100.32' });
+    await left(page, 'Log in first. 4 songs are free.');
+    await join1(page, 'admin@example.com');
+    await confirmMail('admin@example.com');
+    await page.waitForFunction(() => !document.querySelector('#ac-dialog').open, null, { timeout: 30_000 });
+    await page.tap('#ac-open');
+    await page.tap('#ac-admin');
+    await page.waitForSelector('#admin:not([hidden])', { timeout: 20_000 });
+    const facts = await page.locator('#admin-facts > div').allInnerTexts();
+    console.log(facts.map((x) => x.replace(/\n+/g, ' | ')).join('\n'));
+    const says = (name, ...what) => what.every((w) => facts.find((x) => x.startsWith(name))?.split(/\n+/).includes(w));
+    // The other person of this test came today, too.
+    check(says('People', '31', '3 made a free sheet') && says('New this week', '6', '4 today'), 'how many people, and how many are new');
+    check(says('Active this week', '2') && says('Sheets made', '12', '9 free, 3 paid') && says('Used all free songs', '2', '1 bought songs'), 'what they did');
+    check(says('Money this month', '20,000 ₫', '20,000 ₫ in all'), 'what came in, without the present');
+    check(await page.isHidden('#admin-old'), 'nothing is missing');
+    check((await page.locator('#admin-days li').count()) === 14 && /: 4$/.test(await text(page, '#admin-days li:last-child .visually-hidden')) && /: 2$/.test(await text(page, '#admin-days li:nth-last-child(2) .visually-hidden')), 'the days');
+    check((await page.locator('#admin-people li').count()) === 25 && /nosy@example\.com/.test(await text(page, '#admin-people li:first-child')), 'the newest first');
+    check(/4 of 4 free songs used1 paid song left/.test(await text(page, '#admin-people li:has-text("person0@")')), 'with what each one has left');
+    await picture(page, 'panel');
+    await page.tap('#admin-more');
+    await page.waitForFunction(() => document.querySelectorAll('#admin-people li').length === 31, null, { timeout: 20_000 });
+    check(await page.isHidden('#admin-more'), 'and the others after that');
+    await page.tap('#admin-people li:has-text("person9@") button');
+    check((await page.inputValue('#gift-who')) === 'person9@example.com' && (await text(page, '#ac-title')) === 'Give songs', 'a present, from the list');
+  },
+
   /** A blocker that swallows the script of Google: the page must not wait for it. Mail still works. */
   async blocked() {
     const page = await device({ phone: true, network: '198.51.100.45', google: false });

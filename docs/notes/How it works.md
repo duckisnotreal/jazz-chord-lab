@@ -15,7 +15,7 @@ Everything runs in the browser; the sound never leaves the device. `index.html`,
 | `src/audio` | the recorded grand, playing sheet and recording |
 | `src/practice`, `src/ui/practice.js` | learning mode: parts, falling notes, key by key with a digital piano or the microphone |
 | `src/band` | arranging chords for a band |
-| `src/library`, `src/account` | My sheets, login (Firebase), songs left |
+| `src/library`, `src/account` | My sheets, login (Firebase), songs left; the admin's pages are `src/ui/shop.js`, `gift.js` and `admin.js` |
 | `src/ui` | the pages; `transcribe.js` is the main one |
 | `server/` | Cloudflare: hands out the site and tells the database about payments |
 | `firebase/` | rules of the database, `setup.sh` for the owner |

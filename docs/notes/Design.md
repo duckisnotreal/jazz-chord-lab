@@ -73,3 +73,4 @@ On phones and tablets the lower edge is a row of real keys. The user asked for i
 - **It must not tell** in ear training: `initKeysBelow` gets a function that says when what sounds is a question.
 - While a song plays, the big piano no longer comes up over the player on phones: the keys below show the same, and the sheet has 3.4rem more room.
 - In learning and tapping it is gone, as the names were.
+- On a phone held sideways with a song open it is gone too, and the player is one row: before, the sheet had no room at all.

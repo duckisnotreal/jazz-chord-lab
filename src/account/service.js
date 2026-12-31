@@ -1,7 +1,7 @@
 // The login service, Google's Firebase: who is here, and how many free songs
 // were used. Its library is loaded with the first call.
 import { download, within } from '../hear/download.js';
-import { newMonth, paidLeft } from './limits.js';
+import { FREE_SONGS, newMonth, paidLeft } from './limits.js';
 import { UNKNOWN, textMark } from './marks.js';
 import { cashierMail, newCode, newKey } from './pay.js';
 
@@ -14,6 +14,9 @@ import { cashierMail, newCode, newKey } from './pay.js';
 const PARTS = ['app', 'auth', 'firestore-lite'].map((part) => new URL(`../../vendor/firebase/firebase-${part}.js`, import.meta.url).href);
 const HELPER = 8000; // ms to wait for Google's helper
 const NEWEST = 100; // orders that the admin sees
+const PEOPLE = 25; // accounts on one page of the admin's list
+const PAYMENTS = 500; // read for what came in
+const ACTIVE = 1000; // people read to count who was here
 const SAME_MAIL = 10; // accounts with one address: more than one when somebody closed an account and made another
 const LISTED = 'noctave-listed'; // in this browser: the account that was written down
 /** Fetched first: a browser does not try an import again that failed once, and a fetch can be tried again. */
@@ -107,10 +110,14 @@ export async function createService(config) {
     used,
     /** Write down the address of this account, once in each browser: then the admin finds it to give songs. */
     async enlist() {
-      const { uid, email } = auth.currentUser;
+      const { uid, email, metadata } = auth.currentUser;
       const mine = `${uid} ${email}`;
       if (localStorage.getItem(LISTED) === mine) return;
-      await S.setDoc(S.doc(db, 'accounts', uid), { email: email.toLowerCase(), at: S.serverTimestamp() });
+      const write = (more) => S.setDoc(S.doc(db, 'accounts', uid), { email: email.toLowerCase(), at: S.serverTimestamp(), ...more }, { merge: true });
+      await write({ joined: S.Timestamp.fromMillis(Date.parse(metadata.creationTime)) }).catch((err) => {
+        if (err.code !== 'permission-denied') throw err;
+        return write({}); // rules from before the admin panel do not know the day yet
+      });
       localStorage.setItem(LISTED, mine);
     },
     /** Whether this person already has a sheet of this song. */
@@ -184,6 +191,54 @@ export async function createService(config) {
     },
 
     // ---- For the admin ----
+    /**
+     * The numbers of the admin panel. The database counts most of them itself, without sending what it counts.
+     * null: its rules are older than this page (isOld) and keep that closed.
+     * @param {number[]} starts when each day began, and the coming one, ms @param {number} week since when somebody counts as active, ms
+     */
+    async numbers(starts, week) {
+      let isOld = false;
+      /** An answer, or null when the rules keep it closed. */
+      const ask = (work) => work.catch((err) => {
+        if (err.code !== 'permission-denied') throw err;
+        isOld = true;
+        return null;
+      });
+      const all = (place, ...only) => S.query(S.collection(db, place), ...only);
+      const many = (...what) => ask(S.getCount(all(...what)).then((x) => x.data().count));
+      const total = (place) => ask(S.getAggregate(all(place), { n: S.sum('used') }).then((x) => x.data().n));
+      const time = S.Timestamp.fromMillis;
+      const since = (place) => ask(S.getDocs(all(place, S.where('at', '>=', time(week)), S.limit(ACTIVE))).then((x) => x.docs.map((doc) => doc.id)));
+      const [people, dated, makers, usedUp, free, paid, slips, one, two, ...days] = await Promise.all([
+        many('accounts'), many('accounts', S.where('joined', '>', time(0))), many('people'), many('people', S.where('used', '>=', FREE_SONGS)),
+        total('people'), total('bought'), ask(S.getDocs(all('payments', S.orderBy('at', 'desc'), S.limit(PAYMENTS)))), since('people'), since('bought'),
+        ...starts.slice(0, -1).map((from, i) => many('accounts', S.where('joined', '>=', time(from)), S.where('joined', '<', time(starts[i + 1])))),
+      ]);
+      const payments = slips && slips.docs.map((doc) => ({ ...doc.data(), at: doc.data().at.toMillis() }));
+      const isDated = dated || !people; // people, but nobody with a day: the setup has not run since
+      return {
+        isOld: isOld || !isDated, people, makers, usedUp, free, paid, payments, manyPayments: payments?.length === PAYMENTS,
+        active: one && two && new Set([...one, ...two]).size, days: isDated ? days : null,
+      };
+    },
+    /**
+     * Who came last, a page at a time. Never what they made: the rules keep the sheets of a person closed, for the admin too.
+     * @param {{by:string, doc:any}|null} [from] `last` of the page before
+     */
+    async newest(from = null) {
+      const page = async (by) => {
+        const { docs } = await S.getDocs(S.query(S.collection(db, 'accounts'), S.orderBy(by, 'desc'), ...(from ? [S.startAfter(from.doc)] : []), S.limit(PEOPLE)));
+        return { by, docs };
+      };
+      let { by, docs } = await page(from?.by ?? 'joined');
+      if (!from && !docs.length) ({ by, docs } = await page('at')); // no days yet
+      const people = await Promise.all(docs.map(async (doc) => {
+        const { email, joined } = doc.data();
+        const [person, bought] = await Promise.all([look('people', doc.id).then((x) => x ?? { used: 0 }, () => null), look('bought', doc.id)]);
+        return { uid: doc.id, email, joined: joined?.toMillis() ?? 0, used: person?.used ?? null, left: paidLeft(bought), at: Math.max(person?.at?.toMillis() ?? 0, bought?.at?.toMillis() ?? 0) };
+      }));
+      return { people, last: docs.length === PEOPLE ? { by, doc: docs.at(-1) } : null };
+    },
     /** @param {Shop} shop */
     setShop: (shop) => S.setDoc(S.doc(db, 'shop', 'open'), { ...shop, at: S.serverTimestamp() }),
     /** The newest orders. */

@@ -23,6 +23,16 @@ To give the account without a limit to another address, or after a change of the
 curl -fsSL https://raw.githubusercontent.com/duckisnotreal/jazz-chord-lab/main/firebase/setup.sh | ADMIN=you@example.com bash -s rules
 ```
 
+The same line brings the **Admin panel** all its numbers: it adds the new rules, and writes down for every account the day
+it was made.
+
+## The admin panel
+
+Log in with the admin's address, press the round button with your letter, then **Admin panel**. It shows how many people
+there are, how many are new or active this week, how many sheets were made, what came in, and who came last. The rules of
+the database answer these questions to the admin only. What people made (their songs, names of songs and sheets) stays
+closed, for the admin too.
+
 ## By hand, in the [Firebase console](https://console.firebase.google.com)
 
 1. **Create a project**, for example `noctave`. Google Analytics is not needed.

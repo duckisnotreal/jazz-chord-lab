@@ -1475,6 +1475,15 @@ const PARTS = {
     const told = await phone.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { n += document.querySelectorAll('#keys-below .key.on').length; await new Promise((done) => setTimeout(done, 80)); } return n; });
     check(told === 0, 'a question of the ear training is not answered by the keys');
 
+    // On its side, a phone with a song open keeps its little height for the sheet.
+    await phone.evaluate(() => { location.hash = '#transcribe'; });
+    await phone.tap('#tx-example');
+    await phone.waitForSelector('#transcribe[data-stage="done"] #tx-score svg', { timeout: MINUTE });
+    check(await phone.isVisible('#keys-below'), 'with a song open the keys are there');
+    await phone.setViewportSize({ width: 780, height: 360 });
+    await phone.waitForFunction(() => document.querySelector('#tx-compare').offsetHeight < 80 && !document.querySelector('#keys-below').offsetHeight);
+    check(true, 'a phone on its side: the player is one row, and the sheet has the room of the keys');
+
     // With a mouse and room for the tabs there is no such row.
     const computer = await open({ context: { viewport: { width: 1280, height: 800 } } });
     await computer.goto(`${base}/#chords`);
