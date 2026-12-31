@@ -2,7 +2,7 @@
 // to what was chosen. How a key sinks and springs back is in styles.css; without this file it still does.
 import { calm } from './motion.js';
 
-const KEYS = '.btn, .language, .chart-chord, .jz-chord, .bd-bar, .ear-level, .play';
+const KEYS = '.btn, .language, .chart-chord, .jz-chord, .bd-bar, .bd-pad, .ear-level, .play';
 /** What is heard when it is pressed. Everything else only sinks and comes back. */
 const SOUNDS = '.chart-chord, .jz-chord, .bd-bar, .ci-hear, .play, .tx-beat-pad, [data-on], [data-sounds]';
 const RING = 620; // ms

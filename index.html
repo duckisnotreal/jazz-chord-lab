@@ -31,7 +31,7 @@
   <!-- preload: scripts/preload.mjs -->
   <script>
     function ahead() {
-      for (const file of 'main.js ui/transcribe.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js ui/lid.js ui/keys-below.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js band/from-song.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/admin.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js audio/echo.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
+      for (const file of 'main.js ui/transcribe.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js ui/lid.js ui/keys-below.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js band/from-song.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/admin.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js audio/echo.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: 'src/' + file }));
       }
     }
@@ -363,24 +363,43 @@
     </section>
 
     <section id="band" hidden aria-labelledby="bd-heading">
-      <h2 id="bd-heading">Arrange your chords for a band</h2>
-      <form id="bd-form" class="card jz-form" novalidate>
+      <h2 id="bd-heading">Your band</h2>
+      <div class="ci-top">
+        <label><span class="visually-hidden">Song</span> <select id="bd-song"></select></label>
+        <button id="bd-change" class="btn" type="button" aria-expanded="false" aria-controls="bd-form">Change chords</button>
+      </div>
+      <form id="bd-form" class="jz-form bd-form" novalidate hidden>
         <label class="jz-label" for="bd-input">Your chords</label>
-        <div class="tx-row">
-          <input id="bd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-                 value="Dm9 | G13 | Cmaj9 | A7b9 | Dm9 | G7alt | C69 | C69" aria-describedby="bd-help bd-problem">
-          <button class="btn second" type="submit">Arrange</button>
-        </div>
+        <textarea id="bd-input" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"
+                  aria-describedby="bd-help bd-problem"></textarea>
         <p id="bd-help" class="muted small">Put | between bars. Chords in the same bar share it: Dm9 G13 | Cmaj9</p>
         <p id="bd-problem" class="jz-problem" role="status" hidden></p>
-        <div class="jz-options">
-          <fieldset class="jz-levels">
-            <legend>Style</legend>
-            <div id="bd-styles" class="jz-seg"></div>
-          </fieldset>
-          <label class="field">Tempo
-            <input id="bd-tempo" type="number" min="40" max="240" step="1" inputmode="numeric">
-          </label>
+        <button class="btn second" type="submit">Use these</button>
+      </form>
+      <p id="bd-lost" class="jz-problem" role="status" hidden></p>
+
+      <div id="bd-result" hidden>
+        <div id="bd-styles" class="jz-seg bd-styles" role="radiogroup" aria-label="Style"></div>
+        <div id="bd-stage" class="bd-stage">
+          <div class="bd-start">
+            <button id="bd-play" class="btn primary" type="button" data-sounds>&#9654; Play the band</button>
+            <div class="bd-tempo" role="group" aria-label="Tempo">
+              <button id="bd-slower" class="btn" type="button" aria-label="Slow down">−</button>
+              <label><input id="bd-tempo" type="number" min="40" max="240" step="1" inputmode="numeric" aria-label="Tempo"><span aria-hidden="true">bpm</span></label>
+              <button id="bd-faster" class="btn" type="button" aria-label="Speed up">+</button>
+            </div>
+          </div>
+          <ul id="bd-players" class="bd-players" aria-label="Players"></ul>
+        </div>
+        <p id="bd-status" class="jz-problem" role="status"></p>
+        <p class="muted small bd-tip">Switch your own instrument off and play along.</p>
+        <ol id="bd-bars" class="bd-bars" aria-label="Bars"></ol>
+        <div class="jz-play bd-ways">
+          <button id="bd-again" class="btn" type="button">Try another version</button>
+          <div class="bd-pair">
+            <label class="jz-check"><input id="bd-count" type="checkbox" checked> Count in</label>
+            <label class="jz-check"><input id="bd-loop" type="checkbox" checked> Repeat</label>
+          </div>
           <label id="bd-each-field" class="field" hidden>Each chord lasts
             <select id="bd-each">
               <option value="bar">1 bar</option>
@@ -397,26 +416,14 @@
             </select>
           </label>
         </div>
-      </form>
-
-      <div id="bd-result" hidden>
-        <div class="jz-play">
-          <button id="bd-play" class="btn primary" type="button" data-sounds>&#9654; Play the band</button>
-          <label class="jz-check"><input id="bd-count" type="checkbox" checked> Count in</label>
-          <label class="jz-check"><input id="bd-loop" type="checkbox" checked> Repeat</label>
-          <button id="bd-again" class="btn" type="button">Try another version</button>
-          <span id="bd-status" class="muted" role="status"></span>
-        </div>
-        <ol id="bd-bars" class="bd-bars" aria-label="Bars"></ol>
-        <div class="card bd-mixer">
-          <h3>Players</h3>
-          <p class="muted small">Switch your own instrument off and play along.</p>
-          <ul id="bd-players" class="bd-players"></ul>
-        </div>
-        <details id="bd-more" class="card bd-score">
+        <details class="card bd-fold bd-loud">
+          <summary>How loud each player is</summary>
+          <ul id="bd-volumes" class="bd-volumes"></ul>
+        </details>
+        <details id="bd-more" class="card bd-fold bd-score">
           <summary>Sheet music for the band</summary>
           <div id="bd-score" class="tx-score-paper"></div>
-        <div class="ledge" aria-hidden="true"></div>
+          <div class="ledge" aria-hidden="true"></div>
         </details>
         <div class="jz-play files">
           <label class="field sheet-name">Name

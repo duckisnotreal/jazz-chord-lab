@@ -106,7 +106,8 @@ export function strike(ctx, out, sounds, { id, midi, amp }, at, dur) {
 }
 
 /**
- * @param {{onBeat:(beat:number)=>void, onEnd:()=>void}} on onBeat gets the beat that sounds now, about 16 times a second
+ * @param {{onBeat:(beat:number)=>void, onEnd:()=>void, onNote?:(player:string, wait:number)=>void}} on onBeat gets the beat that sounds now, about
+ *   16 times a second; onNote hears of each note a moment ahead: wait = seconds until it sounds
  */
 export function createBand(on) {
   let ctx = null;
@@ -167,6 +168,7 @@ export function createBand(on) {
       const begins = Math.max(now, at + Math.random() * LOOSE);
       const source = strike(ctx, run.out, sounds, { ...note, amp }, begins, dur);
       source.begins = begins;
+      on.onNote?.(note.id, begins - now);
       run.sources.add(source);
       source.onended = () => run?.sources.delete(source);
     }

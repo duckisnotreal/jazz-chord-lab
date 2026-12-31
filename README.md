@@ -57,10 +57,10 @@ Go to **Jazzier** and type one chord or a whole song, such as `C Am F G`. You ge
 
 ## Arrange for a band
 
-Go to **Band** and type chords with `|` between the bars, such as `Dm9 | G13 | Cmaj9 A7b9`. A small jazz band plays them: trumpet, saxophone, strings, piano, bass and drums.
+Go to **Band** and choose a song from the list, or press **Change chords** and type them with `|` between the bars, such as `Dm9 | G13 | Cmaj9 A7b9`. A small jazz band plays them: trumpet, saxophone, strings, piano, bass and drums.
 
 - Pick a style (swing, bossa nova, ballad, jazz waltz) and a tempo. **Try another version** writes new parts.
-- Switch your own instrument off and play along. Press a bar to start there.
+- Each player is a key that goes down when it plays. Switch your own instrument off and play along. Press a bar to start there.
 - Give the score a name, and download it as PDF, as MusicXML, or as MIDI with a track for each player.
 - After transcribing a song, **Tools**, then **Arrange it for a band** brings its chords and its melody here; from **Jazzier**, use **Play with a band**.
 

@@ -74,3 +74,15 @@ On phones and tablets the lower edge is a row of real keys. The user asked for i
 - While a song plays, the big piano no longer comes up over the player on phones: the keys below show the same, and the sheet has 3.4rem more room.
 - In learning and tapping it is gone, as the names were.
 - On a phone held sideways with a song open it is gone too, and the player is one row: before, the sheet had no room at all.
+
+## The Band page
+
+In the same order as the Chords page since 31 December 2026: what it is about, then what one does, then the rest.
+
+- **Seen at once on a phone:** song, style, Play, tempo, the six players and the first eight bars. Before, Play was 467 px down and the page 1640 px long; now 249 and 1217 (430 px wide).
+- **Chords come from a list of songs**, the open one and My sheets, as on the Chords page. Typing is behind *Change chords*, because most people come with a song. It opens by itself when a chord cannot be read.
+- **The six players are six keys:** ivory plays, ebony is silent. A key goes down with the notes of its player and its lamp lights, blue for the winds and strings, violet for piano, bass and drums. So one sees who plays, and which one to switch off to play along.
+- The switch in a key is as large as the key, only unseen: a finger, a screen reader and a test all meet the real checkbox.
+- **Play and the players stay in sight** in a long song (sticky, only if the window is at least 34rem high); the bar that sounds is brought between them and the keys below.
+- Tempo goes in steps of 5, to round numbers; the number itself can still be typed.
+- Loudness and the score are folded away. The files are not: "wheres my download midi" was asked once already.

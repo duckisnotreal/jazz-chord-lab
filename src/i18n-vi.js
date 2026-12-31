@@ -407,6 +407,7 @@ export const ENTRIES = [
   ['Done', 'Xong'],
   ['Tempo', 'Tốc độ'],
   ['auto', 'tự động'],
+  ['bpm', 'bpm'],
   ['{bpm} auto', '{bpm} tự động'],
   ['Half the tempo', 'Chậm bằng một nửa'],
   ['Twice the tempo', 'Nhanh gấp đôi'],
@@ -584,8 +585,10 @@ export const ENTRIES = [
   ['diminished 7th', 'nốt 7 giảm'],
 
   // Band
-  ['Arrange your chords for a band', 'Phối khí hợp âm của bạn cho ban nhạc'],
-  ['Arrange', 'Phối khí'],
+  ['Your band', 'Ban nhạc của bạn'],
+  ['Change chords', 'Đổi hợp âm'],
+  ['Slow down', 'Chậm lại'],
+  ['Speed up', 'Nhanh lên'],
   ['Put | between bars. Chords in the same bar share it: {chords}', 'Đặt dấu | giữa các ô nhịp. Các hợp âm trong cùng một ô chia đều ô đó: {chords}'],
   ['Style', 'Phong cách'],
   ['Swing', 'Swing'],
@@ -618,6 +621,7 @@ export const ENTRIES = [
   ['Players', 'Nhạc công'],
   ['Switch your own instrument off and play along.', 'Tắt nhạc cụ của bạn rồi chơi cùng ban nhạc.'],
   ['{name} volume', 'Âm lượng {name}'],
+  ['How loud each player is', 'Âm lượng từng nhạc công'],
   ['Sheet music for the band', 'Bản nhạc cho cả ban nhạc'],
   ["Couldn't load the instruments. Check your connection and try again.", 'Không tải được nhạc cụ. Hãy kiểm tra mạng rồi thử lại.'],
   ["Couldn't draw the score. The downloads still work.", 'Không vẽ được bản nhạc. Bạn vẫn tải file về được.'],
