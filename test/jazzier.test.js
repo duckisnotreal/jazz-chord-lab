@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, jazzier, keyOfChords, readChords, voiceChords } from '../src/music/jazzier.js';
+import { explain, goesWithTune, jazzier, keyOfChords, readChords, voiceChords } from '../src/music/jazzier.js';
 import { CHORD_TYPES, chordTones, parseSymbol } from '../src/music/chords.js';
+import { lineOf } from '../src/music/chord-ideas.js';
 import { keyName, pc } from '../src/music/theory.js';
 
 const make = (text, opts) => jazzier(readChords(text).chords, opts).map((s) => s.to).join(' ');
@@ -137,4 +138,44 @@ test('brackets with a space before them belong to the chord', () => {
   assert.equal(read('C7 (b9) F'), 'C7b9 F');
   assert.equal(read('Am7 (b5) D7 (#9, b13) (G7)'), 'Am7b5 D7alt G7');
   assert.equal(read('G sus4 C minor7 Dm7-5 C7(13)'), 'Gsus4 Cm7 Dm7b5 C13');
+});
+
+/** The chords of a song of two seconds each, with one long note of the tune over each. */
+const song = (row, ...options) => {
+  const chords = row.map(([symbol], i) => ({ start: 2 * i, end: 2 * i + 2, chord: { symbol } }));
+  const melody = row.map(([, midi], i) => ({ midi, start: 2 * i, end: 2 * i + 1.9 }));
+  return jazzier(lineOf({ chords, melody }).flatMap(({ symbol, over, tune }) => readChords(symbol).chords.map((c) => ({ ...c, over, tune }))), ...options);
+};
+
+test('a jazzier chord does not rub against the tune of the song', () => {
+  // The tune holds a C: no major 7th (B) under it, and no 9th (B) in Am.
+  assert.deepEqual(song([['C', 72], ['Am', 72], ['F', 72]]).map((s) => s.to), ['C69', 'Am7', 'Fmaj9']);
+  // On an E, both are as jazzy as without a song.
+  assert.equal(song([['C', 76]])[0].to, 'Cmaj9');
+});
+
+test('which choices go with the tune', () => {
+  const [step] = song([['C', 72]]);
+  assert.equal(goesWithTune(step, 'Cmaj9'), false);
+  assert.equal(goesWithTune(step, 'C69'), true);
+  assert.equal(goesWithTune(step, 'C'), true, 'what was written is never held against it');
+  assert.equal(goesWithTune(jazzier(readChords('C').chords)[0], 'Cmaj9'), null, 'without a tune nobody knows');
+});
+
+test('a note that only passes in the tune does not count', () => {
+  const chords = [{ start: 0, end: 2, chord: { symbol: 'C' } }];
+  const melody = [{ midi: 72, start: 0, end: 0.2 }, { midi: 76, start: 0.2, end: 2 }];
+  const [{ over, tune }] = lineOf({ chords, melody });
+  assert.deepEqual(over.map((x) => [x.pc, Math.round(x.share * 10)]), [[0, 1], [4, 9]]);
+  assert.equal(goesWithTune({ over, tune }, 'Cmaj9'), true);
+});
+
+test('passing chords go with the tune, or stay away', () => {
+  for (const level of [1, 2, 3]) {
+    for (let midi = 60; midi < 72; midi++) {
+      for (const s of song([['C', midi], ['Am', midi], ['F', midi], ['G', midi], ['C', midi]], { level, passing: true })) {
+        if (s.added) assert.notEqual(goesWithTune(s, s.to), false, `${s.to} under ${midi}`);
+      }
+    }
+  }
 });

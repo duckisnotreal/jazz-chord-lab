@@ -1,6 +1,5 @@
 // Band tab (browser): chords or a song in, a small jazz band out. Hear it, switch players
 // off and play along, take the full score with you.
-import { transpose } from '../arrange/transpose.js';
 import { songForBand } from '../band/from-song.js';
 import { arrangeBand, arrangeRounds, layOut, PLAYERS, STYLES } from '../band/parts.js';
 import { readBars } from '../band/read-bars.js';
@@ -10,7 +9,8 @@ import { DIVISIONS } from '../export/engrave.js';
 import { keyOfChords } from '../music/jazzier.js';
 import { prettySymbol } from '../music/theory.js';
 import { createScore } from './score.js';
-import { calm } from './motion.js';
+import { calm, inView } from './motion.js';
+import { OPEN, songList, TYPED } from './songs.js';
 
 const MIN_BPM = 40;
 const MAX_BPM = 240;
@@ -21,8 +21,6 @@ const DRAW_AHEAD = 0.5; // s of music kept ready while the score is drawn, plus 
 const VOLUME = 0.8;
 const TEMPO_STEP = 5;
 const LONG = 7; // letters: a bar with a longer name, or with two chords, needs room
-const OPEN = 'open'; // the song on the Transcribe tab
-const TYPED = '';
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -49,10 +47,6 @@ export function initBand(root, library) {
     off: new Set(['strings']), volume: Object.fromEntries(PLAYERS.map((p) => [p.id, VOLUME])),
     timer: 0, /** the drawn score is out of date */ dirty: true, /** s the last drawing took */ drawing: 0, /** the bar that sounds */ bar: -1, /** the bar playing began at */ from: 0, loading: false,
   };
-  /** The song on the Transcribe tab: {title, song, arr}, null when there is none. */
-  let there = null;
-  let cards = []; // the sheets that are kept
-  let asked = 0;
   const pads = new Map(); // player -> its key
   const swing = () => state.style.swing;
   const heard = () => Object.fromEntries(Object.entries(state.parts).filter(([id]) => !state.off.has(id)));
@@ -67,22 +61,16 @@ export function initBand(root, library) {
   const showPlaying = () => {
     ui.play.textContent = state.loading ? 'Loading the band…' : band.playing ? '\u25A0 Stop' : '\u25B6 Play the band';
   };
-  /** Neither under the players, who stay at the top, nor under the keys at the lower edge. */
-  const inView = (e) => {
-    const { top, bottom } = e.getBoundingClientRect();
-    const roof = getComputedStyle(ui.stage).position === 'sticky' ? ui.stage.offsetHeight : 0;
-    return top >= roof && bottom <= window.innerHeight - (document.querySelector('.keys-below')?.clientHeight ?? 0);
-  };
   const light = (bar) => {
     if (bar === state.bar) return;
     // Follow the bars only for someone who is looking at them.
     const before = ui.bars.children[state.bar];
-    const follow = !before || inView(before);
+    const follow = !before || inView(before, ui.stage);
     state.bar = bar;
     ui.bars.style.setProperty('--lasts', `${(state.song.per * 60) / state.bpm}s`);
     ui.bars.querySelectorAll('.bd-bar').forEach((b, i) => b.classList.toggle('sounding', i === bar));
     const now = ui.bars.children[bar];
-    if (now && follow && !inView(now)) now.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    if (now && follow && !inView(now, ui.stage)) now.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   };
   /** A player's key goes down with each note. */
   const strike = (id, wait) => {
@@ -340,24 +328,15 @@ export function initBand(root, library) {
   });
   ui.input.addEventListener('input', () => {
     if (!ui.input.value.trim()) state.title = ''; // room for another song
+    songs.typed(); // no sheet that is on its way takes it over
     if (!state.sent) return;
     // Edited chords are a new song: the melody no longer fits.
     state.sent = null;
     state.of = '';
     state.ownTempo = false;
-    ui.song.value = TYPED;
   });
 
   // --- Songs, and chords from the other tabs ---------------------------------------
-  const drawSongs = () => {
-    const chosen = there?.song && ui.song.value === there.song ? OPEN : ui.song.value; // a kept sheet that has been opened
-    ui.song.replaceChildren(
-      new Option('My own chords', TYPED),
-      ...(there ? [new Option(there.title || 'Your recording', OPEN)] : []),
-      ...cards.filter((card) => card.id !== there?.song).map((card) => new Option(card.name || 'Your recording', card.id)),
-    );
-    ui.song.value = [...ui.song.options].some((o) => o.value === chosen) ? chosen : TYPED;
-  };
   /** @param {string} text the chords as typed @param {any} [song] the same with its melody @param {string} [id] its mark: the same song again keeps the style and the tempo */
   const take = (text, song, id = '') => {
     showForm(false);
@@ -379,50 +358,25 @@ export function initBand(root, library) {
     ui.lost.textContent = text;
     ui.lost.hidden = !text;
   };
-  const back = () => {
-    ui.song.value = TYPED;
-    take(state.mine);
-  };
-  const chooseSong = async (id) => {
-    const run = ++asked;
-    quiet();
-    lost('');
-    if (id === TYPED) return back();
-    if (!state.sent) state.mine = ui.input.value;
-    const show = (arr, title, mark) => {
-      const found = arr && songForBand(arr, title);
-      if (found) return take(found.text, found.song, mark);
-      back();
-      lost('No chords were heard in this song.');
-    };
-    if (id === OPEN) return show(there?.arr, there?.title, there?.song);
-    try {
-      const { arr, by } = await library.open(id);
-      if (run === asked) show(transpose(arr, by), cards.find((card) => card.id === id)?.name, id);
-    } catch {
-      if (run !== asked) return;
-      back();
-      lost("This sheet can't be opened now. Check your connection.");
-    }
-  };
-  ui.song.addEventListener('change', () => chooseSong(ui.song.value));
-  library.watch?.((list) => {
-    cards = list;
-    drawSongs();
-  });
-  // The song on the Transcribe tab: known as soon as its sheet is there.
-  window.addEventListener('song:chords', (e) => {
-    const was = ui.song.value === OPEN;
-    there = /** @type {CustomEvent} */ (e).detail;
-    drawSongs();
-    if (was || ui.song.value === OPEN) chooseSong(there ? OPEN : TYPED);
+  const songs = songList(ui.song, library, {
+    begin: () => {
+      quiet();
+      lost('');
+      if (!state.sent && ui.song.value !== TYPED) state.mine = ui.input.value;
+    },
+    show: ({ arr, title, id }) => {
+      const found = songForBand(arr, title);
+      if (found) take(found.text, found.song, id);
+      return Boolean(found);
+    },
+    back: () => take(state.mine),
+    say: lost,
   });
   window.addEventListener('band:chords', (e) => {
     const { text } = /** @type {CustomEvent} */ (e).detail;
     lost('');
-    ui.song.value = text === undefined ? OPEN : TYPED;
-    if (text === undefined) return void chooseSong(OPEN);
-    asked++;
+    if (text === undefined) return void songs.choose(OPEN);
+    songs.typed();
     take(text);
   });
   window.addEventListener('hashchange', () => {

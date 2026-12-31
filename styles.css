@@ -260,7 +260,7 @@ h3 { font-size: 1.15rem; }
 .small { font-size: 0.875rem; }
 
 /* No boxes: everything lies on the one black lacquer, and a line parts what is not the same */
-:is(.tx-voicings, .jz-detail, .bd-fold, .ear-stats).card { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+:is(.tx-voicings, .bd-fold, .ear-stats).card { padding-top: 1.25rem; border-top: 1px solid var(--line); }
 /* What the sheet stands on */
 .ledge { height: 14px; margin-inline: -12px; border-radius: 3px; background: var(--ledge); }
 
@@ -941,7 +941,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   :root, :root[data-theme="light"] { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; color: #000; }
   body { min-height: 0; padding-bottom: 0 !important; }
-  .site-header, .site-footer, .keys-below, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-open,
+  .site-header, .site-footer, .keys-below, .ac-dialog, #ear, .jz-form, .jz-play, #jz-hint, .jz-stage, .jz-how, .ci-top,
   #band > :not(#bd-result), #bd-result > :not(.bd-score), .bd-score summary,
   #transcribe > :not(#tx-score-area),
   .tx-score-head, .tx-tools, .tx-compare, .tx-score-note, .score-mark, .score-known, .ledge, #tx-unsure-note { display: none !important; }
@@ -976,9 +976,10 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 }
 .jz-form .btn.primary { min-height: 52px; }
 .jz-problem { color: var(--danger); font-weight: 600; }
-.jz-options { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.5rem; margin-top: 0.4rem; }
-.jz-levels { margin: 0; padding: 0; border: 0; min-width: 0; }
-.jz-levels legend { padding: 0 0 0.3rem; font-weight: 600; }
+.jz-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-top: 0.8rem; }
+.jz-options { display: flex; align-items: center; gap: 0.75rem 1.25rem; min-width: 0; }
+.jz-options label { min-width: 0; }
+.jz-options select { max-width: 100%; }
 .jz-seg { display: flex; border-radius: var(--radius); background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
 .jz-seg label { display: grid; padding: 0.35rem 0.9rem; min-height: 44px; align-content: center; cursor: pointer; font-weight: 600; line-height: 1.25; }
 .jz-seg small { font-weight: 400; color: var(--muted); }
@@ -989,7 +990,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-seg label:has(input:checked) small { color: inherit; }
 .jz-seg:has(input:focus-visible) { outline: 3px solid var(--rh); outline-offset: 2px; }
 .jz-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 600; cursor: pointer; }
-.jz-check input { width: 1.25rem; height: 1.25rem; accent-color: var(--chosen); }
+.jz-check input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--chosen); }
 .jz-play { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
 /* The Chords page: the row of chords, one keyboard, and what can be done with the chosen chord. The keyboard stays in sight
    while the list under it is read, so that a tap can be seen */
@@ -1005,6 +1006,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .ci-plus { align-self: center; min-width: 34px; min-height: 44px; padding: 0; color: var(--accent-text); font-size: 1.35rem; font-weight: 400; line-height: 1; }
 .ci-end { gap: 0.5rem; margin-inline-start: 0.4rem; }
 .ci-end .btn { min-height: 52px; white-space: nowrap; }
+:is(.ci-stage, .jz-stage, .bd-stage) { margin-inline: -0.25rem; padding-inline: 0.25rem; } /* the rims of the keys that pass under it, too */
 .ci-stage { padding-block: 0.25rem 0.6rem; background: var(--bg); }
 @media (min-height: 34rem) { .ci-stage { position: sticky; top: 0; z-index: 3; } }
 .ci-head { display: flex; align-items: center; gap: 0.75rem; min-height: 56px; margin-bottom: 0.35rem; }
@@ -1041,30 +1043,54 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .ci-roots { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .ci-kinds { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
-.jz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+/* The Jazzier page: the chosen chord on one keyboard, with its other choices; under it the whole row, "from" small and "to" large */
+.jz-stage { padding-block: 0.7rem 0.6rem; background: var(--bg); }
+@media (min-height: 40rem) { .jz-stage { position: sticky; top: 0; z-index: 3; } }
+.jz-start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; max-width: 30rem; margin-bottom: 1rem; }
+.jz-start .btn { min-height: 52px; padding-inline: 0.4rem; }
+.jz-now { display: grid; align-content: start; min-height: 5.1rem; } /* two lines under the name: nothing jumps from chord to chord */
+.jz-now h3 { margin: 0; font-size: 1.75rem; line-height: 1.15; overflow-wrap: anywhere; }
+.jz-now p { margin: 0; line-height: 1.4; }
+.jz-stage .kb-wrap .kb { min-height: 4.75rem; max-height: 7rem; }
+.jz-notes { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; min-height: 1.4em; margin: 0.3rem 0 0.35rem; }
+.jz-notes .voicing-notes { margin: 0; }
+.jz-choices { position: relative; display: flex; gap: 0.5rem; margin: 0 -1rem; padding: 0.2rem 1rem 0.45rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.jz-choices::-webkit-scrollbar { display: none; }
+.jz-choices .btn { flex: none; min-width: 3.6rem; white-space: nowrap; }
+.jz-hint { margin: 0.5rem 0 0.7rem; }
+.jz-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem 0.4rem; margin: 0 0 1.4rem; padding: 0; list-style: none; }
 .jz-chord {
   display: grid;
-  gap: 0.1rem;
-  align-content: start;
+  gap: 0.05rem;
+  align-content: center;
+  justify-items: center;
   width: 100%;
   height: 100%;
-  min-height: 5.25rem;
-  padding: 0.6rem 0.8rem;
+  min-height: 4rem;
+  padding: 0.4rem 0.15rem 0.55rem;
   border-radius: var(--radius);
   color: var(--text);
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 .jz-chord.added { border: 1px dashed var(--muted); }
-.jz-from { color: var(--muted); font-size: 0.95rem; }
-.jz-to { font-family: var(--display); font-stretch: 125%; font-size: 1.45rem; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
-.jz-open { grid-column: 1 / -1; }
-.jz-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
-.jz-detail h3, .jz-detail p { margin: 0; }
-.jz-detail h3 { font-size: 1.4rem; }
-.jz-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; }
-.jz-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.jz-from { color: var(--muted); font-size: 0.875rem; line-height: 1.25; }
+.jz-chord[aria-pressed="true"]:not(.sounding) .jz-from { color: inherit; }
+.jz-to { max-width: 100%; font-family: var(--display); font-stretch: 100%; font-size: 1.15rem; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+.jz-to.long { font-stretch: 62%; font-size: 1.05rem; }
+@media (max-width: 385px) {
+  .jz-options { flex-wrap: wrap; gap: 0.25rem; }
+  .jz-options .jz-check { gap: 0.35rem; padding-inline: 0; letter-spacing: -0.01em; white-space: nowrap; }
+  .jz-options select { padding-inline: 0.35rem 0.2rem; }
+  .jz-to { font-stretch: 85%; font-size: 1.1rem; }
+}
+@media (max-width: 345px) { .jz-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 44rem) {
+  .jz-list { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .jz-now { min-height: 3.7rem; }
+  .jz-choices { margin-inline: 0; padding-inline: 0; }
+}
 .key.on.new { --tone: var(--new); }
 .jz-legend { font-size: 0.875rem; color: var(--muted); }
 .jz-dot { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.35rem; border-radius: 3px; background: var(--new); vertical-align: -1px; }
@@ -1188,8 +1214,6 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 }
 @media (max-width: 335px) { [lang="vi"] .name::after { display: none; } [lang="vi"] .site-header .language { padding-inline: 0.3rem; } }
   .jz-seg label { flex: 1 1 auto; padding: 0.35rem 0.3rem; font-size: 0.95rem; text-align: center; }
-  .jz-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .jz-chord { padding: 0.6rem; }
 }
 
 @media (max-width: 480px), (min-width: 62.01rem) and (max-width: 66rem) { /* also where the tabs stand in the same line and there is little room */
