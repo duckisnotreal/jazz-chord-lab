@@ -1,4 +1,4 @@
-// Draws the notes that fall onto the keys of the learning panel (browser), on a canvas that is as wide as the keyboard.
+// Draws the notes that fall onto the keys of the learning panel (browser), on a canvas above the keyboard. Both lie in one column (.tx-learn-keys), so they are always as wide as each other.
 import { countOf, inSight } from '../practice/fall.js';
 import { keySpan } from './keyboard.js';
 import { calm } from './motion.js';
@@ -8,7 +8,7 @@ export const LOOK = 3; // s that are in sight
 const ROUND = 4; // px
 const LEAST = 7; // px: a short note is still seen
 const HIT = 420; // ms that a string is seen to swing after its key was right
-const NAMED = 15; // px: a note this wide and high carries its name
+const NAMED = 15; // px: a note this high carries its name, if the name is not wider than the note
 
 /** @param {HTMLElement} el the container of the keyboard; the canvas goes above the keys @param {{low:number, high:number, nameOf:(midi:number)=>string}} range nameOf: without
  *   its octave */
@@ -16,7 +16,7 @@ export function createFall(el, { low, high, nameOf }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'fall';
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.setProperty('--whites', el.querySelector('.kb').style.getPropertyValue('--whites'));
+  el.style.setProperty('--whites', el.querySelector('.kb').style.getPropertyValue('--whites'));
   el.prepend(canvas);
   const pen = canvas.getContext('2d');
   let last = null;
@@ -31,7 +31,12 @@ export function createFall(el, { low, high, nameOf }) {
     if (canvas.width !== Math.round(w * fine) || canvas.height !== Math.round(h * fine)) [canvas.width, canvas.height] = [Math.round(w * fine), Math.round(h * fine)];
     pen.setTransform(fine, 0, 0, fine, 0, 0);
     pen.clearRect(0, 0, w, h);
-    // Where the octaves are.
+    // The lanes of the black keys, and where the octaves are: one sees which key a note falls to.
+    pen.fillStyle = colour('lane');
+    for (let m = low; m <= high; m++) {
+      const { left: from, width, black } = keySpan(m, low, high);
+      if (black) pen.fillRect(from * w, 0, width * w, h);
+    }
     pen.fillStyle = colour('rule-soft');
     for (let m = Math.ceil(low / 12) * 12; m <= high; m += 12) pen.fillRect(Math.round(keySpan(m, low, high).left * w), 0, 1, h);
     if (!view) return;
@@ -56,9 +61,10 @@ export function createFall(el, { low, high, nameOf }) {
       pen.fill();
       pen.shadowBlur = 0;
       pen.globalAlpha = 1;
-      if (wide >= NAMED && high_ >= NAMED) {
+      const name = high_ >= NAMED ? nameOf(x.midi) : '';
+      if (name && pen.measureText(name).width <= wide - 1) {
         pen.fillStyle = colour('on-note');
-        pen.fillText(nameOf(x.midi), (from + width / 2) * w, bottom - 4);
+        pen.fillText(name, (from + width / 2) * w, bottom - 4);
       }
     }
     // A key that was right: its string swings, wide at first and then less, as strings do.

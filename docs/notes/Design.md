@@ -99,3 +99,12 @@ The last page with the old order (typing first, the result far below); since 31 
 - The list is never split: details used to open inside it and pushed the rest away.
 - **The chords of a song go with its tune.** Until then nobody looked at it. Measured on 152 pop songs (POP909, 17,909 chords): a new note lay a half step beside a note the tune holds in 8, 16 and 21 of 100 chords (Smooth, Jazzy, Spicy), and so did 18 of 100 passing chords. Now 0; 97 of 100 chords still get jazzier at Jazzy (before 98). "Holds" = at least a fifth of the time of the chord. A choice that rubs can still be taken: it stands last and says so.
 - The list of songs of all three pages is one piece of code: `src/ui/songs.js`.
+
+## Learning: notes that fall
+
+- The owner's report (31 December 2026): "wrong key placement". The notes were 15 px for each white key, the keyboard as wide as the screen: from 27 white keys on they went apart, up to 126 px in a piece of five octaves.
+- Now both lie in one column (`.tx-learn-keys`, a grid), so they cannot differ. Never give one of them a width of its own.
+- `keysFor` (`src/practice/fall.js`) chooses the keys: whole octaves where a key gets 24 px, on a phone only from the C or F below to the E or B above. A part from A2 to C5 has 21 white keys instead of 29. It scrolls only below 11 px for each key.
+- Lanes above the black keys, and names on the notes wherever they fit.
+- A pressed button is ivory (ebony in light mode): never give its words a colour of their own. "Listening" was light blue on ivory.
+- Test: `falling`.

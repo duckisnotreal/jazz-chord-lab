@@ -28,7 +28,7 @@ fi
 together singing
 together piano 'transcribe bass' 'barlines example band names library'
 together 'phone language ear layout lid' 'sound jazzier nolibrary keys' 'silentphone slowphone'
-together 'tapping learning chords' phoneprocessor
+together 'tapping learning chords' 'phoneprocessor falling'
 together slowline
 together 'byear listening voices'
 passed=$(cat "$OUT"/*.txt | grep -c '^passed')

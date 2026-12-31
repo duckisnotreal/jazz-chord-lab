@@ -73,6 +73,7 @@
   --rh-text: #d6f1ff;
   --rule: rgb(233 211 166 / 0.13); /* the lines behind the falling notes */
   --rule-soft: rgb(233 211 166 / 0.09);
+  --lane: rgb(233 211 166 / 0.035); /* above a black key */
   --rule-bar: rgb(233 211 166 / 0.38);
   --on-note: #0c0a10;
 
@@ -125,6 +126,7 @@
   --rh-text: #075c86;
   --rule: rgb(40 30 60 / 0.13);
   --rule-soft: rgb(40 30 60 / 0.09);
+  --lane: rgb(40 30 60 / 0.045);
   --rule-bar: rgb(40 30 60 / 0.42);
   --on-note: #fff;
   color-scheme: light;
@@ -671,10 +673,9 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .key-label {
   position: absolute;
   bottom: 4px;
-  left: 0;
-  right: 0;
+  left: 50%;
+  translate: -50% 0; /* in the middle also of a key that is narrower than its name */
   z-index: 1;
-  text-align: center;
   font-size: 0.6rem;
   color: #6b6555;
 }
@@ -816,13 +817,16 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 .tx-learn-top, .tx-learn-main, .tx-learn-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
 .tx-learn-top { flex-wrap: nowrap; }
 .tx-learn-top > :not(.tx-learn-parts) { flex: none; }
-.tx-learn-parts { position: relative; flex: 1 1 auto; min-width: 0; display: flex; gap: 0.3rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.tx-learn-parts { position: relative; flex: 1 1 auto; min-width: 0; display: flex; gap: 0.3rem; padding-right: 1.25rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 1.25rem); }
 .tx-learn-parts button { flex: 1 0 44px; max-width: 5rem; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .tx-learn-parts .known { box-shadow: inset 0 -3px 0 #cf9b3c; }
 .tx-learn-parts [aria-current] { border-color: transparent; background: var(--chosen-face); box-shadow: inset 0 -3px 0 var(--chosen-edge); color: var(--on-chosen); font-weight: 700; }
 .tx-learn-say { margin: 0; min-height: 1.5em; text-align: center; font-weight: 600; }
+/* The falling notes and the keys: one column for both, so that each note lands on its key. It scrolls only when the keys would get too narrow */
+.tx-learn-keys { display: grid; grid-template-columns: max(100%, calc(var(--whites, 1) * 11px)); }
+.tx-learn-keys > * { box-sizing: border-box; width: 100%; min-width: 0; }
 .tx-learn-keys .kb { height: 5rem; max-height: none; min-height: 0; aspect-ratio: auto; }
-.fall { display: block; width: 100%; height: clamp(5rem, 17vh, 11rem); background: linear-gradient(transparent, var(--bg)); }
+.fall { display: block; height: clamp(5rem, 17vh, 11rem); background: linear-gradient(transparent, var(--bg)); }
 /* The way through a part */
 .tx-learn-path { display: flex; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
 .tx-learn-path li { flex: 1 1 0; min-width: 0; }
@@ -847,7 +851,7 @@ body:has(#transcribe:not([hidden]) .tx-beat:not([hidden])) { padding-bottom: 16r
 /* The microphone: the disc behind it is as large as the room is loud, so one sees that it hears */
 .tx-learn-ear { font-variant-numeric: tabular-nums; }
 .tx-learn-ear svg { flex: none; width: 1.35rem; height: 1.35rem; border-radius: 50%; overflow: visible; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; }
-.tx-learn-ear[data-state="on"] { --rim: var(--rh); color: var(--rh-text); }
+.tx-learn-ear[data-state="on"] { --rim: var(--rh); }
 .tx-learn-ear[data-state="on"] svg { box-shadow: 0 0 0 calc(var(--level, 0) * 0.75rem) rgb(69 195 245 / 0.28); transition: box-shadow 90ms linear; }
 .tx-learn-ear[data-state="coming"] svg { opacity: 0.5; }
 body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24rem; }
@@ -1160,8 +1164,8 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
   .tx-learn-main { gap: 0.35rem; }
   .tx-learn-main > :is(.btn, .jz-seg) { flex: 1 1 auto; }
   .tx-learn-main .jz-seg label { flex: 1 1 auto; padding-inline: 0.35rem; font-size: 0.9rem; text-align: center; white-space: nowrap; }
-  .tx-learn-keys .kb { height: 4rem; min-width: calc(var(--whites) * 15px); }
-  .fall { min-width: calc(var(--whites) * 15px); }
+  .tx-learn-keys .kb { height: 4.5rem; }
+  .tx-learn-main { margin-bottom: 0.25rem; } /* the lip of the keys above the next row */
   .tx-learn-main .btn { min-width: 0; padding-inline: 0.6rem; }
   /* Three words side by side: on a narrow phone they take two lines rather than run out of their button */
   .tx-learn[data-how="steps"] .tx-learn-main .btn { flex: 1 1 4.2rem; min-height: 46px; padding: 0.2rem 0.5rem; font-size: 0.9rem; line-height: 1.15; white-space: normal; text-wrap: balance; }
