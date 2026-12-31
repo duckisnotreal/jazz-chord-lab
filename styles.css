@@ -986,7 +986,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-play { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
 /* The Chords page: the row of chords, one keyboard, and what can be done with the chosen chord. The keyboard stays in sight
    while the list under it is read, so that a tap can be seen */
-.ci-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.6rem; margin-bottom: 0.35rem; }
+.ci-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; margin-bottom: 0.35rem; }
 .ci-top select { width: 100%; }
 .ci-line { position: relative; display: flex; gap: 0.2rem; margin: 0 -1rem; padding: 0.4rem 1rem 0.8rem; overflow-x: auto; overscroll-behavior-x: contain; list-style: none; scrollbar-width: none; }
 .ci-line::-webkit-scrollbar { display: none; }
