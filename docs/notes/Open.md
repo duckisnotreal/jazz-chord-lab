@@ -18,6 +18,7 @@ tags: [noctave, todo]
 
 - [ ] Key by key with the microphone and a real piano
 - [ ] The new look, the lid menu, the eclipse, the gliding notes and the exact version on a real iPhone
+- [ ] Clear sound on a real iPhone: a voice memo, a video from the camera, and saving the result
 
 ## Admin panel
 
