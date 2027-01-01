@@ -112,3 +112,10 @@ The last page with the old order (typing first, the result far below); since 31 
 - Lanes above the black keys, and names on the notes wherever they fit.
 - A pressed button is ivory (ebony in light mode): never give its words a colour of their own. "Listening" was light blue on ivory.
 - Test: `falling`.
+
+## The Clear sound page
+
+- One button first, then one picture, *Play* beside *Before / After*, and the gold download: all in sight on a phone without scrolling. What was done is said in words under it; the sliders come after that.
+- The picture is the sound itself: the piano above the line in blue, a singer below it in red (`--voice`). *Before* is grey and as loud as it was, and each column grows out of it into *After*.
+- Six names do not fit beside the header's buttons under 72rem: there the menu has them all.
+

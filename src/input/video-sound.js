@@ -8,11 +8,13 @@ const MAX_INDEX = 64 * 2 ** 20; // bytes
 const AT_ONCE = 8; // reads at a time
 const JOIN = 4096; // pieces closer than this are read together
 const ADTS = 7; // bytes
+const FRAME = 1024; // samples
+const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
-const name = (v, at) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
+export const name = (v, at) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
 
 /** The boxes between two places: [name, start of the content, end]. */
-function* boxes(v, from, to) {
+export function* boxes(v, from, to) {
   for (let at = from; at + 8 <= to; ) {
     let size = v.getUint32(at);
     let head = 8;
@@ -28,7 +30,7 @@ function* boxes(v, from, to) {
 }
 
 /** The content of a box inside boxes, e.g. ['mdia', 'minf']. */
-function inside(v, range, ...path) {
+export function inside(v, range, ...path) {
   for (const want of path) {
     if (!range) return null;
     let found = null;
@@ -126,22 +128,24 @@ function framesOf(v, table) {
 /** Which part of the track is played, in seconds: the start of a sound track is silence of the encoder, or cut off. */
 function playedPart(v, track, movieScale, scale) {
   const list = inside(v, track, 'edts', 'elst')?.[0];
-  if (list === undefined) return { from: 0, length: Infinity };
+  if (list === undefined) return { from: 0, length: Infinity, late: 0 };
+  let late = 0; // an empty piece in front: the sound begins after the picture
   const long = v.getUint8(list) === 1;
   const parts = [];
   for (let i = 0, at = list + 8; i < v.getUint32(list + 4); i++, at += long ? 20 : 12) {
     const length = long ? Number(v.getBigUint64(at)) : v.getUint32(at);
     const from = long ? Number(v.getBigInt64(at + 8)) : v.getInt32(at + 4);
     if (from >= 0) parts.push({ from: from / scale, length: length / movieScale || Infinity });
+    else if (i === 0) late = length / movieScale || 0;
   }
-  return parts.length === 1 ? parts[0] : { from: 0, length: Infinity };
+  return { ...(parts.length === 1 ? parts[0] : { from: 0, length: Infinity }), late };
 }
 
 /**
  * The sound track of a video file.
  * @param {Blob} file
- * @returns {Promise<{bytes:Uint8Array, from:number, length:number}|null>} an AAC file, and which part of it
- *   is played (s); null for a file that is no MP4 or MOV video, or whose sound is not AAC
+ * @returns {Promise<{bytes:Uint8Array, from:number, length:number, late:number, whole:number}|null>} an AAC file, which part of it
+ *   is played (s), how long after the picture it begins and how long all of it is; null for a file that is no MP4 or MOV video, or whose sound is not AAC
  */
 export async function videoSound(file) {
   const v = await readIndex(file);
@@ -164,7 +168,7 @@ export async function videoSound(file) {
   }
   if (!picture || !sound) return null;
 
-  const { aac, frames, from, length } = sound;
+  const { aac, frames, from, length, late } = sound;
   const bytes = new Uint8Array(frames.reduce((s, [, size]) => s + ADTS + size, 0));
   const reads = []; // frames that lie together
   let to = 0;
@@ -193,5 +197,5 @@ export async function videoSound(file) {
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, reader));
-  return { bytes, from, length };
+  return { bytes, from, length, late, whole: (frames.length * FRAME) / RATES[aac.rate] };
 }

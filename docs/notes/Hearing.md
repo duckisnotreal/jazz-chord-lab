@@ -6,7 +6,7 @@ tags: [noctave, hearing]
 
 - **Exact version:** Transkun, on the graphics chip or, slower, on the processor (`hear.js`, `network.js`, `decode.js`).
 - **Good version:** Basic Pitch, corrected by a small piano model and a judge (`pocket.js`, `judge.js`), where the exact one cannot run.
-- **With a singer:** the voice, bass and drums are taken out (`parts.js`), the exact model listens a second time, and both rounds decide together (`settleTwice`). Then what follows the pitch of the singer goes (`withoutTune`).
+- **With a singer:** the voice, bass and drums are taken out (`parts.js`), the exact model listens a second time, and both rounds decide together (`settleTwice`). Then what follows the pitch of the singer goes (`withoutTune`), except what both rounds are very sure of: `sure − 4 × (share of the note on the singer's pitch) > 2`.
 
 ## How good it is
 
@@ -15,8 +15,8 @@ tags: [noctave, hearing]
 | Recordings | Exact |
 |---|---|
 | piano alone, clean, or by phone or in a room | 97 to 99 |
-| ten pop songs with a singer | 95.3 (63 missed, 76 wrong of 1460) |
-| five concert recordings with real singers | 93.3 (204 missed, 35 wrong) |
+| ten pop songs with a singer | 96.6 (45 missed, 56 wrong of 1460) |
+| twelve concert recordings with real singers, 25 s of each | 96.8 (149 missed, 40 wrong of 2977) |
 
 Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (20 notes a second).
 
@@ -24,9 +24,37 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 
 - **Both rounds must hear a note**, up to 10 notes a second: 44 wrong notes fewer in pop, kept. In faster passages it lost 30 real ones, so not there.
 - **A rule against ghosts an octave above a note:** looked good, but the ghosts came from one sampled piano. On a Steinway it removed more real notes than ghosts. Dropped. On concert grands there was no ghost in 224 octaves.
+- **Bringing back what the piano plays together with the singer** (1 January 2027): `withoutTune` took out 124 real piano notes for 27 sung ones. Both rounds are much surer of the real ones (4.8 against 2). With the rule above 67 real ones came back and not one sung one, chosen on half of the pieces, the same on the other half. Softer rules bring back up to 105, with 5 to 10 sung ones: not worth it, the owner wants no voice in the sheet. In the owner's own song 8 notes came back in two minutes, all of them inside chords.
+- **Overtones taken for notes** (1 January 2027): 58 of the 73 wrong notes in the pop songs were an octave, a twelfth or two octaves above a note that is played. `withoutOvertones` takes one out when it is doubtful (`sure` under 1.5) and the low one is surer by 4. Chosen on half of the pieces (9 wrong and 6 right ones gone), on the other half 10 wrong ones and no right one. Asking for less certainty (under 3) takes out 28 wrong, but 19 right ones, too. In the concert pieces wrong notes are rarely overtones: 25 of 43 fit no kind.
+- **What is still missed in the concert pieces:** 149 notes; 36 were on the singer's pitch and not sure enough, 35 the model does not hear in the piano alone either, 77 are covered by the singer, half of them in every round.
 - **The good version listening twice:** nothing for a piano alone, a little with a singer, for twice the time. Dropped.
 - **A second judge for the good version, taught with singers taken out:** kept, a little better. It deleted bass notes and hurt fast passages, so it has no say there.
 - **A sliver of sound before the first beat** got a chord name of its own. Fixed in `readChords`.
 
 > [!warning] Licences
 > ASAP and MAESTRO are for testing only, never for training, and nothing of them goes into the project. Free to learn from: POP909 (MIT), OpenScore Lieder and VCSL (CC0), Salamander (CC BY), vocadito and LibriSpeech (CC BY).
+
+## Clear sound
+
+The page *Clear sound* (`#clear`, wished for on 2027-01-01) makes the recording itself better; it writes no notes. Free and without an account, like everything that is not transcribing.
+
+The way, all at 48 kHz and in the browser (`src/clear/clear-worker.js`, a worker):
+
+1. `noise.js`: the steady noise of every passage of 24 s is measured in the quietest tenth of the time. Where the quietest quarter is clearly louder than that, it was music dying away, not noise. Then it is turned down by at most 16 dB.
+2. `parts.js`: the small voice network (`vendor/voice-model`) tells the singer from the rest. A singer counts from 3 % of the time and 1.5 s on.
+3. `tone.js`: how loud every half octave is, next to eight clear recordings. Only what lies outside of what those differ by is changed: +7 dB at most, −4 dB at most, nothing above 6 kHz turned down.
+4. `loud.js`, `mix.js`: −14 LUFS with a limiter at −1 dB; a singer under the piano is raised by at most 4 dB. The sliders work on the finished parts, so they are heard at once.
+5. `encode.js`, `mp4.js`: a video keeps its own picture, byte for byte; only the sound track is a new one. The encoders (AAC, MP3) are `vendor/encoders`.
+
+Measured:
+
+- Eight clean recordings made bad on purpose (noise, a phone's tone, quiet): distance to the clean one 3.56 dB before, 2.71 after. Clean ones are hardly touched (0.2–1.4).
+- Piano alone is never taken for a singer (8 renders and two real recordings); all mixes with a singer are found.
+- A song of 5½ minutes needs at most 1.0 GB of memory (1.4 before the noise step worked in place). So at most 6 minutes on a phone, 12 on a computer.
+
+Tried and dropped:
+
+- **Taking away more noise** where nothing but noise seems to sound (five ways): rests get quieter, but soft keys go too; distance 2.23 → 2.35–2.67.
+- **Taking away echo**: worse on every recording.
+- The network for the whole "rest" and the four networks together: bass and low piano were taken for the voice, and four take 4–5 times as long.
+

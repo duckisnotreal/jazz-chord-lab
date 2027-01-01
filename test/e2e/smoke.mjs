@@ -1582,7 +1582,7 @@ const PARTS = {
       return { moved: Math.hypot(names[0].left - names[1].left, names[0].top - names[1].top), rows: [...document.querySelectorAll('.lid-list a')].map((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight ? Math.round(r.height) : 0; }), wide: box.scrollWidth - box.clientWidth };
     });
     check(seen.moved < 1.5, `the name stays where it was while the lid comes down (${seen.moved.toFixed(1)} px)`);
-    check(seen.rows.length === 5 && seen.rows.every((h) => h >= 44), `all five pages are in sight and big enough for a finger (${seen.rows})`);
+    check(seen.rows.length === 6 && seen.rows.every((h) => h >= 44), `all six pages are in sight and big enough for a finger (${seen.rows})`);
     check(seen.wide === 0, 'nothing sticks out at the side');
     await phone.screenshot({ path: SCREENSHOT.replace('.png', '-lid.png') });
     await phone.tap('.lid-list a[href="#chords"]');
@@ -2104,6 +2104,86 @@ const PARTS = {
   },
 
   /** Every kind of chord is written on the drawn sheet as everywhere else on the site. */
+  async clear({ base, open, check }) {
+    const page = await open({ context: { viewport: { width: 390, height: 844 } } });
+    await page.goto(`${base}/#transcribe`);
+    await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden])');
+    await page.click('#transcribe a[href="#clear"]');
+    await page.waitForSelector('#clear:not([hidden])');
+    const done = () => page.waitForSelector('#clear[data-stage="done"]', { timeout: TIMEOUT });
+    const upload = (file) => page.setInputFiles('#cl-file', file);
+    const bytes = async (press) => {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: MINUTE }), press()]);
+      return { name: file.suggestedFilename(), data: await readFile(await file.path()) };
+    };
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(await page.evaluate(() => document.querySelector('.cl-pick label').getBoundingClientRect().bottom < innerHeight), 'the upload button is in sight at once');
+
+    // What cannot be used is said in words, and the next file works.
+    await upload({ name: 'letter.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not a sound') });
+    await page.waitForSelector('#cl-problem:not([hidden])');
+    check((await page.textContent('#cl-problem')).startsWith('This file could not be opened'), 'a file that is no recording is refused in words');
+    await upload(join(FIXTURES, 'silence.wav'));
+    await page.waitForFunction(() => document.querySelector('#cl-problem').textContent.startsWith('There is no sound'));
+    check(await page.isVisible('.cl-pick'), 'after a silent file another one can be chosen');
+
+    // Piano alone: clear, and no slider for a voice that is not there.
+    await upload(join(FIXTURES, 'ii-v-i.wav'));
+    await page.click('#cl-cancel');
+    check(await page.getAttribute('#clear', 'data-stage') === 'start', 'Stop goes back to the start');
+    await upload(join(FIXTURES, 'ii-v-i.wav'));
+    await done();
+    check(await page.isHidden('#cl-problem') && await page.isHidden('#cl-balance-line'), 'piano alone has no slider for a voice');
+    check((await page.textContent('#cl-did')).includes('Less noise.') && await page.isVisible('#cl-save'), 'it says what was done, and the download is there');
+    check((await wide()) === 0, 'nothing sticks out at the side');
+    const painted = () => page.evaluate(() => {
+      const c = document.querySelector('#cl-wave');
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let sum = 0;
+      for (let i = 3; i < data.length; i += 4) sum += data[i] > 0;
+      return sum / (data.length / 4);
+    });
+    check((await painted()) > 0.02, 'the sound is drawn');
+    await page.click('#cl-play');
+    await page.waitForFunction(() => Number(document.querySelector('#cl-seek').value) > 0.3, null, { timeout: MINUTE });
+    await page.click('.cl-ways label:has([value="before"])');
+    const then = Number(await page.inputValue('#cl-seek'));
+    await page.waitForFunction((t) => Number(document.querySelector('#cl-seek').value) > t + 0.3, then, { timeout: MINUTE });
+    check(await page.getAttribute('#cl-play', 'aria-pressed') === 'true', 'Before and After change while it plays');
+    await page.evaluate(() => (location.hash = '#chords'));
+    await page.waitForSelector('#clear', { state: 'hidden' });
+    await page.evaluate(() => (location.hash = '#clear'));
+    await page.waitForSelector('#clear:not([hidden])');
+    check(await page.getAttribute('#cl-play', 'aria-pressed') === 'false' && await page.isVisible('#cl-save'), 'another page silences it, and the result is still there');
+
+    // With a singer: two sliders. What is no M4A and no video comes back as an MP3, or as a WAV.
+    await upload(join(FIXTURES, 'sung.wav'));
+    await page.waitForSelector('#clear[data-stage="busy"]');
+    await done();
+    check(await page.isVisible('#cl-balance') && await page.isVisible('#cl-part-voice'), 'a singer gets a slider and a part of the picture');
+    const whole = await bytes(() => page.click('#cl-save'));
+    check(whole.name === 'sung (clear).mp3' && whole.data.length > 50_000, `the download is an MP3 with a clear name (${whole.name}, ${whole.data.length} bytes)`);
+    await page.click('[data-balance="-100"]');
+    const piano = await bytes(() => page.click('#cl-wav'));
+    await page.click('[data-balance="100"]');
+    const voice = await bytes(() => page.click('#cl-wav'));
+    const size = (b) => Math.sqrt(new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length)).reduce((s, v) => s + v * v, 0) / (b.length / 2));
+    check(piano.data.length === voice.data.length && size(piano.data) > 300 && size(voice.data) > 300 && !piano.data.equals(voice.data), `only the piano and only the voice are two sounds (${size(piano.data).toFixed(0)}, ${size(voice.data).toFixed(0)})`);
+
+    // A video comes back with the very same picture.
+    await upload(join(ROOT, 'test/clips/clip.mp4'));
+    await page.waitForSelector('#clear[data-stage="busy"]');
+    await done();
+    check((await page.textContent('#cl-save')) === 'Download the video', 'a video comes back as a video');
+    const video = await bytes(() => page.click('#cl-save'));
+    const was = await readFile(join(ROOT, 'test/clips/clip.mp4'));
+    // (That every picture is the same, byte for byte, is in test/clear-video.test.js.)
+    const { canCarry } = await import('../../src/clear/mp4.js');
+    check(video.name === 'clip (clear).mp4' && await canCarry(new Blob([video.data])) && video.data.length > 0.5 * was.length, `it is a whole video (${video.data.length} bytes)`);
+    await page.click('#cl-new');
+    check(await page.isVisible('.cl-pick') && await page.isHidden('.cl-done'), 'Another file goes back to the start');
+  },
+
   async names({ base, open, check }) {
     const page = await open();
     await page.goto(`${base}/#transcribe`);

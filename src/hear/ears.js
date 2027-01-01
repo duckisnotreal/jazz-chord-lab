@@ -11,6 +11,7 @@ import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 import { singerNotes } from './sung-notes.js';
+import { withoutOvertones } from './decode.js';
 import { withoutTune } from './tune-line.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -173,7 +174,8 @@ export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, o
   if (!again.notes) return heard;
   const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
-  return { notes: withoutTune(twice, alone.line, tune), pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
+  const piece = withoutOvertones(withoutTune(twice, alone.line, tune)).map(({ sure: _, ...note }) => note);
+  return { notes: piece, pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
 }
 
 /** The close ear on the newest seconds; see hearLive. */
@@ -230,6 +232,24 @@ function quickWays(pcm, part, way, on) {
     ...(guards.parts.tooMuch(Date.now()) ? [] : [by((opts) => onlyPart(pcm, part, opts), guards.parts)]),
     by((opts) => leaveFast(pcm, way, opts)),
   ];
+}
+
+/**
+ * All but the singer, for Clear sound, which finds out by itself whether anybody sings. The small network does it, on the graphics chip
+ * where that is known to work.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on
+ * @returns {Promise<Float32Array|null>} null when stopped, or when this device cannot do it
+ */
+export async function besideSinger(pcm, { shouldStop = () => false, ...on }) {
+  const engine = (speed ?? knownSpeed())?.engine ?? 'wasm';
+  const ways = [
+    ...(engine === 'wasm' || tooMuch() ? [] : [() => guarded(() => leaveFast(pcm, 'instruments', { phone: isPhone(), patience: patience(), shouldStop, ...on }))]),
+    ...(guards.pocket.tooMuch(Date.now()) ? [] : [() => guards.pocket.run(() => leave(pcm, 'instruments', { shouldStop, ...on }))]),
+  ];
+  const left = ways.length ? await firstOf(ways, shouldStop) : null;
+  if (isPhone()) pocketRests();
+  return left?.pcm ?? null;
 }
 
 /** Only the piano, as clean as this device can make it; null when nobody sang. */

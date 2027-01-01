@@ -1,6 +1,7 @@
-// Tab routing: show #transcribe, #chords, #jazzier, #band or #ear based on location.hash (default: transcribe).
-// In the browser it also starts the five tabs, and the login on a site that has one.
+// Tab routing: show #transcribe, #clear, #chords, #jazzier, #band or #ear based on location.hash (default: transcribe).
+// In the browser it also starts the six tabs, and the login on a site that has one.
 import { initTranscribe } from './ui/transcribe.js';
+import { initClear } from './ui/clear.js';
 import { initChords } from './ui/chords.js';
 import { initJazzier } from './ui/jazzier.js';
 import { initBand } from './ui/band.js';
@@ -18,7 +19,7 @@ import { initLid } from './ui/lid.js';
 import { initKeysBelow } from './ui/keys-below.js';
 import { within } from './hear/download.js';
 
-const TABS = ['transcribe', 'chords', 'jazzier', 'band', 'ear'];
+const TABS = ['transcribe', 'clear', 'chords', 'jazzier', 'band', 'ear'];
 const LAST_WORDS = 5000; // ms that a logout waits for what still has to go to the account
 
 /** Tab name for a hash like '#ear'; unknown or empty falls back to 'transcribe'. */
@@ -96,6 +97,8 @@ if (typeof window !== 'undefined') {
   if (band) initBand(band, library);
   const transcribe = document.getElementById('transcribe');
   if (transcribe) initTranscribe(transcribe, account, library);
+  const clear = document.getElementById('clear');
+  if (clear) initClear(clear);
   const ear = document.getElementById('ear');
   if (ear) initEar(ear);
   // Ear training asks which chord it was: the keys must not tell.

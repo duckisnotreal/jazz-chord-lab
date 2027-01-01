@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSy
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDOR = join(ROOT, 'vendor');
@@ -35,6 +36,14 @@ export function fixRelativeImports(src) {
 
 function stripSourceMap(src) {
   return src.replace(/\n?\/\/# sourceMappingURL=.*$/m, '\n');
+}
+
+/** The longest text in a bundle: the program of its worker. */
+export function workerInside(bundle) {
+  const texts = bundle.match(/`(?:[^`\\]|\\.)*`/gs) ?? [];
+  const longest = texts.reduce((a, b) => (b.length > a.length ? b : a), '');
+  if (longest.length < bundle.length / 2 || /(?<!\\)\$\{/.test(longest.replace(/\\\\/g, ''))) throw new Error('The worker is not where it was');
+  return runInNewContext(longest);
 }
 
 function main() {
@@ -80,6 +89,18 @@ function main() {
     const uqr = fetchPackage('uqr@0.1.3', work);
     copy(join(uqr, 'dist', 'index.mjs'), join(VENDOR, 'uqr', 'uqr.js'));
     copy(join(uqr, 'LICENSE'), join(VENDOR, 'uqr', 'LICENSE'));
+
+    // The encoders that write clear sound: AAC (FFmpeg's) and MP3 (LAME). Each package carries a whole worker, with its WebAssembly, as
+    // one text; only that worker is taken, src/clear/encode.js talks to it.
+    for (const [kind, whose] of [['aac', 'ffmpeg'], ['mp3', 'lame']]) {
+      const from = fetchPackage(`@mediabunny/${kind}-encoder@1.66.8`, work);
+      const to = join(VENDOR, 'encoders');
+      mkdirSync(to, { recursive: true });
+      const note = `// From @mediabunny/${kind}-encoder 1.66.8 (MPL-2.0, https://github.com/Vanilagy/mediabunny), with ${whose === 'lame' ? 'LAME' : 'FFmpeg'} (LGPL 2.1) inside.\n`;
+      writeFileSync(join(to, `${kind}-worker.js`), note + workerInside(readFileSync(join(from, 'dist', 'bundles', `mediabunny-${kind}-encoder.min.mjs`), 'utf8')));
+      copy(join(from, 'LICENSE'), join(to, 'LICENSE-mediabunny.txt'));
+      copy(join(from, 'licenses', whose, whose === 'lame' ? 'COPYING' : 'COPYING.LGPLv2.1'), join(to, `LICENSE-${whose}.txt`));
+    }
 
     // Shims for the bare imports in Basic Pitch (mapped in index.html's import map).
     writeFileSync(join(VENDOR, 'tf-shim.js'), TF_SHIM);

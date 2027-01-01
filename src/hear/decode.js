@@ -221,12 +221,17 @@ const KNOWS = -2; // and the first one, where the voice may have covered it
 const FAST = 10; // notes in a second: in faster passages the rounds miss too much for that
 const AROUND = 2; // s
 const DEEP = 48; // C3: below it hardly anybody sings, and the second round lacks notes that were taken for a bass
+const OVERTONES = [12, 19, 24, 28, 31]; // semitones above a note
+const DOUBTFUL = 1.5; // an overtone taken for a note is less sure than this
+const SURER = 4; // and the note it belongs to is surer by so much
+const TOGETHER = 0.04; // s
 const EARLY = 2 ** 10; // the first piece begins so many frames before it, at most
 
 /**
  * The notes of a recording with a singer, from two rounds of listening: to all of it, and to the piano alone. For each
  * possible note both say how sure they are. The voice may cover a note in the first round, and taking the voice out may
  * damage it in the second; singing is heard well in the first and hardly at all in the second.
+ * `sure`: how sure both are of the note, for withoutOvertones and withoutTune.
  * @param {Piece[]} first
  * @param {Piece[]} again
  * @param {number} size
@@ -255,14 +260,26 @@ export function settleTwice(first, again, size, end, clean = true) {
     const touches = [...first, ...again].flatMap((p) => p.touches[key]);
     /** How sure a round is that a note begins here. */
     const sure = (round, frame) => all.reduce((best, [, both], i) => (Math.abs(scores.b[i] - frame) <= SAME ? Math.max(best, both[round]) : best), NOTHING);
-    const mine = bestNotes(scores, BIAS_TWICE).map((found) => ({ found, both: sure(0, found[0]) > KNOWS && sure(1, found[0]) > AGREES })).filter((x) => clean || x.both);
+    const mine = bestNotes(scores, BIAS_TWICE).map((found) => {
+      const [one, two] = [sure(0, found[0]), sure(1, found[0])];
+      return { found, both: one > KNOWS && two > AGREES, sure: (one + two) / 2 };
+    }).filter((x) => clean || x.both);
     if (LOW_KEY + key < DEEP) {
       const known = mine.filter((x) => x.both).map((x) => x.found[0]);
       mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)).map((found) => ({ found, both: true, deep: true })));
     }
-    for (const { found, both, deep } of mine) out.push({ note: noteOf(key, found, touches), both, deep });
+    for (const { found, both, deep, sure } of mine) out.push({ note: { ...noteOf(key, found, touches), sure }, both, deep });
   }
   return inTime(settled(out, clean));
+}
+
+/**
+ * Without the overtones that were taken for notes: doubtful ones above a much surer note that sounds already.
+ * @param {(import('../music/theory.js').Note & {sure?:number})[]} notes from settleTwice
+ */
+export function withoutOvertones(notes) {
+  return notes.filter((x) => !(x.sure < DOUBTFUL && notes.some((low) => OVERTONES.includes(x.midi - low.midi)
+    && low.sure > x.sure + SURER && low.start < x.start + TOGETHER && low.end > x.start + TOGETHER)));
 }
 
 /** Of what the rounds do not agree on, only what lies in a fast passage stays. */

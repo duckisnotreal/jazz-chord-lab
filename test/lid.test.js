@@ -15,6 +15,6 @@ test('the menu leads to every page that has a tab, in the same order', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const links = (from, to) => [...html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from))).matchAll(/<a href="(#\w+)"/g)].map((m) => m[1]);
   const tabs = links('<nav class="tabs"', '</nav>');
-  assert.equal(tabs.length, 5);
+  assert.equal(tabs.length, 6);
   assert.deepEqual(links('<ul class="lid-list"', '</ul>'), tabs);
 });
