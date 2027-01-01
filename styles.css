@@ -1444,6 +1444,8 @@ body { --nav: 0px; }
 /* The sound: what was heard already is bright. Its edge is the slider. */
 .cl-wave { position: relative; height: clamp(6.5rem, 17vh, 10rem); border-block: 1px solid var(--line); background: var(--panel); }
 .cl-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cl-wave:has(span:not([hidden])) { height: clamp(8.5rem, 20vh, 12rem); }
+.cl-wave:has(span:not([hidden])) canvas { top: 1.6rem; height: calc(100% - 3.2rem); } /* room for both names */
 #cl-seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; touch-action: pan-y; }
 #cl-seek::-webkit-slider-runnable-track { height: 100%; }
 #cl-seek::-webkit-slider-thumb { appearance: none; width: 2px; height: 100%; border: 0; background: var(--text); }
@@ -1455,10 +1457,10 @@ body { --nav: 0px; }
 .cl-ways { flex: 0 1 18rem; }
 .cl-ways label { flex: 1 1 0; min-height: 52px; text-align: center; }
 .cl-time { font-variant-numeric: tabular-nums; color: var(--muted); }
-.cl-wave span { position: absolute; left: 0.6rem; padding: 0 0.3rem; border-radius: 3px; background: var(--panel); font-size: 0.9rem; font-weight: 600; line-height: 1.5; pointer-events: none; transition: opacity var(--fade); }
+.cl-wave span { position: absolute; left: 0.6rem; font-size: 0.9rem; font-weight: 600; line-height: 1.5; pointer-events: none; transition: opacity var(--fade); }
 #clear[data-way="before"] .cl-wave span { opacity: 0; }
-#cl-part-piano { top: 0.3rem; color: var(--rh); }
-#cl-part-voice { bottom: 0.3rem; color: var(--voice); }
+#cl-part-piano { top: 0.15rem; color: var(--rh); }
+#cl-part-voice { bottom: 0.15rem; color: var(--voice); }
 .cl-wave span[hidden] { display: none; }
 .cl-did { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; margin: 0; padding: 0; list-style: none; color: var(--muted); }
 .cl-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0.9rem 2.5rem; }

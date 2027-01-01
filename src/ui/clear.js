@@ -238,7 +238,9 @@ export function initClear(root) {
       filmUrl = URL.createObjectURL(file);
       ui.video.src = filmUrl; // shown as soon as this browser can
     }
+    const lost = ui.cancel === document.activeElement; // the button that goes now
     stage('done');
+    if (lost) ui.play.focus({ preventScroll: true });
     shown = 0;
     hear(true);
     player.seek(0);
