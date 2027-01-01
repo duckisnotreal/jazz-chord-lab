@@ -63,42 +63,47 @@ const AHEAD = 0.005; // s the limiter looks ahead
 const BACK = 0.12; // s until it has let go again
 
 /**
- * Keeps the loudest moments under `top`, without a crack: it turns down before they come.
- * @param {Float32Array[]} channels changed in place
+ * Keeps the loudest moments under `top`, without a crack: it turns down before they come. So what goes in comes out `late` samples later.
+ * @param {number} many channels
  * @param {number} rate
  * @param {number} top the loudest a sample may be
+ * @returns {{late:number, run:(channels:Float32Array[])=>void}} run: the next piece of the sound, changed in place
  */
-export function limit(channels, rate, top) {
+export function createLimiter(many, rate, top) {
   const ahead = Math.max(1, Math.round(AHEAD * rate));
-  const n = channels[0].length;
-  const need = new Float32Array(ahead); // a ring: the gain each of the next samples needs
+  const need = new Float32Array(ahead).fill(1); // a ring: the gain each of the next samples needs
   const back = Math.exp(-1 / (BACK * rate));
-  const late = channels.map(() => new Float32Array(ahead));
+  const waiting = Array.from({ length: many }, () => new Float32Array(ahead));
   // The smallest of the needs to come, kept as a rising row of places, then evened out over the same time.
-  const row = new Int32Array(ahead + 1);
+  const row = new Float64Array(ahead + 1);
   let [first, last] = [0, 0]; // of the row, as counters
   let held = 1;
   const even = new Float32Array(ahead).fill(1);
   let sum = ahead;
-  for (let i = 0; i < n + ahead; i++) {
-    let peak = 0;
-    for (const c of channels) peak = Math.max(peak, Math.abs(i < n ? c[i] : 0));
-    const mine = peak > top ? top / peak : 1;
-    need[i % ahead] = mine;
-    while (last > first && need[row[(last - 1) % row.length] % ahead] >= mine) last--;
-    row[last++ % row.length] = i;
-    while (row[first % row.length] <= i - ahead) first++;
-    const least = need[row[first % row.length] % ahead];
-    held = least < held ? least : 1 - (1 - held) * back > least ? least : 1 - (1 - held) * back;
-    sum += held - even[i % ahead];
-    even[i % ahead] = held;
-    const gain = Math.min(1, sum / ahead);
-    channels.forEach((c, j) => {
-      const x = late[j][i % ahead];
-      late[j][i % ahead] = i < n ? c[i] : 0;
-      if (i >= ahead) c[i - ahead] = between(x * gain, -top, top);
-    });
-  }
+  let now = 0;
+  return {
+    late: ahead,
+    run(channels) {
+      for (let i = 0; i < channels[0].length; i++, now++) {
+        const at = now % ahead;
+        let peak = 0;
+        for (const c of channels) peak = Math.max(peak, Math.abs(c[i]));
+        const mine = peak > top ? top / peak : 1;
+        need[at] = mine;
+        while (last > first && need[row[(last - 1) % row.length] % ahead] >= mine) last--;
+        row[last++ % row.length] = now;
+        while (row[first % row.length] <= now - ahead) first++;
+        const least = need[row[first % row.length] % ahead];
+        held = Math.min(least, 1 - (1 - held) * back);
+        sum += held - even[at];
+        even[at] = held;
+        const gain = Math.min(1, sum / ahead);
+        for (let j = 0; j < many; j++) {
+          const x = waiting[j][at] * gain;
+          waiting[j][at] = channels[j][i];
+          channels[j][i] = Math.min(top, Math.max(-top, x));
+        }
+      }
+    },
+  };
 }
-
-const between = (x, a, b) => Math.min(b, Math.max(a, x));

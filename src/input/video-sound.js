@@ -9,10 +9,10 @@ const AT_ONCE = 8; // reads at a time
 const JOIN = 4096; // pieces closer than this are read together
 const ADTS = 7; // bytes
 
-const name = (v, at) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
+export const name = (v, at) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
 
 /** The boxes between two places: [name, start of the content, end]. */
-function* boxes(v, from, to) {
+export function* boxes(v, from, to) {
   for (let at = from; at + 8 <= to; ) {
     let size = v.getUint32(at);
     let head = 8;
@@ -28,7 +28,7 @@ function* boxes(v, from, to) {
 }
 
 /** The content of a box inside boxes, e.g. ['mdia', 'minf']. */
-function inside(v, range, ...path) {
+export function inside(v, range, ...path) {
   for (const want of path) {
     if (!range) return null;
     let found = null;
