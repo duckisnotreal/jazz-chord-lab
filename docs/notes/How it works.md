@@ -13,6 +13,7 @@ Everything runs in the browser; the sound never leaves the device. `index.html`,
 | `src/arrange` | hands, clean and easy versions, other keys |
 | `src/music` | chords (`read-chords.js`), keys, voicings, ideas for chords |
 | `src/audio` | the recorded grand, playing sheet and recording |
+| `src/clear`, `src/ui/clear.js` | **Clear sound**: a recording or a video comes back clearer, see [[Hearing#Clear sound]] |
 | `src/practice`, `src/ui/practice.js` | learning mode: parts, falling notes, key by key with a digital piano or the microphone |
 | `src/band` | arranging chords for a band |
 | `src/library`, `src/account` | My sheets, login (Firebase), songs left; the admin's pages are `src/ui/shop.js`, `gift.js` and `admin.js` |

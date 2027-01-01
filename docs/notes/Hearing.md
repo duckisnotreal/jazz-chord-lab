@@ -30,3 +30,28 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 
 > [!warning] Licences
 > ASAP and MAESTRO are for testing only, never for training, and nothing of them goes into the project. Free to learn from: POP909 (MIT), OpenScore Lieder and VCSL (CC0), Salamander (CC BY), vocadito and LibriSpeech (CC BY).
+
+## Clear sound
+
+The page *Clear sound* (`#clear`, wished for on 2027-01-01) makes the recording itself better; it writes no notes. Free and without an account, like everything that is not transcribing.
+
+The way, all at 48 kHz and in the browser (`src/clear/clear-worker.js`, a worker):
+
+1. `noise.js`: the steady noise of every passage of 24 s is measured in the quietest tenth of the time. Where the quietest quarter is clearly louder than that, it was music dying away, not noise. Then it is turned down by at most 16 dB.
+2. `parts.js`: the small voice network (`vendor/voice-model`) tells the singer from the rest. A singer counts from 3 % of the time and 1.5 s on.
+3. `tone.js`: how loud every half octave is, next to eight clear recordings. Only what lies outside of what those differ by is changed: +7 dB at most, −4 dB at most, nothing above 6 kHz turned down.
+4. `loud.js`, `mix.js`: −14 LUFS with a limiter at −1 dB; a singer under the piano is raised by at most 4 dB. The sliders work on the finished parts, so they are heard at once.
+5. `encode.js`, `mp4.js`: a video keeps its own picture, byte for byte; only the sound track is a new one. The encoders (AAC, MP3) are `vendor/encoders`.
+
+Measured:
+
+- Eight clean recordings made bad on purpose (noise, a phone's tone, quiet): distance to the clean one 3.56 dB before, 2.71 after. Clean ones are hardly touched (0.2–1.4).
+- Piano alone is never taken for a singer (8 renders and two real recordings); all mixes with a singer are found.
+- A song of 5½ minutes needs at most 1.0 GB of memory (1.4 before the noise step worked in place). So at most 6 minutes on a phone, 12 on a computer.
+
+Tried and dropped:
+
+- **Taking away more noise** where nothing but noise seems to sound (five ways): rests get quieter, but soft keys go too; distance 2.23 → 2.35–2.67.
+- **Taking away echo**: worse on every recording.
+- The network for the whole "rest" and the four networks together: bass and low piano were taken for the voice, and four take 4–5 times as long.
+
