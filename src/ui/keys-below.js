@@ -38,7 +38,7 @@ export function initKeysBelow(edge, secret = () => false) {
   /** @type {ReturnType<typeof createKeyboard>|null} */
   let keys = null;
   /** @type {Lit[]} */ let song = [];
-  /** @type {Lit[]} */ let played = [];
+  /** @type {(Lit & {until:number})[]} */ let played = [];
   /** @type {Map<number, number>} */ const fingers = new Map(); // finger -> key
   /** @type {{midi:number, at:number}[]} */ let touched = [];
   let drawn = '';
@@ -73,16 +73,21 @@ export function initKeysBelow(edge, secret = () => false) {
     stepBack(song);
     draw();
   };
-  piano.onStrike((midis, seconds) => {
-    if (!keys || fingers.size || secret()) return;
-    clearTimeout(quiet);
-    played = midis.map((midi) => ({ midi, amp: 1, cls: side(midi) }));
-    stepBack(played);
+  /** A tune and the chord under it are struck apart: each note is lit as long as it sounds. */
+  const fade = () => {
+    const now = performance.now();
+    played = played.filter((x) => x.until > now + 5);
     draw();
-    quiet = setTimeout(() => {
-      played = [];
-      draw();
-    }, seconds * 1000);
+    clearTimeout(quiet);
+    if (played.length) quiet = setTimeout(fade, Math.min(...played.map((x) => x.until)) - now);
+  };
+  piano.onStrike((midis, seconds) => {
+    if (!midis.length) played = [];
+    else if (!keys || fingers.size || secret()) return;
+    const until = performance.now() + seconds * 1000;
+    played = [...played.filter((x) => !midis.includes(x.midi)), ...midis.map((midi) => ({ midi, amp: 1, cls: side(midi), until }))];
+    if (midis.length) stepBack(played);
+    fade();
   });
 
   const say = () => {

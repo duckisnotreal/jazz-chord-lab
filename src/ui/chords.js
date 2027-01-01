@@ -1,6 +1,7 @@
 // Chords tab (browser): a row of chords, one keyboard that shows what sounds, and three things to do with the chosen chord:
 // another voicing, a chord after it, passing chords to the next one. A tap lets you hear it, "Add" puts it in the row.
 import { piano } from '../audio/piano.js';
+import { rowForBand } from '../band/from-song.js';
 import { afterInJazz, afterInPop, afterInSong, fitsTune, keyAround, lineOf, passingChords } from '../music/chord-ideas.js';
 import { chordTones, parseSymbol } from '../music/chords.js';
 import { keyOfChords, readChords } from '../music/jazzier.js';
@@ -10,7 +11,7 @@ import { calm } from './motion.js';
 import { OPEN, songList, TYPED } from './songs.js';
 import { createStage } from './voicing-panel.js';
 
-/** @typedef {{symbol:string, added?:boolean, picked?:string, tune?:{at:number, pc:number}[]}} Item added: a passing chord, it shares the bar of the one before */
+/** @typedef {{symbol:string, added?:boolean, picked?:string, tune?:{at:number, pc:number}[], start?:number, end?:number}} Item added: a passing chord, it shares the bar of the one before; start, end: seconds of its song */
 /** @typedef {import('../music/voicing-book.js').Hands} Hands */
 
 const BEAT = 1; // s for each chord of a row
@@ -42,7 +43,7 @@ export function initChords(root, library) {
     /** @type {Item[]} */ items: [{ symbol: 'C' }], /** its key, when a song tells */ key: null, at: 0,
     /** voicings, next or passing */ view: 'voicings', /** where the passing chords lead */ to: '', /** what was heard last */ heard: '',
     /** what lies over the options: '', 'picker' or 'type' */ open: '',
-    /** the row before each change @type {{items:Item[], at:number}[]} */ before: [], /** the player's own row, while a song is there */ mine: null, timers: [], turn: 0,
+    /** the row before each change @type {{items:Item[], at:number}[]} */ before: [], /** the player's own row, while a song is there */ mine: null, /** that song @type {{arr:any, title:string}|null} */ song: null, timers: [], turn: 0,
   };
 
   const chord = () => state.items[state.at].symbol;
@@ -366,7 +367,8 @@ export function initChords(root, library) {
     const pick = (symbol, group) => {
       if (symbol !== chord()) {
         keep();
-        state.items[state.at] = { symbol, added: state.items[state.at].added };
+        const { added, start, end } = state.items[state.at];
+        state.items[state.at] = { symbol, added, start, end };
         changed('', state.at);
         ui.saidLine.hidden = true;
       }
@@ -432,8 +434,12 @@ export function initChords(root, library) {
       ui.key.value = '';
       if (ui.song.value !== TYPED) state.mine ??= { items: state.items, at: state.at };
     },
-    show: ({ arr }, at = 0) => take(lineOf(arr), arr.key, at),
+    show: ({ arr, title }, at = 0) => {
+      state.song = { arr, title };
+      return take(lineOf(arr), arr.key, at);
+    },
     back: () => {
+      state.song = null;
       const { mine } = state;
       state.mine = null;
       drawn = [];
@@ -454,10 +460,9 @@ export function initChords(root, library) {
   ui.play.addEventListener('click', playRow);
   // To the other tabs (the links themselves open them). A bar for each chord, shared with those that were put in after it.
   ui.band.addEventListener('click', () => {
-    const text = state.items.reduce((all, { symbol, added }, i) => all + (i ? (added ? ' ' : ' | ') : '') + symbol, '');
-    window.dispatchEvent(new CustomEvent('band:chords', { detail: { text } }));
+    window.dispatchEvent(new CustomEvent('band:chords', { detail: rowForBand(state.items, state.song) }));
   });
-  ui.jazzier.addEventListener('click', () => window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { line: state.items, key: key() } })));
+  ui.jazzier.addEventListener('click', () => window.dispatchEvent(new CustomEvent('jazzier:chords', { detail: { line: state.items, key: key(), song: state.song } })));
   window.addEventListener('hashchange', () => {
     if (!state.timers.length) return;
     quiet();

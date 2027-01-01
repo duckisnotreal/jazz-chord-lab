@@ -660,6 +660,8 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .kb-glide { position: absolute; top: 0; border-radius: 0 0 4px 4px; background: linear-gradient(rgb(255 255 255 / 0.45), transparent 55%) var(--tone, var(--rh)); pointer-events: none; }
 .kb-glide.lh { --tone: var(--lh); }
 .kb-glide.new { --tone: var(--new); }
+.kb-tune { position: absolute; z-index: 2; bottom: 8%; width: 13px; height: 13px; margin-left: -6.5px; pointer-events: none; }
+.kb-tune.up { bottom: 48%; }
 .key.on::after { opacity: calc(0.35 + 0.65 * var(--amp, 1)); }
 .key.on.lh { --tone: var(--lh); }
 .key.white {
@@ -1055,6 +1057,10 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .jz-now { display: grid; align-content: start; min-height: 5.1rem; } /* two lines under the name: nothing jumps from chord to chord */
 .jz-now h3 { margin: 0; font-size: 1.75rem; line-height: 1.15; overflow-wrap: anywhere; }
 .jz-now p { margin: 0; line-height: 1.4; }
+.jz-title { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; max-width: 30rem; }
+.jz-title h3 { min-width: 0; }
+.jz-title .jz-dot { margin: 0; } /* the ball that the tune is on the keys */
+.jz-title .jz-check { flex: none; margin-block: -0.4rem; } /* as high as a finger, without moving the lines around it */
 .jz-stage .kb-wrap .kb { min-height: 4.75rem; max-height: 7rem; }
 .jz-notes { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; min-height: 1.4em; margin: 0.3rem 0 0.35rem; }
 .jz-notes .voicing-notes { margin: 0; }
@@ -1098,6 +1104,7 @@ body:has(#transcribe:not([hidden]) .tx-learn:not([hidden])) { padding-bottom: 24
 .key.on.new { --tone: var(--new); }
 .jz-legend { font-size: 0.875rem; color: var(--muted); }
 .jz-dot { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.35rem; border-radius: 3px; background: var(--new); vertical-align: -1px; }
+:is(.jz-dot.tune, .kb-tune) { border: 2px solid var(--ivory); border-radius: 50%; background: var(--felt); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
 
 /* ---- The menu: the lid of the piano ---- */
 /* Its edge is drawn over the page, and behind it lie the felt and a string for each page. src/ui/lid.js moves it. */

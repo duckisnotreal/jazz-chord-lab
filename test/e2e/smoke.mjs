@@ -688,6 +688,76 @@ const PARTS = {
     check((await late(true)) === ' ', 'but not over chords that were typed in the meantime');
     await jz.selectOption('#jz-song', { label: 'My own chords' });
     check((await jzChords()) === 'Dm9 G13' && !/tune/.test(await jz.textContent('#jz-hint')), 'back to my own chords');
+
+    // With the tune: what is heard is where the song has it, and the ball shows it.
+    const tuned = await open({ context: { viewport: { width: 360, height: 800 } } });
+    await tuned.addInitScript(() => {
+      window.struck = [];
+      const { start, stop } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (at = 0, ...more) {
+        window.struck.push({ source: this, at, ends: Infinity });
+        return start.call(this, at, ...more);
+      };
+      AudioBufferSourceNode.prototype.stop = function (at = 0) {
+        for (const x of window.struck) if (x.source === this) x.ends = at;
+        return stop.call(this, at);
+      };
+    });
+    await tuned.goto(`${base}/#jazzier`);
+    await tuned.waitForSelector('#jazzier[data-ready="true"]:not([hidden])');
+    check(await tuned.isHidden('#jz-tune-line'), 'typed chords have no tune to play');
+    await tuned.evaluate(() => {
+      const chords = ['C', 'Am', 'F', 'G'].map((symbol, i) => ({ start: 2 * i, end: 2 * i + 2, chord: { symbol } }));
+      const melody = [72, 76, 74, 77].flatMap((midi, i) => [{ midi, start: 2 * i, end: 2 * i + 1 }, { midi: midi - 1, start: 2 * i + 1, end: 2 * i + 2 }]);
+      const arr = { chords, melody, key: { tonic: 0, mode: 'major' }, bpm: 120, split: 60, bar: { perBar: 4, first: 0 }, beats: Array.from({ length: 17 }, (_, i) => i / 2), voicing: [], bass: [] };
+      window.dispatchEvent(new CustomEvent('song:chords', { detail: { title: 'My song', song: 'x', chords, melody, key: arr.key, arr } }));
+    });
+    await tuned.selectOption('#jz-song', { label: 'My song' });
+    check((await tuned.isVisible('#jz-tune-line')) && (await tuned.isChecked('#jz-tune')), 'a song has its tune, and it is on');
+    const onsets = () => tuned.evaluate(() => {
+      const all = new Map();
+      for (const { at } of window.struck) all.set(at.toFixed(2), (all.get(at.toFixed(2)) ?? 0) + 1);
+      const first = Math.min(...[...all.keys()].map(Number));
+      return [...all].map(([at, n]) => [Math.round((Number(at) - first) * 100) / 100, n]).sort((a, b) => a[0] - b[0]);
+    });
+    await tuned.click('#jz-play-new');
+    await tuned.waitForSelector('.jz-chord.sounding', { timeout: 15_000 });
+    await tuned.waitForSelector('.kb-tune[data-midi="71"]', { timeout: 5_000 });
+    check(true, 'the ball goes along with the tune');
+    await tuned.waitForSelector('.kb-tune[data-midi="76"]', { timeout: 5_000 });
+    check((await tuned.$eval('.jz-chord.sounding', (e) => e.dataset.symbol)) === 'Am9', 'and the chord under it is lit at the same time');
+    const heard = await onsets();
+    check(JSON.stringify(heard.slice(0, 3).map(([at]) => at)) === '[0,1,2]' && heard[0][1] >= 4 && heard[1][1] === 1 && heard[2][1] >= 4, `chord and tune together, then the tune alone, then the next chord (${JSON.stringify(heard)})`);
+    await tuned.click('#jz-play-new');
+    const left = await tuned.evaluate(() => {
+      const now = Math.max(...window.struck.filter((x) => x.ends !== Infinity).map((x) => x.ends));
+      return { ball: document.querySelectorAll('.kb-tune').length, endless: window.struck.filter((x) => x.ends === Infinity).length, now, n: window.struck.length };
+    });
+    await tuned.waitForTimeout(700);
+    check(!left.ball && !left.endless && (await tuned.evaluate(() => window.struck.length)) === left.n, `Stop ends the tune as well (${JSON.stringify(left)})`);
+    const tap = async (q) => {
+      await tuned.evaluate(() => (window.struck = []));
+      await tuned.click(q);
+      await tuned.waitForFunction(() => window.struck.length > 4, null, { timeout: 15_000 }).catch(() => {});
+      await tuned.waitForTimeout(1300);
+      return onsets();
+    };
+    const one = await tap('.jz-chord >> nth=2');
+    check(one.length === 2 && one[1][0] === 1 && one[1][1] === 1, `a tapped chord plays under its piece of the tune (${JSON.stringify(one)})`);
+    await tuned.uncheck('#jz-tune');
+    const alone = await tap('.jz-chord >> nth=2');
+    check(alone.length === 1, `and without the tune only the chord (${JSON.stringify(alone)})`);
+    await tuned.check('#jz-tune');
+    await tuned.click('.jz-choices .btn[data-symbol="F6"]');
+    await tuned.click('#jz-band');
+    await tuned.waitForSelector('#band:not([hidden]) .bd-bar');
+    const sent = await tuned.$$eval('#band .bd-bar', (els) => els.map((e) => e.textContent).join(' '));
+    check(/F6/.test(sent) && (await tuned.isVisible('#bd-lead')), `the band gets the new chords with the tune (${sent})`);
+    await tuned.evaluate(() => (location.hash = '#jazzier'));
+    await tuned.click('#jz-change');
+    await tuned.fill('#jz-input', 'Dm7 G7');
+    await tuned.press('#jz-input', 'Enter');
+    check(await tuned.isHidden('#jz-tune-line'), 'edited chords are a new row without the tune');
   },
 
   /** The band: play, stop, switch players, styles, bars, score. */
