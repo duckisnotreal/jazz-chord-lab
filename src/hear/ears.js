@@ -173,7 +173,8 @@ export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, o
   if (!again.notes) return heard;
   const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
-  return { notes: withoutTune(twice, alone.line, tune), pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
+  const piece = withoutTune(twice, alone.line, tune).map(({ sure: _, ...note }) => note);
+  return { notes: piece, pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
 }
 
 /** The close ear on the newest seconds; see hearLive. */

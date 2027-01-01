@@ -227,6 +227,7 @@ const EARLY = 2 ** 10; // the first piece begins so many frames before it, at mo
  * The notes of a recording with a singer, from two rounds of listening: to all of it, and to the piano alone. For each
  * possible note both say how sure they are. The voice may cover a note in the first round, and taking the voice out may
  * damage it in the second; singing is heard well in the first and hardly at all in the second.
+ * `sure`: how sure both are of the note, for withoutTune.
  * @param {Piece[]} first
  * @param {Piece[]} again
  * @param {number} size
@@ -255,12 +256,15 @@ export function settleTwice(first, again, size, end, clean = true) {
     const touches = [...first, ...again].flatMap((p) => p.touches[key]);
     /** How sure a round is that a note begins here. */
     const sure = (round, frame) => all.reduce((best, [, both], i) => (Math.abs(scores.b[i] - frame) <= SAME ? Math.max(best, both[round]) : best), NOTHING);
-    const mine = bestNotes(scores, BIAS_TWICE).map((found) => ({ found, both: sure(0, found[0]) > KNOWS && sure(1, found[0]) > AGREES })).filter((x) => clean || x.both);
+    const mine = bestNotes(scores, BIAS_TWICE).map((found) => {
+      const [one, two] = [sure(0, found[0]), sure(1, found[0])];
+      return { found, both: one > KNOWS && two > AGREES, sure: (one + two) / 2 };
+    }).filter((x) => clean || x.both);
     if (LOW_KEY + key < DEEP) {
       const known = mine.filter((x) => x.both).map((x) => x.found[0]);
       mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)).map((found) => ({ found, both: true, deep: true })));
     }
-    for (const { found, both, deep } of mine) out.push({ note: noteOf(key, found, touches), both, deep });
+    for (const { found, both, deep, sure } of mine) out.push({ note: { ...noteOf(key, found, touches), sure }, both, deep });
   }
   return inTime(settled(out, clean));
 }

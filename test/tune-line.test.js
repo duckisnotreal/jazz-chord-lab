@@ -42,6 +42,19 @@ test('withoutTune: what is sung is gone, also from chords; the rest of the piano
   assert.equal(withoutTune(alone, null), alone, 'nobody sings');
 });
 
+test('withoutTune: what the piano surely plays together with the singer stays', () => {
+  const sure = (x, how) => ({ ...x, sure: how });
+  assert.deepEqual(withoutTune([sure(note(65, 1.6), 9)], line).map((x) => x.midi), [65], 'on the pitch of the singer, and very sure');
+  assert.deepEqual(withoutTune([sure(note(65, 1.6), 3)], line), [], 'that could be the singer');
+  // Less is asked of a note that the singer only comes past.
+  const past = [[65, 1.5, 1.7], [60, 1.7, 2.4]];
+  const gliding = sungLine(voice(past, 3));
+  const share = isSung(note(65, 1.6), gliding);
+  assert.ok(share > 0.3 && share < 0.8, `on its pitch for ${share}`);
+  assert.equal(withoutTune([note(65, 1.6)], gliding).length, 0);
+  assert.equal(withoutTune([sure(note(65, 1.6), 2.5 + 4 * share)], gliding).length, 1);
+});
+
 test('withoutTune: a recording that is not in tune', () => {
   const sharp = { ...line, midi: line.midi.map((m) => (m ? m + 0.9 : 0)) };
   assert.equal(withoutTune([note(65, 1.6)], sharp, 2 ** (0.9 / 12)).length, 0);

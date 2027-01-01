@@ -95,10 +95,13 @@ const GLIDE = 2.3; // semitones: what an ear writes while a voice moves from one
 const GLIDES = 0.5;
 const TOGETHER = 0.05; // s
 const DEEP = 48; // C3: below it hardly anybody sings
+const CERTAIN = 2; // how sure both rounds are of a note that the piano plays together with the singer
+const SUNG = 4; // and so much surer, the more of it is on the pitch of the singer
 
 /**
- * The notes without what the singer sings, completely: also a note that the piano plays with the singer is gone.
- * @template {{midi:number, start:number, end:number}} T
+ * The notes without what the singer sings. A note that the piano plays on the pitch of the singer stays only where the ear
+ * is very sure of it (`sure`, from both rounds: see settleTwice); where it does not say how sure it is, the note is gone.
+ * @template {{midi:number, start:number, end:number, sure?:number}} T
  * @param {T[]} notes
  * @param {SungLine|null|undefined} line
  * @param {number} [tune] the pitch of the recording, see detectNotes
@@ -110,5 +113,10 @@ export function withoutTune(notes, line, tune = 1) {
   const right = off ? { ...line, midi: line.midi.map((m) => (m ? m - off : 0)) } : line;
   const byTime = [...notes].sort((a, b) => a.start - b.start);
   const alone = new Set(byTime.filter((x, i) => !(byTime[i + 1]?.start - x.start < TOGETHER) && !(x.start - byTime[i - 1]?.start < TOGETHER)));
-  return notes.filter((x) => x.midi < DEEP || !(isSung(x, right) > SAME || (alone.has(x) && isSung(x, right, GLIDE) > GLIDES)));
+  return notes.filter((x) => {
+    if (x.midi < DEEP) return true;
+    const sung = isSung(x, right);
+    if (x.sure !== undefined && x.sure - SUNG * sung > CERTAIN) return true;
+    return !(sung > SAME || (alone.has(x) && isSung(x, right, GLIDE) > GLIDES));
+  });
 }

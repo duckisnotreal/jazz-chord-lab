@@ -98,7 +98,11 @@ test('settleTwice: both rounds together decide, also before the recording begins
   assert.ok(Math.abs(notes[0].end - 200 * FRAME) < 1e-9);
   // Where both rounds are the same, it is the same as one.
   const same = round([[60, 100, 200, 3], [62, 50, 90, 1], [62, 90, 140, 2]]);
-  assert.deepEqual(settleTwice([same], [same], 690, 690), settle([same], 690, 690));
+  const twice = settleTwice([same], [same], 690, 690);
+  assert.deepEqual(twice.map(({ sure: _, ...note }) => note), settle([same], 690, 690));
+  // How sure both are, for the notes that the singer sings too.
+  assert.deepEqual(twice.map((x) => [x.midi, x.sure]), [[62, 2], [60, 3]]);
+  assert.equal(settleTwice([round([[60, 100, 200, 1]])], [round([[60, 100, 200, 4]])], 690, 690)[0].sure, 2.5);
 });
 
 test('planPieces: every moment is heard twice, the first piece starts in silence', () => {

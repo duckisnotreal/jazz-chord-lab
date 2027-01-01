@@ -6,7 +6,7 @@ tags: [noctave, hearing]
 
 - **Exact version:** Transkun, on the graphics chip or, slower, on the processor (`hear.js`, `network.js`, `decode.js`).
 - **Good version:** Basic Pitch, corrected by a small piano model and a judge (`pocket.js`, `judge.js`), where the exact one cannot run.
-- **With a singer:** the voice, bass and drums are taken out (`parts.js`), the exact model listens a second time, and both rounds decide together (`settleTwice`). Then what follows the pitch of the singer goes (`withoutTune`).
+- **With a singer:** the voice, bass and drums are taken out (`parts.js`), the exact model listens a second time, and both rounds decide together (`settleTwice`). Then what follows the pitch of the singer goes (`withoutTune`), except what both rounds are very sure of: `sure − 4 × (share of the note on the singer's pitch) > 2`.
 
 ## How good it is
 
@@ -15,8 +15,8 @@ tags: [noctave, hearing]
 | Recordings | Exact |
 |---|---|
 | piano alone, clean, or by phone or in a room | 97 to 99 |
-| ten pop songs with a singer | 95.3 (63 missed, 76 wrong of 1460) |
-| five concert recordings with real singers | 93.3 (204 missed, 35 wrong) |
+| ten pop songs with a singer | 96.1 (41 missed, 73 wrong of 1460) |
+| twelve concert recordings with real singers, 25 s of each | 96.8 (148 missed, 42 wrong of 2977) |
 
 Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (20 notes a second).
 
@@ -24,6 +24,7 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 
 - **Both rounds must hear a note**, up to 10 notes a second: 44 wrong notes fewer in pop, kept. In faster passages it lost 30 real ones, so not there.
 - **A rule against ghosts an octave above a note:** looked good, but the ghosts came from one sampled piano. On a Steinway it removed more real notes than ghosts. Dropped. On concert grands there was no ghost in 224 octaves.
+- **Bringing back what the piano plays together with the singer** (1 January 2027): `withoutTune` took out 124 real piano notes for 27 sung ones. Both rounds are much surer of the real ones (4.8 against 2). With the rule above 67 real ones came back and not one sung one, chosen on half of the pieces, the same on the other half. Softer rules bring back up to 105, with 5 to 10 sung ones: not worth it, the owner wants no voice in the sheet. In the owner's own song 8 notes came back in two minutes, all of them inside chords.
 - **The good version listening twice:** nothing for a piano alone, a little with a singer, for twice the time. Dropped.
 - **A second judge for the good version, taught with singers taken out:** kept, a little better. It deleted bass notes and hurt fast passages, so it has no say there.
 - **A sliver of sound before the first beat** got a chord name of its own. Fixed in `readChords`.
