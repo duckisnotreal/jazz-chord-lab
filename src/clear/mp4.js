@@ -177,13 +177,8 @@ function otherTrack(v, track, gone) {
   );
 }
 
-/**
- * The same video with another sound.
- * @param {Blob} file an MP4 or MOV video
- * @param {Sound} sound
- * @returns {Promise<Blob|null>} null for a file of another kind (or one that is written in many small films, one after another)
- */
-export async function withSound(file, sound) {
+/** What has to be known of a file before its sound can be changed; null for a file of another kind, or one that is written in many small films, one after another. */
+async function study(file) {
   const all = await outline(file);
   const index = all?.find((x) => x.kind === 'moov');
   if (!index || index.size > MAX_INDEX || all.some((x) => x.kind === 'moof')) return null;
@@ -191,7 +186,6 @@ export async function withSound(file, sound) {
   const children = childrenOf(v, [0, v.byteLength]);
   const movie = children.find((x) => x.kind === 'mvhd');
   if (!movie || children.some((x) => x.kind === 'mvex' || x.kind === 'cmov')) return null;
-  const movieScale = v.getUint32(movie.range[0] + (movie.bytes[0] === 1 ? 20 : 12));
   const tracks = children.filter((x) => x.kind === 'trak');
   const what = (x) => {
     const at = inside(v, x.range, 'mdia', 'hdlr')?.[0];
@@ -203,7 +197,27 @@ export async function withSound(file, sound) {
   };
   const sounds = tracks.filter((x) => what(x) === 'soun');
   const mine = sounds.find(isAac) ?? sounds[0];
-  if (!mine || !tracks.some((x) => what(x) === 'vide')) return null;
+  const open = all.find((x) => x.open && x !== index);
+  if (!mine || open?.size >= FAR) return null;
+  return { all, index, v, children, movieScale: v.getUint32(movie.range[0] + (movie.bytes[0] === 1 ? 20 : 12)), sounds, mine, open, film: tracks.some((x) => what(x) === 'vide') };
+}
+
+/** Whether a file can be given another sound, and what it is. @param {Blob} file @returns {Promise<'video'|'m4a'|null>} */
+export async function canCarry(file) {
+  const known = await study(file);
+  return known && (known.film ? 'video' : 'm4a');
+}
+
+/**
+ * The same video with another sound; or the same M4A file, which is a video without a picture.
+ * @param {Blob} file an MP4, MOV or M4A file
+ * @param {Sound} sound
+ * @returns {Promise<Blob|null>} null when it cannot be done, see canCarry
+ */
+export async function withSound(file, sound) {
+  const known = await study(file);
+  if (!known) return null;
+  const { all, index, v, children, movieScale, sounds, mine, open, film } = known;
   const gone = sounds.filter((x) => x !== mine).map((x) => numberOf(v, x.range)); // the same sound once more, for other speakers
 
   const start = all[0].kind === 'ftyp' ? new DataView(await file.slice(all[0].at + 8, all[0].at + 12).arrayBuffer()) : null;
@@ -234,11 +248,7 @@ export async function withSound(file, sound) {
   const fits = !atEnd && (room === 0 || room >= 8);
   if (fits) changes.push([index.at, index.at + index.size, [fresh, ...(room ? [new Uint8Array([...u32(room), ...text('free')]), new Uint8Array(room - 8)] : [])]]);
   else if (!atEnd) changes.push([index.at + 4, index.at + 8, [new Uint8Array(text('free'))]]);
-  const open = all.find((x) => x.open && x !== index);
-  if (open) {
-    if (open.size >= FAR) return null;
-    changes.push([open.at, open.at + 4, [new Uint8Array(u32(open.size))]]);
-  }
+  if (open) changes.push([open.at, open.at + 4, [new Uint8Array(u32(open.size))]]);
   changes.sort((a, b) => a[0] - b[0]);
   const pieces = [];
   let from = 0;
@@ -248,5 +258,5 @@ export async function withSound(file, sound) {
   }
   pieces.push(file.slice(from, kept), new Uint8Array([...u32(size + 8), ...text('mdat')]), ...sound.frames);
   if (!fits) pieces.push(fresh);
-  return new Blob(pieces, { type: quicktime ? 'video/quicktime' : 'video/mp4' });
+  return new Blob(pieces, { type: !film ? 'audio/mp4' : quicktime ? 'video/quicktime' : 'video/mp4' });
 }

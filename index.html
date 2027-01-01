@@ -31,7 +31,7 @@
   <!-- preload: scripts/preload.mjs -->
   <script>
     function ahead() {
-      for (const file of 'main.js ui/transcribe.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js ui/lid.js ui/keys-below.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js band/from-song.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js ui/songs.js music/with-tune.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/admin.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js audio/echo.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
+      for (const file of 'main.js ui/transcribe.js ui/clear.js ui/chords.js ui/jazzier.js ui/band.js ui/ear.js i18n.js ui/account.js account/account.js account/config.js library/library.js library/store.js ui/motion.js ui/press.js ui/theme.js ui/lid.js ui/keys-below.js hear/download.js input/capture.js input/video.js input/file.js ui/clock.js audio/detect.js analysis/chroma.js hear/singing.js hear/sung-notes.js hear/tune-line.js hear/ears.js audio/pcm-buffer.js audio/piano.js analysis/tempo.js analysis/live.js music/key.js music/key-changes.js music/theory.js ui/keyboard.js ui/strings.js analysis/tapped.js ui/bar-fix.js ui/tap-along.js ui/compare.js ui/listening.js ui/practice.js ui/score.js ui/voicing-panel.js arrange/easy.js arrange/transpose.js ui/arrange-client.js account/marks.js library/pack.js ui/library.js export/midi.js export/musicxml.js export/line-sheet.js arrange/line-part.js clear/mix.js clear/clear.js clear/player.js clear/tone.js clear/take.js band/from-song.js music/chord-ideas.js music/chords.js music/jazzier.js music/voicing-book.js ui/songs.js music/with-tune.js band/parts.js band/read-bars.js band/player.js band/score.js export/engrave.js ear/drills.js ear/progress.js i18n-vi.js account/limits.js ui/admin.js ui/buy.js ui/gift.js ui/shop.js ui/eclipse.js audio/sound.js input/video-sound.js analysis/spans.js audio/load-script.js hear/judge.js analysis/clean.js hear/hear.js hear/features.js hear/agree.js hear/listen.js hear/bass.js audio/grand.js audio/grand-levels.js audio/room.js analysis/beats.js analysis/rhythm.js music/progression.js arrange/arrange.js arrange/outline.js analysis/bars.js analysis/move-bars.js audio/sheet-player.js practice/learned.js practice/midi-in.js practice/by-ear.js practice/fall.js practice/key-ear.js practice/parts.js practice/path.js practice/practice-player.js ui/fall.js ui/paper.js ui/typeset.js ui/arrange-steps.js ui/song-picture.js export/hand-voices.js arrange/dynamics.js arrange/tempo-marks.js export/pieces.js export/range.js clear/loud.js clear/open.js clear/noise.js clear/encode.js clear/mp4.js music/chord-moves.js music/voicings.js band/drum-sounds.js arrange/rolls.js account/pay.js ui/qr.js analysis/segment.js hear/pocket.js analysis/strikes.js hear/network.js hear/decode.js music/read-chords.js analysis/tempo-choice.js analysis/beat-net.js analysis/click.js analysis/drums.js analysis/clear-beat.js analysis/laid-back.js analysis/offbeat.js arrange/parts.js analysis/bar-net.js audio/bassist.js audio/original.js audio/pianist.js audio/tone.js export/pdf.js ui/spacing.js analysis/beat-model.js arrange/hands-model.js arrange/verify.js hear/live.js music/chord-model.js audio/echo.js ../vendor/uqr/uqr.js music/chord-net.js analysis/tempo-weights.js analysis/recurrent.js arrange/hands.js analysis/bar-weights.js audio/concert-desk.js analysis/recurrent-model.js arrange/hands-net.js audio/render.js hear/weights.js audio/concert.js audio/resonance.js'.split(' ')) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: 'src/' + file }));
       }
     }
@@ -53,6 +53,7 @@
     <h1><button id="menu" class="name" type="button" aria-haspopup="dialog" aria-controls="lid" translate="no"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5v13M6.2 3v11.5M13.5 9.5v5"/><path class="lit" d="M9.8 6.5v8"/></svg>Noctave</button></h1>
     <nav class="tabs" aria-label="Sections">
       <a href="#transcribe" data-tab="transcribe">Transcribe</a>
+      <a href="#clear" data-tab="clear">Clear sound</a>
       <a href="#chords" data-tab="chords">Chords</a>
       <a href="#jazzier" data-tab="jazzier">Jazzier</a>
       <a href="#band" data-tab="band">Band</a>
@@ -123,6 +124,8 @@
         </div>
         <p id="tx-stay" class="tx-stay muted small">Keep this page open until it is done.</p>
       </div>
+
+      <p class="tx-clear">Muffled or noisy recording? <a class="btn" href="#clear">Make it clear</a></p>
 
       <section id="tx-library" class="tx-library" aria-labelledby="tx-library-title" hidden>
         <div class="lib-head">
@@ -277,6 +280,78 @@
         </div>
         <span id="tx-cmp-time" class="tx-cmp-time">0:00</span>
         <button id="tx-learn-bar" class="btn tx-learn-bar" type="button" aria-expanded="false" aria-controls="tx-learn" aria-label="Learn this piece" hidden>Learn</button>
+      </div>
+    </section>
+
+    <section id="clear" hidden aria-labelledby="cl-heading" data-stage="start">
+      <h2 id="cl-heading" class="tx-promise">Make your recording clear</h2>
+      <p class="tx-about">Noise goes away, a muffled piano opens up, and a singer who is hard to hear comes forward. A video keeps its picture exactly as it is.</p>
+
+      <div class="cl-pick card">
+        <input id="cl-file" class="visually-hidden" type="file">
+        <label class="btn primary tx-choose" for="cl-file">
+          <span class="tx-choose-main">Upload a song or video</span>
+          <span class="tx-choose-sub">MP3, M4A, WAV, MP4 or MOV</span>
+          <span class="tx-choose-sub tx-choose-drop">You can also drop a file here.</span>
+        </label>
+      </div>
+      <div class="cl-busy card">
+        <p id="cl-doing" role="status"></p>
+        <progress id="cl-progress" max="1" value="0" aria-labelledby="cl-doing"></progress>
+        <button id="cl-cancel" class="btn" type="button">Stop</button>
+      </div>
+      <p id="cl-problem" class="jz-problem" role="alert" hidden></p>
+
+      <div class="cl-done">
+        <div class="cl-head">
+          <div>
+            <p id="cl-name" class="tx-song-name" translate="no"></p>
+            <p id="cl-time" class="cl-time"></p>
+          </div>
+          <button id="cl-new" class="btn" type="button">Another file</button>
+        </div>
+        <video id="cl-video" class="cl-video" muted playsinline disablepictureinpicture tabindex="-1" aria-hidden="true" hidden></video>
+        <div class="cl-wave">
+          <canvas id="cl-wave" aria-hidden="true"></canvas>
+          <span id="cl-part-piano" hidden>Piano</span>
+          <span id="cl-part-voice" hidden>Voice</span>
+          <input id="cl-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Place in the recording">
+        </div>
+        <div class="cl-row">
+          <button id="cl-play" class="btn" type="button" data-sounds>&#9654; Play</button>
+          <div class="jz-seg cl-ways" role="radiogroup" aria-label="Compare">
+            <label><input class="visually-hidden" type="radio" name="cl-way" value="before">Before</label>
+            <label><input class="visually-hidden" type="radio" name="cl-way" value="after" checked>After</label>
+          </div>
+        </div>
+        <div class="cl-take">
+          <button id="cl-save" class="btn primary" type="button"></button>
+          <progress id="cl-saving" max="1" value="0" aria-label="Writing the file…" hidden></progress>
+        </div>
+        <ul id="cl-did" class="cl-did" aria-label="What was done"></ul>
+        <div class="cl-sliders">
+          <div id="cl-balance-line" class="cl-slider">
+            <label for="cl-balance">Piano and voice</label>
+            <div>
+              <button class="ac-link" type="button" data-balance="-100">Only piano</button>
+              <input id="cl-balance" type="range" min="-100" max="100" step="1" value="0">
+              <button class="ac-link" type="button" data-balance="100">Only voice</button>
+            </div>
+          </div>
+          <div class="cl-slider">
+            <label for="cl-tone">Tone</label>
+            <div>
+              <span>Warmer</span>
+              <input id="cl-tone" type="range" min="-100" max="100" step="1" value="0">
+              <span>Brighter</span>
+            </div>
+          </div>
+        </div>
+        <div class="cl-take">
+          <button id="cl-mp3" class="btn" type="button" data-kind="mp3"></button>
+          <button id="cl-wav" class="btn" type="button" data-kind="wav"></button>
+        </div>
+        <p id="cl-apart" class="muted small">With only the voice or only the piano, a little of the other can stay.</p>
       </div>
     </section>
 
@@ -676,6 +751,7 @@
         <div class="lid-in">
           <ul class="lid-list">
             <li><a href="#transcribe"><b>Transcribe</b><span>From the recording to the sheet</span></a><i class="cord"><i class="hum"></i></i></li>
+            <li><a href="#clear"><b>Clear sound</b><span>A better recording of the same playing</span></a><i class="cord"><i class="hum"></i></i></li>
             <li><a href="#chords"><b>Chords</b><span>Voicings and passing chords</span></a><i class="cord"><i class="hum"></i></i></li>
             <li><a href="#jazzier"><b>Jazzier</b><span>Richer chords for the same song</span></a><i class="cord"><i class="hum"></i></i></li>
             <li><a href="#band"><b>Band</b><span>The same chords for more instruments</span></a><i class="cord"><i class="hum"></i></i></li>

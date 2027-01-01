@@ -2,7 +2,7 @@
 // singer and the piano come apart. All of it is done by turning tones up and down, so the two parts always add up to the whole.
 import { BINS, HOP, SIZE, createCamera, createCleaner, createPrinter, findNoise, pictures } from './noise.js';
 import { findTone } from './tone.js';
-import { loudness } from './loud.js';
+import { LOUD, loudness } from './loud.js';
 import { createFft } from '../audio/echo.js';
 import { createResampler } from '../audio/pcm-buffer.js';
 
@@ -11,9 +11,9 @@ const NET_SIZE = 2048; // samples: about as long as SIZE at 48000
 const NET_BINS = NET_SIZE / 2 + 1;
 const TOP = [6000, 10000]; // Hz: above this the network hears nothing; there the voice has the share it has here
 const MOMENT = 0.5; // s
-const SINGS = 0.1; // the singer has to have this much of the power of the piano to count as singing at a moment
+const SINGS = 0.03; // of the power of the piano: so much voice was never found in piano alone, and always where somebody sang
 const SILENT = 1e-3; // of the usual power: nothing to hear
-const A_SINGER = 4; // s of singing, or else it was a tone of the piano that the network took for a voice
+const A_SINGER = 1.5; // s of singing at least
 
 /** Mono at the rate of the network. @param {Float32Array[]} channels */
 export function forNetwork(channels, rate) {
@@ -150,6 +150,7 @@ const peakOf = (channels) => channels.reduce((top, c) => c.reduce((m, v) => Math
  * @property {number} unit what a 1 in these numbers stands for
  * @property {{piano:number, voice:number}} loud LUFS of the two
  * @property {number} level dB of the singer against the piano, while somebody sings
+ * @property {number} gained dB that the recording is louder than it was, before any slider is moved
  * @property {number[]} bands what was done to the tone, dB from deep to high
  */
 
@@ -166,6 +167,7 @@ export function partsOf({ channels, found }, rate, heard, onProgress = () => {})
   const tone = findTone(found, rate, sung?.share ?? 0);
   const length = channels[0].length;
   const whole = channels.map(() => new Float32Array(length));
+  const was = loudness(channels, rate);
   const voices = sung ? channels.map(() => new Float32Array(length)) : [];
   const share = new Float32Array(BINS);
   const outs = [{ channels: whole, gains: tone.gains }];
@@ -195,5 +197,6 @@ export function partsOf({ channels, found }, rate, heard, onProgress = () => {})
     for (const x of whole) for (let i = 0; i < length; i++) x[i] -= one[i];
   }
   parts.loud.piano = loudness(whole, rate);
+  parts.gained = LOUD - was;
   return parts;
 }

@@ -232,6 +232,24 @@ function quickWays(pcm, part, way, on) {
   ];
 }
 
+/**
+ * All but the singer, for Clear sound, which finds out by itself whether anybody sings. The small network does it, on the graphics chip
+ * where that is known to work.
+ * @param {Float32Array} pcm at BP_SR
+ * @param {{onProgress?:(f:number)=>void, shouldStop?:()=>boolean}} on
+ * @returns {Promise<Float32Array|null>} null when stopped, or when this device cannot do it
+ */
+export async function besideSinger(pcm, { shouldStop = () => false, ...on }) {
+  const engine = (speed ?? knownSpeed())?.engine ?? 'wasm';
+  const ways = [
+    ...(engine === 'wasm' || tooMuch() ? [] : [() => guarded(() => leaveFast(pcm, 'instruments', { phone: isPhone(), patience: patience(), shouldStop, ...on }))]),
+    ...(guards.pocket.tooMuch(Date.now()) ? [] : [() => guards.pocket.run(() => leave(pcm, 'instruments', { shouldStop, ...on }))]),
+  ];
+  const left = ways.length ? await firstOf(ways, shouldStop) : null;
+  if (isPhone()) pocketRests();
+  return left?.pcm ?? null;
+}
+
 /** Only the piano, as clean as this device can make it; null when nobody sang. */
 async function onlyPiano(pcm, on) {
   const way = 'only piano';

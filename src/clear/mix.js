@@ -1,8 +1,7 @@
 // The clean parts put together again, the way the sliders ask for it. What is heard on the page and what goes into the file come out
 // of the same mixer.
-import { createLimiter } from './loud.js';
+import { createLimiter, LOUD } from './loud.js';
 
-const LOUD = -14; // LUFS: as loud as music on YouTube or Spotify
 const MOST = 30; // dB that a quiet recording is turned up
 const TOP = 10 ** (-1 / 20); // the loudest sample: a little room is left for the encoder
 const LIFT = 0.6; // of the way to the piano that a singer who is hard to hear is brought nearer,
@@ -17,8 +16,8 @@ const SILENT = -69; // LUFS
 const gain = (dB) => 10 ** (dB / 20);
 const between = (x, a, b) => Math.min(b, Math.max(a, x));
 
-/** How much each part and each side of the tone is turned up. */
-function setting({ loud, level, voice }, { balance = 0, tone = 0 }) {
+/** How much each part and each side of the tone is turned up. @param {import('./parts.js').Parts} parts @param {{balance?:number, tone?:number}} wish */
+export function heard({ loud, level, voice }, { balance = 0, tone = 0 }) {
   const side = (x) => (x < 0 ? 1 + x : gain(OTHER * x)); // all the way to one side only that part is left
   const sung = voice ? side(balance) * gain(between(-level * LIFT, 0, MOST_LIFT)) : 0;
   const piano = voice ? side(-balance) : 1;
@@ -34,7 +33,7 @@ function setting({ loud, level, voice }, { balance = 0, tone = 0 }) {
  */
 export function createMixer(parts, wish = {}) {
   const { whole, voice, unit, rate, length } = parts;
-  let want = setting(parts, wish);
+  let want = heard(parts, wish);
   let now = want;
   let next = NaN; // the place where the last piece ended
   let limiter = createLimiter(whole.length, rate, TOP);
@@ -78,7 +77,7 @@ export function createMixer(parts, wish = {}) {
     rate,
     length,
     channels: whole.length,
-    set: (wishes) => void (want = setting(parts, wishes)),
+    set: (wishes) => void (want = heard(parts, wishes)),
     /** A piece of the sound; fastest when asked for one after the other. @param {number} from @param {number} count */
     pull(from, count) {
       if (from !== next) {

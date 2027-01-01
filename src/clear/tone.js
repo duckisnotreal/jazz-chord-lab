@@ -3,7 +3,7 @@
 import { BINS, SIZE } from './noise.js';
 
 /** The middle of each band, half an octave wide. */
-const MIDDLE = Array.from({ length: 17 }, (_, i) => 50 * 2 ** (i / 2));
+export const MIDDLE = Array.from({ length: 17 }, (_, i) => 50 * 2 ** (i / 2));
 /** dB in these bands, next to what there is between 140 Hz and 1.6 kHz: the median of eight clear recordings each. */
 const PIANO = [-37, -29, -23, -21, -11, -9, -6, -7, -8, -13, -17, -22, -29, -37, -48, -59, -66];
 const VOICE = [-37, -36, -15, -9, -8, -10, -7, -6, -10, -14, -17, -24, -27, -29, -25, -31, -49];

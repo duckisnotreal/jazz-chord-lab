@@ -32,6 +32,7 @@ function earOf(rate) {
   return (x) => two(one(x));
 }
 
+export const LOUD = -14; // LUFS: as loud as music on YouTube or Spotify
 const BLOCK = 0.4; // s, and a new one begins every quarter of it
 const QUIET = -70; // LUFS: silence does not count
 const UNDER = 10; // LU under the rest: quiet places do not count either
