@@ -15,8 +15,8 @@ tags: [noctave, hearing]
 | Recordings | Exact |
 |---|---|
 | piano alone, clean, or by phone or in a room | 97 to 99 |
-| ten pop songs with a singer | 96.6 (45 missed, 56 wrong of 1460) |
-| twelve concert recordings with real singers, 25 s of each | 96.8 (149 missed, 40 wrong of 2977) |
+| ten pop songs with a singer | 96.7 (46 missed, 52 wrong of 1460) |
+| twelve concert recordings with real singers, 25 s of each | 96.9 (149 missed, 31 wrong of 2977) |
 
 Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (20 notes a second).
 
@@ -26,6 +26,8 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 - **A rule against ghosts an octave above a note:** looked good, but the ghosts came from one sampled piano. On a Steinway it removed more real notes than ghosts. Dropped. On concert grands there was no ghost in 224 octaves.
 - **Bringing back what the piano plays together with the singer** (1 January 2027): `withoutTune` took out 124 real piano notes for 27 sung ones. Both rounds are much surer of the real ones (4.8 against 2). With the rule above 67 real ones came back and not one sung one, chosen on half of the pieces, the same on the other half. Softer rules bring back up to 105, with 5 to 10 sung ones: not worth it, the owner wants no voice in the sheet. In the owner's own song 8 notes came back in two minutes, all of them inside chords.
 - **Overtones taken for notes** (1 January 2027): 58 of the 73 wrong notes in the pop songs were an octave, a twelfth or two octaves above a note that is played. `withoutOvertones` takes one out when it is doubtful (`sure` under 1.5) and the low one is surer by 4. Chosen on half of the pieces (9 wrong and 6 right ones gone), on the other half 10 wrong ones and no right one. Asking for less certainty (under 3) takes out 28 wrong, but 19 right ones, too. In the concert pieces wrong notes are rarely overtones: 25 of 43 fit no kind.
+- It is not the old rule against ghosts: that one worked without `sure`. This one helps on four of the five sampled pianos of the pop songs and is even on the Steinway (1 wrong, 1 right); on the real grands it takes out 3 notes (2 wrong). In the owner's song 6 of 520.
+- **Short thumps in the bass** (1 January 2027): of 26 bass notes that only the first round gave, 15 were wrong. 13 of those are shorter than 0.2 s and not there at all when the singer is taken out: consonants, or a low voice. They go now, with one real note.
 - **What is still missed in the concert pieces:** 149 notes; 36 were on the singer's pitch and not sure enough, 35 the model does not hear in the piano alone either, 77 are covered by the singer, half of them in every round.
 - **The good version listening twice:** nothing for a piano alone, a little with a singer, for twice the time. Dropped.
 - **A second judge for the good version, taught with singers taken out:** kept, a little better. It deleted bass notes and hurt fast passages, so it has no say there.

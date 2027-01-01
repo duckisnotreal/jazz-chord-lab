@@ -225,6 +225,7 @@ const OVERTONES = [12, 19, 24, 28, 31]; // semitones above a note
 const DOUBTFUL = 1.5; // an overtone taken for a note is less sure than this
 const SURER = 4; // and the note it belongs to is surer by so much
 const TOGETHER = 0.04; // s
+const THUMP = Math.round(0.2 / FRAME); // frames: a shorter deep sound that is gone with the singer was the singer
 const EARLY = 2 ** 10; // the first piece begins so many frames before it, at most
 
 /**
@@ -266,7 +267,11 @@ export function settleTwice(first, again, size, end, clean = true) {
     }).filter((x) => clean || x.both);
     if (LOW_KEY + key < DEEP) {
       const known = mine.filter((x) => x.both).map((x) => x.found[0]);
-      mine.push(...bestNotes(averaged(first, key, size, end), BIAS).filter(([frame]) => !known.some((f) => Math.abs(f - frame) <= SAME)).map((found) => ({ found, both: true, deep: true })));
+      const left = averaged(again, key, size, end).b;
+      const near = (frames, frame) => frames.some((f) => Math.abs(f - frame) <= SAME);
+      mine.push(...bestNotes(averaged(first, key, size, end), BIAS)
+        .filter(([from, to]) => !near(known, from) && (to - from >= THUMP || near(left, from)))
+        .map((found) => ({ found, both: true, deep: true })));
     }
     for (const { found, both, deep, sure } of mine) out.push({ note: { ...noteOf(key, found, touches), sure }, both, deep });
   }
