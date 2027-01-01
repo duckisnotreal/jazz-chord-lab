@@ -92,6 +92,9 @@ test('settleTwice: both rounds together decide, also before the recording begins
   // The bass of a chord stays, once.
   assert.deepEqual(heard([[40, 100, 200, 3]], []), [40]);
   assert.deepEqual(heard([[40, 100, 200, 3]], [[40, 101, 200, 3]]), [40]);
+  // A short one only when the piano alone has an idea of it, too: else it was a consonant of the singer.
+  assert.deepEqual(heard([[40, 100, 108, 3]], []), []);
+  assert.deepEqual(heard([[40, 100, 108, 3]], [[40, 101, 108, -4]]), [40]);
   const early = round([[60, -3, 200, 5]], -344);
   const notes = settleTwice([early], [early], 690, 690);
   assert.deepEqual(notes.map((x) => [x.midi, x.start]), [[60, 0]]);
