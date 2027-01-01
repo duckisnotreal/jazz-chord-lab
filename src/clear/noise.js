@@ -56,11 +56,14 @@ export function createCamera([left, right = left]) {
   };
 }
 
-/** The way back: pictures times gains, added up. */
+/**
+ * The way back: pictures times gains, added up. What no later picture touches is written at once, so a recording can be printed over
+ * itself: a long one fits into the memory only once. @param {Float32Array[]} channels two, or one that takes the middle of both
+ */
 export function createPrinter(channels) {
   const fft = createFft(SIZE);
   const [re, im] = [new Float32Array(SIZE), new Float32Array(SIZE)];
-  const [left, right] = channels;
+  const waiting = channels.map(() => new Float32Array(SIZE));
   return (t, camera, gains) => {
     for (let k = 0; k < BINS; k++) {
       const m = (SIZE - k) & (SIZE - 1);
@@ -71,11 +74,13 @@ export function createPrinter(channels) {
     }
     fft(im, re); // swapped: back
     const from = placeOf(t);
-    for (let i = Math.max(0, -from), to = Math.min(SIZE, left.length - from); i < to; i++) {
-      const by = window[i] / (SIZE * EVEN);
-      left[from + i] += re[i] * by;
-      if (right) right[from + i] += im[i] * by;
-    }
+    channels.forEach((out, c) => {
+      const sum = waiting[c];
+      for (let i = 0; i < SIZE; i++) sum[i] += ((channels.length === 2 ? (c ? im[i] : re[i]) : (re[i] + im[i]) / 2) * window[i]) / (SIZE * EVEN);
+      for (let i = Math.max(0, -from), to = Math.min(HOP, out.length - from); i < to; i++) out[from + i] = sum[i];
+      sum.copyWithin(0, HOP);
+      sum.fill(0, SIZE - HOP);
+    });
   };
 }
 

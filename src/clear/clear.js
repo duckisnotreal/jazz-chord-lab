@@ -2,7 +2,7 @@
 import { besideSinger, isPhone } from '../hear/ears.js';
 import { openSound, RATE } from './open.js';
 
-const LONGEST = { phone: 8 * 60, computer: 15 * 60 }; // s: more is too much for the memory
+const LONGEST = { phone: 6 * 60, computer: 12 * 60 }; // s: more is too much for the memory
 const SHORTEST = 1; // s
 const SILENCE = 1e-4;
 export const longest = () => LONGEST[isPhone() ? 'phone' : 'computer'];

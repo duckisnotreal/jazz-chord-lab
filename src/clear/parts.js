@@ -36,41 +36,40 @@ export function forNetwork(channels, rate) {
   return out;
 }
 
-/** Goes through a recording picture by picture and prints it anew. each(t, camera): fills the gains */
+/** Goes through a recording picture by picture and prints it anew, over itself if wanted. each(t): fills the gains */
 function printed(channels, outs, each, onProgress) {
   const camera = createCamera(channels);
   const many = pictures(channels[0].length);
   const printers = outs.map((x) => [createPrinter(x.channels), x.gains]);
   for (let t = 0; t < many; t++) {
     camera.look(t);
-    each(t, camera);
+    each(t);
     for (const [print, gains] of printers) print(t, camera, gains);
     if (t % 64 === 0) onProgress(t / many);
   }
 }
 
 /**
- * The recording without its noise.
+ * Takes the noise out of a recording; the channels that are given become the clean ones.
  * @param {Float32Array[]} channels one or two
  * @param {number} rate
  * @param {(f:number)=>void} [onProgress]
  */
 export function withoutNoise(channels, rate, onProgress = () => {}) {
   const found = findNoise(channels, rate, (f) => onProgress(f / 2));
-  const out = channels.map((x) => new Float32Array(x.length));
   const clean = createCleaner(found);
   const gains = new Float32Array(BINS);
   let [now, next] = [new Float32Array(BINS), new Float32Array(BINS)];
   const ahead = createCamera(channels);
   ahead.look(0);
   ahead.power(next);
-  printed(channels, [{ channels: out, gains }], (t) => {
+  printed(channels, [{ channels, gains }], (t) => {
     [now, next] = [next, now];
     ahead.look(t + 1);
     ahead.power(next);
     clean(t, now, next, gains);
   }, (f) => onProgress((1 + f) / 2));
-  return { channels: out, found };
+  return { channels, found };
 }
 
 /** What the network says: how the power of each picture is shared between the singer and the rest. */
@@ -134,7 +133,7 @@ export function singer({ all, left }) {
 }
 
 /** As whole numbers of 16 bits, which take half the memory. */
-const small = (x, scale) => {
+export const small = (x, scale) => {
   const out = new Int16Array(x.length);
   for (let i = 0; i < x.length; i++) out[i] = Math.round(x[i] * scale);
   return out;
@@ -155,7 +154,7 @@ const peakOf = (channels) => channels.reduce((top, c) => c.reduce((m, v) => Math
  */
 
 /**
- * The clean parts of a recording whose noise is gone.
+ * The clean parts of a recording whose noise is gone. The channels that are given are used up.
  * @param {{channels:Float32Array[], found:ReturnType<typeof findNoise>}} clean
  * @param {number} rate
  * @param {{all:Float32Array, left:Float32Array}|null} heard for the network, and what it left without the singer
@@ -166,21 +165,19 @@ export function partsOf({ channels, found }, rate, heard, onProgress = () => {})
   const sung = heard && singer(heard);
   const tone = findTone(found, rate, sung?.share ?? 0);
   const length = channels[0].length;
-  const whole = channels.map(() => new Float32Array(length));
+  const whole = channels; // printed over itself
   const was = loudness(channels, rate);
-  const voices = sung ? channels.map(() => new Float32Array(length)) : [];
+  const one = sung ? new Float32Array(length) : null;
   const share = new Float32Array(BINS);
   const outs = [{ channels: whole, gains: tone.gains }];
   if (sung) {
     const ear = createEar(heard, rate);
-    outs.push({ channels: voices, gains: share });
+    outs.push({ channels: [one], gains: share });
     printed(channels, outs, (t) => {
       ear(t, share);
       for (let k = 0; k < BINS; k++) share[k] *= tone.gains[k];
     }, onProgress);
   } else printed(channels, outs, () => {}, onProgress);
-  const [one, two] = voices;
-  if (two) for (let i = 0; i < length; i++) one[i] = (one[i] + two[i]) / 2;
   const unit = Math.max(1e-6, peakOf(whole.concat(one ?? []))) / 32767;
   const parts = {
     rate,
