@@ -335,7 +335,9 @@ export function explain(step, to = step.to) {
 
 const RH_LOW = 53;
 const RH_HIGH = 81;
+const RH_LOW_UNDER = 48; // where a tune is over it
 const RH_CENTER = 64;
+const OVER = 1.5; // for each half step over the top that is allowed
 
 /** The notes that give a chord its colour: everything but the root and a plain 5th. */
 const colours = (quality) => INTERVALS.get(quality).filter((i) => i !== 0 && i !== 7);
@@ -351,10 +353,11 @@ export function distance(a, b) {
  * colour notes are there.
  * @param {string[]} symbols
  * @param {number[]|null} [prev] the right hand before the first of them
+ * @param {number[]} [tops] the highest key for each of them, where a tune needs the room above
  * @returns {{lh:number[], rh:number[]}[]}
  */
-export function voiceChords(symbols, prev = null) {
-  return symbols.map((symbol) => {
+export function voiceChords(symbols, prev = null, tops = []) {
+  return symbols.map((symbol, i) => {
     const { root, quality } = parseSymbol(symbol);
     const tones = chordTones(symbol);
     const wanted = colours(quality).map((i) => pc(root + i));
@@ -362,11 +365,11 @@ export function voiceChords(symbols, prev = null) {
     for (const v of suggestVoicings(symbol)) {
       for (const shift of [-12, 0, 12]) {
         const rh = v.rh.map((m) => m + shift);
-        if (Math.min(...rh) < RH_LOW || Math.max(...rh) > RH_HIGH) continue;
+        if (Math.min(...rh) < (tops[i] < RH_HIGH ? RH_LOW_UNDER : RH_LOW) || Math.max(...rh) > RH_HIGH) continue;
         const missing = wanted.filter((p) => !rh.some((m) => pc(m) === p)).length;
         const middle = rh.reduce((s, m) => s + m, 0) / rh.length;
         const outside = rh.filter((m) => !tones.includes(pc(m))).length;
-        const cost = 5 * missing + 8 * outside + (rh.length < 3 ? 6 : 0) + 0.15 * Math.abs(middle - RH_CENTER) + (prev ? distance(rh, prev) : 0);
+        const cost = 5 * missing + 8 * outside + (rh.length < 3 ? 6 : 0) + 0.15 * Math.abs(middle - RH_CENTER) + (prev ? distance(rh, prev) : 0) + OVER * Math.max(0, Math.max(...rh) - (tops[i] ?? RH_HIGH));
         if (!best || cost < best.cost) best = { cost, lh: v.lh, rh };
       }
     }

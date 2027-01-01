@@ -12,7 +12,6 @@ tags: [noctave, todo]
 
 ## The pages
 
-- [ ] Jazzier page: play the jazzier chords together with the tune of the song (Band gets the chords only)
 - [ ] The many small files as one, only if opening feels slow with mobile data
 
 ## Not tried on real devices

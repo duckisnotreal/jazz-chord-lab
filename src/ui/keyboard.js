@@ -5,7 +5,7 @@ import { noteName } from '../music/theory.js';
 import { calm } from './motion.js';
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
-const isBlack = (midi) => BLACK.has(((midi % 12) + 12) % 12);
+export const isBlack = (midi) => BLACK.has(((midi % 12) + 12) % 12);
 
 /** Where the middle of a key is on the keyboard from low to high: 0 = its left end, 1 = its right end. */
 export function keyCenter(midi, low = 21, high = 108) {
@@ -32,6 +32,7 @@ export function keySpan(midi, low = 21, high = 108) {
 }
 
 const GLIDE = 340; // ms for a finger to its next key
+const HOP = 130; // ms for the tune to its next key
 const EASE = 'cubic-bezier(0.3, 0, 0.15, 1)';
 
 /**
@@ -56,7 +57,7 @@ export function leading(from, to) {
 /**
  * @param {HTMLElement} el container (gets the keys)
  * @param {{low?:number, high?:number, onTap?:(midi:number)=>void, labels?:boolean}} [opts]
- * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void, bring(midis:number[]):void, glide(from:number[]):void, press(midis:number[], seconds?:number):void}}
+ * @returns {{highlight(notes:{midi:number,amp:number,cls?:string}[], cls?:string):void, clear():void, bring(midis:number[]):void, glide(from:number[]):void, sing(midi:number|null, seconds?:number):void, press(midis:number[], seconds?:number):void}}
  */
 export function createKeyboard(el, opts = {}) {
   const { low = 21, high = 108, onTap, labels = true } = opts;
@@ -191,5 +192,33 @@ export function createKeyboard(el, opts = {}) {
     }
   };
 
-  return { highlight, clear, bring, glide, press };
+  /** @type {HTMLElement|null} */
+  let ball = null;
+  let held = null; // what the ball does now
+  /** The tune is on this key: a ball that hops from note to note, over whatever the hands hold. @param {number|null} midi @param {number} [seconds] */
+  const sing = (midi, seconds = 1) => {
+    held?.cancel();
+    if (midi === null || !keys.has(midi)) {
+      ball?.remove();
+      ball = null;
+      return;
+    }
+    const from = ball?.getBoundingClientRect();
+    if (!ball) {
+      ball = document.createElement('span');
+      ball.className = 'kb-tune';
+      board.append(ball);
+    }
+    ball.dataset.midi = String(midi);
+    ball.classList.toggle('up', isBlack(midi));
+    ball.style.left = `${keyCenter(midi, low, high) * 100}%`;
+    held = ball.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: seconds * 1000 + 120, fill: 'forwards' });
+    if (calm() || !from?.width) return;
+    const to = ball.getBoundingClientRect();
+    const [x, y] = [from.left - to.left, from.top - to.top];
+    const back = `${x}px ${y}px`;
+    ball.animate([{ translate: back }, { translate: `${x / 2}px ${y / 2 - to.height}px` }, { translate: '0 0' }], { duration: Math.min(HOP, seconds * 500), easing: 'ease-out' });
+  };
+
+  return { highlight, clear, bring, glide, sing, press };
 }

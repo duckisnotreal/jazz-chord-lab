@@ -556,6 +556,7 @@ export const ENTRIES = [
   ['Tap a chord to see its notes and other choices.', 'Chạm vào một hợp âm để xem nốt và các lựa chọn khác.'],
   ['added', 'thêm vào'],
   ['new notes', 'nốt mới'],
+  ['With the tune', 'Kèm giai điệu'],
   ['Other choices', 'Lựa chọn khác'],
   ['Try another', 'Thử hợp âm khác'],
   ['Type at least one chord, like C.', 'Hãy gõ ít nhất một hợp âm, ví dụ C.'],

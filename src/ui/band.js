@@ -373,11 +373,11 @@ export function initBand(root, library) {
     say: lost,
   });
   window.addEventListener('band:chords', (e) => {
-    const { text } = /** @type {CustomEvent} */ (e).detail;
+    const { text, song } = /** @type {CustomEvent} */ (e).detail;
     lost('');
     if (text === undefined) return void songs.choose(OPEN);
     songs.typed();
-    take(text);
+    take(text, song);
   });
   window.addEventListener('hashchange', () => {
     if (band.playing || state.loading) quiet();

@@ -53,6 +53,7 @@ Go to **Jazzier** and choose a song from the list, or press **Change chords** an
 - **How jazzy?** Smooth adds 7ths, Jazzy adds 9ths and 13ths, Spicy adds altered notes.
 - **Add passing chords** puts a dominant chord in front of chords that have none. One you don't want can be left out.
 - **Play jazzier** and **Play original** let you compare. Press a chord to see its notes and pick another version.
+- A song plays **With the tune**: the melody over the new chords, and a red ball shows it on the keys. Switch it off to hear the chords alone. **Play with a band** takes the melody along.
 - After transcribing a song, **Tools**, then **Make these chords jazzier** opens the song here.
 
 ## Arrange for a band

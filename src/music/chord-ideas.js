@@ -173,7 +173,7 @@ export function passingChords(from, to, key) {
 /**
  * The chords of a sheet as they follow each other, each with what the tune holds over it and what it does while the chord is about to change.
  * @param {{chords:{start:number, end:number, chord:{symbol:string}}[], melody?:{midi:number, start:number, end:number}[]}} arr
- * @returns {{symbol:string, over:{pc:number, share:number}[], tune:{at:number, pc:number}[]}[]} share: of the time of the chord; at: 0 = its second half begins, 1 = the next chord
+ * @returns {{symbol:string, start:number, end:number, over:{pc:number, share:number}[], tune:{at:number, pc:number}[]}[]} start, end: seconds; share: of the time of the chord; at: 0 = its second half begins, 1 = the next chord
  */
 export function lineOf({ chords, melody = [] }) {
   const line = [];
@@ -193,7 +193,7 @@ export function lineOf({ chords, melody = [] }) {
     const over = melody.filter((n) => Math.min(n.end, end) - Math.max(n.start, half) > 0.06);
     // The tune rests there: its last note still rings in the ear.
     const heard = over.length ? over : melody.filter((n) => n.start > start - 0.06 && n.start < half).slice(-1);
-    return { symbol, over: [...share].map(([p, part]) => ({ pc: p, share: part })), tune: heard.map((n) => ({ at: Math.max(0, (n.start - half) / (end - half)), pc: pc(n.midi) })) };
+    return { symbol, start, end, over: [...share].map(([p, part]) => ({ pc: p, share: part })), tune: heard.map((n) => ({ at: Math.max(0, (n.start - half) / (end - half)), pc: pc(n.midi) })) };
   });
 }
 

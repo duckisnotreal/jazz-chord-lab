@@ -99,6 +99,10 @@ The last page with the old order (typing first, the result far below); since 31 
 - The list is never split: details used to open inside it and pushed the rest away.
 - **The chords of a song go with its tune.** Until then nobody looked at it. Measured on 152 pop songs (POP909, 17,909 chords): a new note lay a half step beside a note the tune holds in 8, 16 and 21 of 100 chords (Smooth, Jazzy, Spicy), and so did 18 of 100 passing chords. Now 0; 97 of 100 chords still get jazzier at Jazzy (before 98). "Holds" = at least a fifth of the time of the chord. A choice that rubs can still be taken: it stands last and says so.
 - The list of songs of all three pages is one piece of code: `src/ui/songs.js`.
+- **The chords are heard with the tune** (since January 2027, `src/music/with-tune.js`). Only with both together can one judge a new chord. The switch *With the tune* stands beside the name of the chord, and its felt-red ball is the same that goes over the keys; the chord keeps its colours, so chord and tune are never mixed up. Typed chords have no tune and no switch.
+- **The hands stay under the tune.** Measured on 152 pop songs (14,515 chords, Jazzy, with passing chords): a note of the right hand lay on or over the tune in 76.9 of 100 chords and a half step beside it in 18.4; now 9.7 and 1.7. The price: in 7.6 of 100 a colour note is left out, in 6.4 the right hand has fewer than three notes. A low tune is played an octave higher (73 of the 152 songs), all of it, never a part. Lifting more songs (103) gained only 0.9 of 100: not worth hearing the song in another octave.
+- A tapped chord plays its own stretch of the song, at most 4 seconds. The whole song begins with its upbeat.
+- **The band gets the song, not only the chords:** the new chords at their places, the melody and the bars. Edited chords are a new row and lose the tune.
 
 ## Learning: notes that fall
 

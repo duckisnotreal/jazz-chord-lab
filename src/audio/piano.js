@@ -1,6 +1,6 @@
-// Single chords on the piano (browser): a recorded grand from the site itself, in short, light files. A tap always gives
+// Chords and a tune on the piano (browser): a recorded grand from the site itself, in short, light files. A tap always gives
 // a sound: when the recordings take too long to arrive, the nearest one that is here plays, or a simple tone.
-import { USUAL, dampingOf, levelOf, nameOf, ratioOf, recordedFor } from './grand.js';
+import { USUAL, dampingOf, levelOf, loudnessOf, nameOf, ratioOf, recordedFor } from './grand.js';
 import { RECORDED } from './grand-levels.js';
 import { createLimiter, createStage, firstSound } from './room.js';
 import { wakeSound } from './sound.js';
@@ -10,6 +10,9 @@ const RATE = 32000; // the recordings; decoded as they are, they need less memor
 const SOON_NEEDED = [36, 84]; // midi: chords are played in here
 const PATIENCE = 1200; // ms to wait for the recordings
 const SOON = 0.03; // s
+const AHEAD = 0.25; // s of notes that are given to the clock of the sound
+const AHEAD_HIDDEN = 2.5; // a page in the background wakes up once a second
+const EVERY = 60; // ms
 const TOUCH = 64; // 1 soft to 127 hard
 const TONE = 0.16; // loudness of the simple tone
 const STAGE = { level: 0.9, wet: 0.2, seconds: 1.9 }; // the piano in its room
@@ -57,10 +60,11 @@ function output(ctx) {
 
 let playing = new Set();
 let timers = [];
+let pump = 0; // the interval of what plays now
 let playId = 0; // raised by stop(): playback that began earlier checks it and gives up
 
 /** One note of the piano, or a simple tone when there is no recording. */
-function note(ctx, midi, at, dur) {
+function note(ctx, midi, at, dur, touch) {
   const from = pick(midi);
   const release = dampingOf(midi);
   const gain = ctx.createGain();
@@ -71,7 +75,7 @@ function note(ctx, midi, at, dur) {
     source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = ratioOf(from, midi);
-    const level = levelOf(from, USUAL, TOUCH);
+    const level = levelOf(from, USUAL, touch);
     gain.gain.setValueAtTime(level, at);
     gain.gain.setValueAtTime(level, at + dur);
     source.connect(gain);
@@ -81,26 +85,22 @@ function note(ctx, midi, at, dur) {
     source.type = 'triangle';
     source.frequency.value = 440 * 2 ** ((midi - 69) / 12);
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(TONE, at + 0.01);
-    gain.gain.linearRampToValueAtTime(TONE * 0.4, at + dur);
+    const level = TONE * 10 ** ((loudnessOf(touch) - loudnessOf(TOUCH)) / 20);
+    gain.gain.linearRampToValueAtTime(level, at + 0.01);
+    gain.gain.linearRampToValueAtTime(level * 0.4, at + dur);
     source.connect(gain);
     source.start(at);
   }
   gain.gain.setTargetAtTime(0, at + dur, release);
   source.stop(at + dur + 7 * release);
-  return { source, gain, ctx };
+  return { source, gain, ctx, at };
 }
 
 /** @type {((midis:number[], seconds:number)=>void)[]} */
 const listeners = [];
 
-function strikeAll(ctx, midis, dur) {
-  for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
-  for (const fn of listeners) fn(midis, dur);
-}
-
-function strike(ctx, midi, at, dur) {
-  const sound = note(ctx, midi, at, dur);
+function strike(ctx, midi, at, dur, touch = TOUCH) {
+  const sound = note(ctx, midi, at, dur, touch);
   playing.add(sound);
   sound.source.onended = () => playing.delete(sound);
 }
@@ -115,9 +115,15 @@ async function arrived(midis) {
 /** Silence anything playing and cancel chords still waiting to start. */
 function stop() {
   playId++;
+  if (playing.size) for (const fn of listeners) fn([], 0);
+  clearInterval(pump);
   timers.forEach(clearTimeout);
   timers = [];
-  for (const { source, gain, ctx } of playing) {
+  for (const { source, gain, ctx, at } of playing) {
+    if (at > ctx.currentTime) {
+      source.stop(ctx.currentTime); // before it has begun: it never sounds
+      continue;
+    }
     gain.gain.cancelScheduledValues(ctx.currentTime);
     gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
     source.stop(ctx.currentTime + 0.2);
@@ -135,7 +141,42 @@ async function playChord(midis, dur = 1.5) {
   const ctx = wakeSound();
   await arrived(midis);
   if (id !== playId) return; // stop() was called meanwhile
-  strikeAll(ctx, midis, dur);
+  for (const midi of midis) strike(ctx, midi, ctx.currentTime + SOON, dur);
+  for (const fn of listeners) fn(midis, dur);
+}
+
+/**
+ * Play what is written down with its times. It follows the clock of the sound: nothing drifts, and a page in the background
+ * plays on. Call it inside a tap.
+ * @param {{at:number, midis?:number[], dur?:number, touch?:number, on?:()=>void}[]} events in order; at: seconds after the
+ *   beginning; touch: 1 soft to 127 hard; on: is called when it sounds
+ * @returns {Promise<boolean>} true when it starts, false when stop() came first
+ */
+async function playPiece(events) {
+  const id = playId;
+  const ctx = wakeSound();
+  await arrived(events.flatMap((e) => e.midis ?? []));
+  if (id !== playId) return false;
+  const zero = ctx.currentTime + SOON;
+  let next = 0;
+  const give = () => {
+    const now = ctx.currentTime;
+    const until = now + (globalThis.document?.hidden ? AHEAD_HIDDEN : AHEAD);
+    for (; next < events.length && zero + events[next].at <= until; next++) {
+      const { at, midis = [], dur = 1, touch, on } = events[next];
+      const when = Math.max(now, zero + at);
+      for (const midi of midis) strike(ctx, midi, when, dur, touch);
+      timers.push(setTimeout(() => {
+        if (midis.length) for (const fn of listeners) fn(midis, dur);
+        on?.();
+      }, (when - now) * 1000));
+    }
+    if (next === events.length) clearInterval(pump);
+  };
+  clearInterval(pump);
+  pump = /** @type {any} */ (setInterval(give, EVERY));
+  give();
+  return true;
 }
 
 /**
@@ -144,22 +185,9 @@ async function playChord(midis, dur = 1.5) {
  * @param {number} [beatSec]
  * @returns {Promise<boolean>} true when the first one starts, false when stop() came first
  */
-async function playSequence(chords, beatSec = 0.9) {
-  const id = playId;
-  const ctx = wakeSound();
-  await arrived(chords.flat());
-  if (id !== playId) return false;
-  chords.forEach((midis, i) => {
-    const go = () => {
-      if (id === playId) strikeAll(ctx, midis, beatSec * 0.95);
-    };
-    if (i === 0) go();
-    else timers.push(setTimeout(go, i * beatSec * 1000));
-  });
-  return true;
-}
+const playSequence = (chords, beatSec = 0.9) => playPiece(chords.map((midis, i) => ({ at: i * beatSec, midis, dur: beatSec * 0.95 })));
 
-/** Tell somebody which notes are struck, and for how many seconds they ring. @param {(midis:number[], seconds:number)=>void} fn */
+/** Tell somebody which notes are struck, and for how many seconds they ring; no notes: everything is silent. @param {(midis:number[], seconds:number)=>void} fn */
 const onStrike = (fn) => void listeners.push(fn);
 
-export const piano = { prepare, playChord, playSequence, stop, onStrike };
+export const piano = { prepare, playChord, playSequence, playPiece, stop, onStrike };

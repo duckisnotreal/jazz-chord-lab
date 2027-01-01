@@ -2,7 +2,7 @@
 // on a name puts another voicing on it: "As played" (the notes that were heard) or one of the voicing book.
 import { noteName, prettySymbol } from '../music/theory.js';
 import { HIGHEST, LOWEST, voicingBook } from '../music/voicing-book.js';
-import { createKeyboard } from './keyboard.js';
+import { createKeyboard, isBlack } from './keyboard.js';
 
 /** @typedef {import('../music/theory.js').ChordSpan} ChordSpan */
 /** @typedef {import('../music/theory.js').Key} Key */
@@ -42,6 +42,17 @@ export function createStage(keys, names) {
       last = midis;
       names.textContent = midis.map((m) => prettySymbol(noteName(m, key, chord))).join(' ') || 'No notes';
       return midis;
+    },
+    /** The tune over the hands is on this key now. @param {number|null} midi @param {number} [seconds] */
+    sing: (midi, seconds) => kb.sing(midi, seconds),
+    /** As many keys as usual, and those that these notes need, with one more beside them. @param {number[]} midis */
+    reach(midis) {
+      const white = (m, step) => (isBlack(m) ? m + step : m);
+      const from = midis.reduce((a, m) => Math.min(a, white(m - 2, -1)), LOWEST);
+      const to = midis.reduce((a, m) => Math.max(a, white(m + 2, 1)), HIGHEST);
+      if (from === low && to === high) return;
+      [low, high, last] = [from, to, []];
+      kb = createKeyboard(keys, { low, high, labels: false });
     },
   };
 }
