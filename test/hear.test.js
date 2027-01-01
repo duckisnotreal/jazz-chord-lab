@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { averageScores, bestNotes, possibleNotes, settle, settlePedal, settleTwice } from '../src/hear/decode.js';
+import { averageScores, bestNotes, possibleNotes, settle, settlePedal, settleTwice, withoutOvertones } from '../src/hear/decode.js';
 import { fromHalf, unpackWeights } from '../src/hear/weights.js';
 import { readFileSync } from 'node:fs';
 import { PIECE, STEP, hearAll, hearTogether, planPieces } from '../src/hear/hear.js';
@@ -103,6 +103,21 @@ test('settleTwice: both rounds together decide, also before the recording begins
   // How sure both are, for the notes that the singer sings too.
   assert.deepEqual(twice.map((x) => [x.midi, x.sure]), [[62, 2], [60, 3]]);
   assert.equal(settleTwice([round([[60, 100, 200, 1]])], [round([[60, 100, 200, 4]])], 690, 690)[0].sure, 2.5);
+});
+
+test('withoutOvertones: only a doubtful note above a much surer one that sounds already goes', () => {
+  const note = (midi, start, end, sure) => ({ midi, start, end, sure });
+  const low = note(48, 1, 2, 6);
+  const left = (x, ...more) => withoutOvertones([low, x, ...more]).includes(x);
+  assert.equal(left(note(60, 1.01, 1.4, 1)), false, 'an octave above');
+  assert.equal(left(note(67, 1.5, 1.8, 1)), false, 'a twelfth above, while it sounds');
+  assert.equal(left(note(60, 1.01, 1.4, 1.8)), true, 'sure enough: an octave that is played');
+  assert.equal(left(note(64, 1.01, 1.4, 1)), true, 'not an overtone');
+  assert.equal(left(note(60, 0.8, 1.4, 1)), true, 'it was there first');
+  assert.equal(left(note(60, 2.1, 2.4, 1)), true, 'the low one is over');
+  assert.equal(left(note(36, 1, 2, 1)), true, 'below');
+  assert.equal(left(note(60, 1.01, 1.4, undefined)), true, 'nobody says how sure');
+  assert.equal(withoutOvertones([note(48, 1, 2, 4.5), note(60, 1, 2, 1)]).length, 2, 'the low one is not so sure either');
 });
 
 test('planPieces: every moment is heard twice, the first piece starts in silence', () => {

@@ -11,6 +11,7 @@ import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests
 import { bassLine, hasBass } from './bass.js';
 import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 import { singerNotes } from './sung-notes.js';
+import { withoutOvertones } from './decode.js';
 import { withoutTune } from './tune-line.js';
 
 /** @typedef {import('../music/theory.js').Note} Note */
@@ -173,7 +174,7 @@ export async function hearClosely(pcm, tune, { onProgress, onNotes = () => {}, o
   if (!again.notes) return heard;
   const twice = again.both ? again.notes.map(inTime) : heardTwice(close, again.notes.map(inTime));
   if (twice.length < FEWEST * close.length) return heard; // that was not the piano
-  const piece = withoutTune(twice, alone.line, tune).map(({ sure: _, ...note }) => note);
+  const piece = withoutOvertones(withoutTune(twice, alone.line, tune)).map(({ sure: _, ...note }) => note);
   return { notes: piece, pedal: again.pedal.map(inTime), sung: true, singer: heard.singer };
 }
 
