@@ -9,6 +9,7 @@ import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detec
 import { estimateTuning } from '../analysis/chroma.js';
 import { agreed, createSingerCheck } from '../hear/singing.js';
 import { singerNotes } from '../hear/sung-notes.js';
+import { withoutRoomNoise } from '../clear/quiet.js';
 import { withoutTune } from '../hear/tune-line.js';
 import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, hearSinger, isPhone, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
@@ -163,7 +164,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     status: $('tx-status'), statusText: $('tx-status-text'), progress: $('tx-progress'), retry: $('tx-retry'),
     now: $('tx-now'), nowSymbol: $('tx-now-symbol'), nowBadge: $('tx-now-badge'), nowNotes: $('tx-now-notes'),
     empty: $('tx-empty'), chart: $('tx-chart'), chartWrap: $('tx-chart-wrap'),
-    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'), toolsOpen: $('tx-tools-open'),
+    record: $('tx-record'), songName: $('tx-song-name'), songLength: $('tx-song-length'), songEar: $('tx-song-ear'), songKept: $('tx-song-kept'), songNoise: $('tx-song-noise'), cancel: $('tx-cancel'), fresh: $('tx-new'), tools: $('tx-tools'), toolsOpen: $('tx-tools-open'),
     tempo: $('tx-tempo'), half: $('tx-half'), double: $('tx-double'), tap: $('tx-tap'), split: $('tx-split'), key: $('tx-key'), print: $('tx-print'),
     unsureNote: $('tx-unsure-note'), jazzier: $('tx-jazzier'), ideas: $('tx-ideas'), next: $('tx-next'), band: $('tx-band'),
   };
@@ -240,7 +241,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
     ui.songName.textContent = name;
     ui.songLength.textContent = seconds ? clock(Math.round(seconds)) : '';
     ui.songEar.textContent = '';
-    ui.songKept.hidden = true;
+    ui.songKept.hidden = ui.songNoise.hidden = true;
   };
 
   // --- Status line ---------------------------------------------------------
@@ -833,6 +834,17 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       };
       let light = null; // what the quick ear heard
       let sound = pcm22; // what the small ears listen to: without the voice, when somebody sings
+      /** What the quick ear gets to hear: a noisy recording without its noise. The pocket ear was taught with noise and hears more with it. */
+      let quiet;
+      let noisy = false;
+      const calmer = () => (quiet ??= withoutRoomNoise(pcm, sr, {
+        shouldStop: stale,
+        onProgress: (f) => stale() || setStatus(`Taking the noise away ${Math.round(f * 100)}%`, { progress: f * 60 }),
+      }).then((clean) => {
+        noisy = Boolean(clean);
+        ui.songNoise.hidden = !clean || stale();
+        return clean ? toBasicPitchRate(clean, sr) : pcm22;
+      }).catch(() => pcm22));
       let tuneLine = null; // what the singer sings: not a note of it comes on the sheet of the small ears
       const quickEar = (pcm, singer) => exclusive(() =>
         detectNotes(
@@ -848,7 +860,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       /** @returns {Promise<boolean>} whether it had to find out what is left without a singer: until then `sound` is null */
       const listenQuickly = async () => {
         const singer = createSingerCheck();
-        const heard = await quickEar(pcm22, singer).catch((err) => {
+        const calm = await calmer();
+        if (stale()) return false;
+        const heard = await quickEar(calm, singer).catch((err) => {
           if (stale() || !singer.surely) throw err;
           return null; // it would only write the singing down as well
         });
@@ -937,7 +951,7 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         }
         const heard = await pocket;
         if (stale()) return;
-        const round = await heard?.correct(light).catch(() => null);
+        const round = await heard?.correct(light, undefined, noisy).catch(() => null);
         if (stale()) return;
         if (round) await show(round.notes, true, { second: light });
         else if (!shown) await show(light, false);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BINS, createCamera, createPrinter, findNoise, pictures } from '../src/clear/noise.js';
 import { LONG, withoutClicks } from '../src/clear/clicks.js';
 import { createLimiter, LOUD, loudness } from '../src/clear/loud.js';
-import { forNetwork, partsOf, singer, withoutNoise } from '../src/clear/parts.js';
+import { forNetwork, partsOf, singer, withoutNoise, withoutRoom } from '../src/clear/parts.js';
 import { asItWas, createMixer, heard } from '../src/clear/mix.js';
 import { toWav } from '../src/clear/encode.js';
 import { seededRng } from './helpers.js';
@@ -159,7 +159,7 @@ test('clicks go, and the keys that are struck stay', () => {
   assert.ok(Math.abs(high(x, struck, 0.02) - high(music, struck, 0.02)) < 0.3, 'the strikes are as they were');
   const same = music.slice();
   assert.equal(withoutClicks([same], RATE).many, 0);
-  assert.deepEqual(same, music);
+  assert.ok(same.every((v, i) => v === music[i]));
 });
 
 test('a sleeve is taken away too, but not where a key is struck', () => {
@@ -177,6 +177,21 @@ test('only a recording of a room is searched for clicks: a finished song has dru
   const ticks = bursts(8, [1.3, 2.4, 3.6, 4.3, 5.5, 6.6], 0.006, 0.06);
   assert.equal(withoutNoise([plus(keys(8), ticks)], RATE).clicks, 0);
   assert.ok(withoutNoise([plus(keys(8), ticks, hiss(8, 0.003))], RATE).clicks >= 5);
+});
+
+test('for the ear that looks for notes: a noisy recording loses its noise, a clean one is not touched', () => {
+  const music = keys(12).map((v, i) => ((i / RATE) % 4 < 3 ? v : 0));
+  const noise = hiss(12, 0.004);
+  const steps = [];
+  const clean = withoutRoom(plus(music, noise), RATE, (f) => steps.push(f));
+  const pause = (x) => rms(x, 7.3 * RATE, 7.8 * RATE);
+  assert.ok(db(pause(noise) / pause(clean)) > 15, `${db(pause(noise) / pause(clean))} dB less`);
+  assert.equal(clean.length, music.length);
+  assert.ok(steps.length > 2 && steps.every((f, i) => f >= (steps[i - 1] ?? 0) && f <= 1), 'it says how far it is');
+  const same = music.slice();
+  assert.ok(withoutRoom(same, RATE) === null, 'nothing to do');
+  assert.ok(same.every((v, i) => v === music[i]));
+  assert.ok(withoutRoom(new Float32Array(3 * RATE), RATE) === null);
 });
 
 test('a clean recording stays as it is, and a silent one is no trouble', () => {

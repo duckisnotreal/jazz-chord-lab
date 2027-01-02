@@ -29,7 +29,21 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 - It is not the old rule against ghosts: that one worked without `sure`. This one helps on four of the five sampled pianos of the pop songs and is even on the Steinway (1 wrong, 1 right); on the real grands it takes out 3 notes (2 wrong). In the owner's song 6 of 520.
 - **Short thumps in the bass** (1 January 2027): of 26 bass notes that only the first round gave, 15 were wrong. 13 of those are shorter than 0.2 s and not there at all when the singer is taken out: consonants, or a low voice. They go now, with one real note.
 - **What is still missed in the concert pieces:** 149 notes; 36 were on the singer's pitch and not sure enough, 35 the model does not hear in the piano alone either, 77 are covered by the singer, half of them in every round.
-- **Cleaning a noisy recording before listening** (1 January 2027; noise, echo and a dull or boomy sound added to eight recordings, noise 8 to 30 dB under the music): the exact version hardly minds noise. Piano alone: 39 missed and 9 wrong of 1854, cleaned 37 and 4. With a singer: 110 missed and 12 wrong of 1463, cleaned 103 and 12. Not worth half a minute more for everybody; the singer costs far more notes than the noise. So Transcribe takes the recording as it is, and Clear sound is for listening. Not measured: the good version.
+- **Cleaning a noisy recording before listening** (1 January 2027; noise, echo and a dull or boomy sound added to eight recordings, noise 8 to 30 dB under the music): the exact version hardly minds noise. Piano alone: 39 missed and 9 wrong of 1854, cleaned 37 and 4. With a singer: 110 missed and 12 wrong of 1463, cleaned 103 and 12. Not worth half a minute more for everybody; the singer costs far more notes than the noise. So the exact version takes the recording as it is. The good version is another matter, see the next point.
+- **Noisy recordings and the good version** (2 January 2027; the owner: the hearing is bad with background noise, which was true on phones). Six concert pieces of 30 s, 1,608 notes, under rumble, hiss, a fan, a street and people talking, 6 to 12 dB under the music. ==Cleaning the sound for both small ears makes it worse, cleaning it only for the quick ear makes it better:== the pocket ear hears more in the noise than in what the cleaner leaves. The judge had never learned from noise, so there is a second one for noisy recordings (`noisy` in `judge.json`), taught on 170 noisy versions of the free teaching pieces. `withoutRoom` in `src/clear/parts.js` decides in one second whether there is noise (the limit of Clear sound, −43 dB); a clean recording is listened to as before.
+
+| | missed / wrong before | now |
+|---|---|---|
+| clean | 122 / 54 | 122 / 51 |
+| phone microphone, 12 dB | 142 / 90 | 147 / 78 |
+| phone microphone, 6 dB | 213 / 226 | 262 / 142 |
+| hiss, 6 dB | 144 / 94 | 154 / 73 |
+| fan, 6 dB | 257 / 209 | 287 / 103 |
+| street, 6 dB | 256 / 340 | 328 / 116 |
+| people talking, 12 dB | 180 / 398 | 195 / 251 |
+
+- It trades some missed notes for many fewer invented ones; a milder limit than 0.4 was worse in sum on every kind but the street, where it is even. Other random starts and weights gave the same.
+- The exact version must keep the recording as it is, measured on the same pieces (missed / wrong): people talking at 12 dB 47 / 26 as it is, 51 / 25 cleaned; a street at 6 dB 97 / 22 as it is, ==336 / 69 cleaned==.
 - **The good version listening twice:** nothing for a piano alone, a little with a singer, for twice the time. Dropped.
 - **A second judge for the good version, taught with singers taken out:** kept, a little better. It deleted bass notes and hurt fast passages, so it has no say there.
 - **A sliver of sound before the first beat** got a chord name of its own. Fixed in `readChords`.

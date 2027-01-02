@@ -18,6 +18,8 @@ tags: [noctave, todo]
 
 - [ ] Key by key with the microphone and a real piano
 - [ ] The new look, the lid menu, the eclipse, the gliding notes and the exact version on a real iPhone
+- [ ] A noisy recording on a real iPhone: how long does taking the noise away last?
+- [ ] Good version with noise: people talking and a street still cost the most notes
 - [ ] Clear sound on a real iPhone: a voice memo, a video from the camera, and saving the result
 
 ## Admin panel

@@ -51,7 +51,7 @@ The second version, after "improve the colour and design language". The first on
 
 ### The menu as a lid
 
-On the site it opens from the name at the top left (`src/ui/lid.js`); on a computer the five names stay in sight at the top, on phones and tablets the menu is the way around. It makes no sound there: only the strings are seen to ring.
+On the site it opens from the name at the top left (`src/ui/lid.js`); on a computer the names stay in sight at the top, on phones and tablets the menu is the way around. Only Transcribe and Clear sound stand side by side under the header there (`.pair`, since 2 January 2027; the owner: "make it its own tab"): two keys, the open page is the ivory one. They go away when a song is open. It makes no sound there: only the strings are seen to ring.
 
 - A lacquer edge is drawn over the page. What lies behind it moves the other way by four fifths, so it seems to have been there all along; each string begins to ring when the edge passes it.
 - ==Only `transform` and `opacity`, given to the browser as finished movements (`element.animate`).== Then the movement goes on whatever the page is busy with. A timeline in script had to wait for the page.
