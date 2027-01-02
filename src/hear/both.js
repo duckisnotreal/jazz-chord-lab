@@ -25,7 +25,7 @@ const odds = (p) => {
 };
 
 /**
- * @typedef {{midi:number, start:number, sure:number, amp:number, facts:ArrayLike<number>}} Strike
+ * @typedef {{midi:number, t:number, start:number, sure:number, amp:number, facts:ArrayLike<number>}} Strike t: its frame, for how long it is held
  * @typedef {{strikes:Strike[], light:{midi:number, start:number, end:number, amp?:number}[]}} Heard light: by the quick ear
  * @typedef {import('./tune-line.js').SungLine} Line
  */
@@ -44,7 +44,7 @@ function candidates(rounds) {
     .map(({ midi, by }) => {
       const best = !by[1] || by[0]?.sure >= by[1].sure ? by[0] : by[1];
       const each = [0, 1].map((r) => (by[r] ? odds(by[r].sure) : NEVER));
-      return { midi, by, start: best.start, amp: best.amp, sure: best.sure, each, mean: (each[0] + each[1]) / 2 };
+      return { midi, by, t: best.t, start: best.start, amp: best.amp, sure: best.sure, each, mean: (each[0] + each[1]) / 2 };
     })
     .filter((x) => x.sure > HARDLY)
     .sort((a, b) => a.start - b.start || a.midi - b.midi);
@@ -87,7 +87,7 @@ export function bothFacts(rounds, line) {
       Math.max(beside(-1), beside(1)), near(x.midi - 12, 0.6, 0), together / 4, busy / 20, high, high ** 2, Number(x.midi < DEEP),
     ];
     for (const by of [x.by[0], x.by[1]]) for (let k = 0; k < FACTS; k++) facts.push(by?.facts[k] ?? 0);
-    return { midi: x.midi, start: x.start, amp: x.amp, facts };
+    return { midi: x.midi, t: x.t, start: x.start, amp: x.amp, facts };
   });
 }
 

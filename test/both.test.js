@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bothFacts, notesOfBoth, weighedByBoth } from '../src/hear/both.js';
+import { FRAME, KEYS, LOW_MIDI, MELS } from '../src/hear/pocket.js';
+import { lengthOf, playedNotes, weighedLeft } from '../src/hear/judge.js';
 import { inTune } from '../src/hear/tune-line.js';
 
 const judge = JSON.parse(readFileSync(new URL('../vendor/pocket-ear/judge.json', import.meta.url), 'utf8'));
@@ -66,4 +68,22 @@ test('weighedByBoth: a full chord keeps the bass that the rounds heard, a bass n
   assert.deepEqual(kept(strike(38, 1, 0.2), ...chord), [53, 57, 60], 'the rounds did not hear it');
   assert.deepEqual(kept(strike(38, 1, 0.9), strike(43, 1, 0.9), ...chord), [38, 53, 57, 60], 'only the lowest one');
   assert.deepEqual(kept(strike(38, 1.3, 0.9), ...chord), [53, 57, 60], 'struck with the chord');
+});
+
+test('from the sound to the notes: what both rounds decide has lengths, as the notes of one round do', () => {
+  const [frames, lead] = [120, 4];
+  const heard = { frames, lead, struck: new Float32Array(frames * KEYS), ringing: new Float32Array(frames * KEYS), picture: new Float32Array(frames * MELS).fill(-40) };
+  heard.picture.fill(-10, (lead + 30) * MELS, (lead + 70) * MELS);
+  const light = [];
+  for (const midi of [43, 59, 62, 67]) {
+    [0.3, 0.97, 0.3].forEach((p, i) => (heard.struck[(lead + 29 + i) * KEYS + midi - LOW_MIDI] = p));
+    for (let t = 30; t < 70; t++) heard.ringing[(lead + t) * KEYS + midi - LOW_MIDI] = 0.97;
+    light.push({ midi, start: 30 * FRAME, end: 70 * FRAME, amp: 0.7 });
+  }
+  const strikes = weighedLeft(heard, light, judge);
+  const length = (facts) => lengthOf(judge.length, facts);
+  const alone = { strikes, light };
+  const found = playedNotes(heard, light, { length }, weighedByBoth([alone, alone], null, judge));
+  assert.deepEqual(found.map((x) => x.midi), [43, 59, 62, 67]);
+  for (const x of found) assert.ok(x.end - x.start > 0.2 && x.end - x.start < 3 && x.rings >= x.end, `${x.midi}: ${x.start} to ${x.end}, rings to ${x.rings}`);
 });
