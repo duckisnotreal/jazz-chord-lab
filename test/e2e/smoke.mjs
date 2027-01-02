@@ -72,6 +72,7 @@ async function part(name, base, run) {
     const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' }, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
     browsers.push(browser);
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...context })).newPage();
+    page.setDefaultTimeout(30_000 * SLOW); // a click waits as long as everything else on a slow computer
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && !(m.text().includes('404') && !model) && errors.push(m.text()));
     await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
@@ -355,7 +356,7 @@ const PARTS = {
   },
 
   /** On a phone: the link box is there, the video plays in the page and the microphone listens. */
-  async phone({ base, open, check }) {
+  async phone({ base, open, check, say }) {
     // This microphone plays as soon as it is opened. Somebody taps Listen first and then starts the song, so it is quiet for 3 s:
     // on a busy computer the page begins to listen up to 2 s late, and the first chord came out wrong.
     const wav = await readFile(join(FIXTURES, 'ii-v-i.wav'));
@@ -387,6 +388,7 @@ const PARTS = {
     check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll');
     await phone.screenshot({ path: SCREENSHOT.replace('.png', '-phone.png') });
     await phone.waitForTimeout(12_000); // the recording is 10 s long
+    say(JSON.stringify(await phone.evaluate(() => ({ stop: document.querySelector('#tx-stop')?.checkVisibility(), stage: document.querySelector('#transcribe')?.dataset.stage, status: document.querySelector('#tx-status-text')?.textContent, at: location.href }))));
     await phone.tap('#tx-stop');
     check(await phone.isHidden('#tx-player'), 'phone: Stop puts the video away');
     await phone.waitForSelector('#tx-score svg', { timeout: TIMEOUT });
@@ -517,7 +519,8 @@ const PARTS = {
     const tapped = await tempo();
     say(`${auto} beats a minute, tapped ${tapped}`);
     check(Math.abs(tapped - auto / 2) < 2, `the sheet has the tapped beat (${auto}, now ${tapped})`);
-    check((await page.$$eval('#tx-chart .chart-chord', (els) => els.slice(0, 8).map((e) => e.dataset.symbol).join(' '))) === 'D A Bm F#m G D G A', 'with the same chords, now one on each beat');
+    const chords = await page.$$eval('#tx-chart .chart-chord', (els) => els.slice(0, 8).map((e) => e.dataset.symbol).join(' '));
+    check(chords === 'D A Bm F#m G D G A', `with the same chords, now one on each beat (${chords})`);
     await openTools(page);
     await page.click('#tx-beat-open');
     await page.click('#tx-beat-auto');
