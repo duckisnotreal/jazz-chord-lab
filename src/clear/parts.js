@@ -52,10 +52,11 @@ function printed(channels, outs, each, onProgress) {
 
 const MICROPHONE = -43; // dB: noise against music. Recordings of a room have -19 to -37, finished songs less than -49
 
-/** Is it a recording of a room, and not a finished song? */
+/** Is it a recording of a room, and not a finished song? Silence is none. */
 function microphone({ noise, music }, rate) {
   const sum = (x, from, to) => x.subarray(Math.round((from * SIZE) / rate), Math.round((to * SIZE) / rate)).reduce((s, v) => s + v, 0);
-  return 10 * Math.log10((sum(noise, 1000, 10000) + 1e-20) / (sum(music, 50, 10000) + 1e-20)) > MICROPHONE;
+  const all = sum(music, 50, 10000);
+  return all > 0 && 10 * Math.log10((sum(noise, 1000, 10000) + 1e-20) / all) > MICROPHONE;
 }
 
 /**
@@ -73,6 +74,25 @@ export function withoutNoise(channels, rate, onProgress = () => {}) {
   const gains = new Float32Array(BINS);
   printed(channels, [{ channels, gains }], (t) => clean(t, gains), (f) => onProgress(0.55 + 0.45 * f));
   return { channels, found, room, clicks };
+}
+
+const LOOK = 30; // s in the middle of a recording that tell whether there is noise in it
+
+/**
+ * For an ear that looks for notes: a recording of a room without its noise.
+ * @param {Float32Array} pcm mono; it becomes the clean one
+ * @param {number} rate
+ * @param {(f:number)=>void} [onProgress] only called when there is noise to take away
+ * @returns {Float32Array|null} null: there is hardly any
+ */
+export function withoutRoom(pcm, rate, onProgress = () => {}) {
+  const from = Math.max(0, Math.floor((pcm.length - LOOK * rate) / 2));
+  if (!microphone(findNoise([pcm.slice(from, from + LOOK * rate)], rate), rate)) return null;
+  const channels = [pcm];
+  const clean = createCleaner(channels, findNoise(channels, rate, (f) => onProgress(0.45 * f)));
+  const gains = new Float32Array(BINS);
+  printed(channels, [{ channels, gains }], (t) => clean(t, gains), (f) => onProgress(0.45 + 0.55 * f));
+  return pcm;
 }
 
 /** What the network says: how the power of each picture is shared between the singer and the rest. */

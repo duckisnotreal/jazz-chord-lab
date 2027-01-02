@@ -31,7 +31,8 @@ export function tabFromHash(hash) {
 const ARRIVE = 400; // ms, longer than the movement in styles.css
 let arrived = 0;
 function showTab(name) {
-  const before = document.querySelector('[data-tab][aria-current]');
+  const marked = () => ['.tabs', '.pair'].map((row) => document.querySelector(`${row} [aria-current]`));
+  const [before, beside] = marked();
   const way = before ? TABS.indexOf(name) - TABS.indexOf(before.dataset.tab) : 0;
   if (way) {
     const main = document.querySelector('main');
@@ -49,7 +50,9 @@ function showTab(name) {
     if (a.dataset.tab === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  slide(before, document.querySelector('[data-tab][aria-current]'), '::after');
+  const [now, here] = marked();
+  slide(before, now, '::after');
+  slide(beside, here, '::after');
 }
 
 function route() {

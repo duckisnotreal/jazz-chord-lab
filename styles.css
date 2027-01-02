@@ -183,6 +183,25 @@ body {
 .tabs { display: flex; gap: 0.25rem; }
 @media (max-width: 72rem) { .tabs { display: none; } } /* six names need a wide screen; the menu has them all */
 
+/* Where those names are not in sight: the two pages that take a recording lie side by side, until a song is open. */
+.pair { display: none; position: relative; isolation: isolate; margin-bottom: 1.25rem; border-radius: var(--radius); background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 72rem) { main:has(> #transcribe[data-stage="start"]:not([hidden], .listening), > #clear:not([hidden])) .pair { display: flex; } }
+.pair a {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-content: center;
+  min-height: 48px;
+  padding: 0.35rem 0.5rem;
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  transition: color var(--fade);
+}
+.pair a[aria-current="page"] { color: var(--on-chosen); }
+.pair a[aria-current="page"]::after { content: ""; position: absolute; z-index: -1; inset: 0 0 3px; border-radius: var(--radius); background: var(--chosen-face); box-shadow: 0 3px 0 var(--chosen-edge); }
+
 .language {
   min-height: 42px;
   padding: 0.4rem 0.8rem;
@@ -513,10 +532,6 @@ input[type="url"], input[type="number"], .sheet-name input, select {
 .dropping .tx-choose { outline: 3px dashed var(--rh); outline-offset: 4px; }
 
 /* The chosen song takes that place while it is worked on, and after */
-/* The way to the page that makes a recording clear */
-.tx-clear { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin: 1.1rem 0 0; }
-#transcribe:not([data-stage="start"]) .tx-clear, .listening .tx-clear { display: none; }
-
 /* My sheets */
 .tx-library { margin-top: 1.5rem; }
 #transcribe:not([data-stage="start"]) .tx-library, .listening .tx-library { display: none; }
@@ -1566,5 +1581,5 @@ body { --nav: 0px; }
 }
 
 @media (forced-colors: active) {
-  .key, .key::after, .kb::before, .key-label, .jz-dot, .score-mark, .tabs a::after, .jz-seg label:has(input:checked), .jz-seg label::before, :is(.chart-chord, .jz-chord, .bd-bar).sounding { forced-color-adjust: none; }
+  .key, .key::after, .kb::before, .key-label, .jz-dot, .score-mark, .tabs a::after, .pair a::after, .jz-seg label:has(input:checked), .jz-seg label::before, :is(.chart-chord, .jz-chord, .bd-bar).sounding { forced-color-adjust: none; }
 }

@@ -1903,6 +1903,39 @@ const PARTS = {
   },
 
   /** The full model never answers on a phone: its sheet comes as fast as ever, and nothing waits for the model for long. */
+  async noisy({ base, open, check }) {
+    // The same three chords as always, with the hiss of a bad recording over them.
+    const clean = await readFile(join(FIXTURES, 'ii-v-i.wav'));
+    const hissing = Buffer.from(clean);
+    let seed = 7;
+    for (let at = 44; at + 1 < hissing.length; at += 2) {
+      seed = (seed * 48271) % 2147483647;
+      hissing.writeInt16LE(Math.max(-32768, Math.min(32767, hissing.readInt16LE(at) + Math.round((seed / 2147483647 - 0.5) * 3000))), at);
+    }
+    const song = async (buffer, prepare) => {
+      const page = await open({ context: { ...devices['Pixel 7'] } });
+      await prepare?.(page);
+      await page.addInitScript(() => {
+        window.said = new Set();
+        addEventListener('DOMContentLoaded', () => new MutationObserver(() => window.said.add(document.querySelector('#tx-status-text')?.textContent.replace(/ \d+%.*/, ''))).observe(document.body, { subtree: true, childList: true, characterData: true }));
+      });
+      await page.goto(`${base}/#transcribe`);
+      await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden])');
+      await page.setInputFiles('#tx-file', { name: 'song.wav', mimeType: 'audio/wav', buffer });
+      await page.waitForFunction(() => document.querySelector('#tx-song-ear').textContent.startsWith('Good version'), null, { timeout: TIMEOUT });
+      return {
+        chords: await page.$$eval('#tx-chart .chart-chord', (els) => els.map((e) => e.dataset.symbol).join(' ')),
+        told: await page.isVisible('#tx-song-noise'),
+        said: await page.evaluate(() => window.said.has('Taking the noise away')),
+      };
+    };
+    const [noisy, asItWas, without] = await Promise.all([song(hissing), song(clean), song(hissing, (page) => page.route(/quiet-worker\.js/, (r) => r.abort()))]);
+    check(noisy.said && noisy.told, 'the noise is taken away first, and the page says so');
+    check(/^Dm9 G(7|9|13) Cmaj9$/.test(noisy.chords), `and the chords are right (${noisy.chords})`);
+    check(!asItWas.said && !asItWas.told && /^Dm9 G(7|9|13) Cmaj9$/.test(asItWas.chords), `a clean recording is listened to as it is (${asItWas.chords})`);
+    check(!without.told && without.chords.length > 0, `when the noise cannot be taken away there is a sheet all the same (${without.chords})`);
+  },
+
   async silentphone({ base, open, check }) {
     const page = await open({ model: true, context: { ...devices['Pixel 7'] } });
     let asked = 0;
@@ -2108,8 +2141,19 @@ const PARTS = {
     const page = await open({ context: { viewport: { width: 390, height: 844 } } });
     await page.goto(`${base}/#transcribe`);
     await page.waitForSelector('#transcribe[data-ready="true"]:not([hidden])');
-    await page.click('#transcribe a[href="#clear"]');
+    // Transcribe and Clear sound stand side by side on a phone: seen without scrolling, and the one that is open is marked.
+    const pair = () => page.$$eval('.pair a', (links) => links.map((a) => { const r = a.getBoundingClientRect(); return { seen: r.width > 100 && r.height >= 44 && r.top > 0 && r.bottom < innerHeight, on: a.getAttribute('aria-current') === 'page' }; }));
+    const first = await pair();
+    check(first.length === 2 && first.every((x) => x.seen) && first[0].on && !first[1].on, 'both are in sight at once, Transcribe is chosen');
+    await page.click('.pair a[href="#clear"]');
     await page.waitForSelector('#clear:not([hidden])');
+    const second = await pair();
+    check(second.every((x) => x.seen) && !second[0].on && second[1].on, 'one tap opens Clear sound, and it is marked');
+    const computer = await open({ context: { viewport: { width: 1280, height: 800 } } });
+    await computer.goto(`${base}/#clear`);
+    await computer.waitForSelector('#clear:not([hidden])');
+    check(await computer.isHidden('.pair') && await computer.isVisible('.tabs a[href="#clear"]'), 'a computer has both in its row of names');
+    await computer.close();
     const done = () => page.waitForSelector('#clear[data-stage="done"]', { timeout: TIMEOUT });
     const upload = (file) => page.setInputFiles('#cl-file', file);
     const bytes = async (press) => {

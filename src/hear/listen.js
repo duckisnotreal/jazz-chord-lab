@@ -150,7 +150,7 @@ export const pocketRests = () => askPocket.close();
  *   possible, with their chance; agrees: share of the quick ear's surest notes
  *   that the pocket ear heard on its own as well
  */
-export const pocketNotes = (heard, light, left) => askPocket({ type: 'notes', heard, light, left });
+export const pocketNotes = (heard, light, left, noisy) => askPocket({ type: 'notes', heard, light, left, noisy });
 
 /** The keys that are struck in a short stretch of sound. @param {Float32Array} pcm mono at 22050 Hz; it is taken over @returns {Promise<{strikes:import('../practice/by-ear.js').Strike[]}>} */
 export const pocketStrikes = (pcm) => askPocket({ type: 'strikes', pcm }, [pcm.buffer]);

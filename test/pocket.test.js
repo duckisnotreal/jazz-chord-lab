@@ -115,6 +115,14 @@ test('the second network on file fits the same facts and keeps sure notes too', 
   assert.equal(list.filter((x) => x.sure > 0.6).length, strikes.length);
 });
 
+test('the judge for noisy recordings fits the same facts, and keeps sure notes too', () => {
+  const judge = JSON.parse(readFileSync(new URL('../vendor/pocket-ear/judge.json', import.meta.url), 'utf8'));
+  const strikes = [0.5, 1.5, 2.5].flatMap((t) => [48, 60, 64, 67].map((midi) => ({ midi, t, long: 0.9 })));
+  const list = possible(heardOf(strikes), strikes.map((x) => n(x.midi, x.t, 0.9, 0.6)));
+  assert.equal(list[0].facts.length, judge.noisy.mean.length);
+  assert.equal(list.filter((x) => chanceOf(judge.noisy, x.facts) > 0.6).length, strikes.length);
+});
+
 test('playedNotes: no note lasts longer than the recording or into the next strike of its key', () => {
   const heard = heardOf([{ midi: 60, t: 1 }, { midi: 60, t: 2 }, { midi: 64, t: 2.7 }], 3);
   const notes = playedNotes(heard, [], { chance: (facts) => (facts[1] > 0.5 ? 0.9 : 0.1), length: () => Math.log(5) });

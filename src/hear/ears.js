@@ -266,15 +266,16 @@ async function onlyPiano(pcm, on) {
  * @param {{left?:boolean, onProgress?:(f:number)=>void, onLoading?:(f:number)=>void, shouldStop?:()=>boolean}} on left: a singer was
  *   taken out of it
  * @returns {Promise<{correct:(light:Note[]) => Promise<import('./singing.js').Round|null>}|null>} null when stopped. correct: the
- *   notes that were played, given all that the quick ear heard, and all that are possible; null when the two do not hear the same music, see agree
+ *   notes that were played, given all that the quick ear heard, and all that are possible; null when the two do not hear the same music, see agree.
+ *   noisy: the quick ear heard the recording without its noise, and this ear with it
  */
 export async function hearInPocket(pcm, tune, { onLoading, left = false, ...on }) {
   await warmPocket(onLoading);
   const { heard } = await guards.pocket.run(() => pocketHear(pcm, tune, on));
   if (!heard) return null;
   return {
-    async correct(light, agree = POCKET_AGREES) {
-      const { notes, strikes, agrees } = await pocketNotes(heard, light, left);
+    async correct(light, agree = POCKET_AGREES, noisy = false) {
+      const { notes, strikes, agrees } = await pocketNotes(heard, light, left, noisy);
       return agrees < agree ? null : { notes, strikes };
     },
   };
