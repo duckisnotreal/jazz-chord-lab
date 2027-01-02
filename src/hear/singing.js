@@ -83,7 +83,7 @@ const odds = (p) => Math.log(p / (1 - p));
 /**
  * Both rounds of the small ears decide together: a note that both are nearly sure of counts, and one that both just
  * let pass does not. The bass needs the first round alone, as in heardTwice.
- * @typedef {{notes:import('../music/theory.js').Note[], strikes:{midi:number, start:number, sure:number}[]}} Round strikes:
+ * @typedef {{notes:import('../music/theory.js').Note[], strikes:{midi:number, start:number, sure:number}[], heard?:number}} Round strikes:
  *   all that are possible
  * @param {Round} first the recording without the singer
  * @param {Round} again the piano alone

@@ -4,15 +4,16 @@
 import { cleanNotes } from '../analysis/clean.js';
 import { strikesOf } from '../practice/by-ear.js';
 import { agreement } from './agree.js';
+import { notesOfBoth, weighedByBoth } from './both.js';
 import { download, within } from './download.js';
 import { chanceOf, lengthOf, ownStrikes, playedNotes, weighed, weighedLeft } from './judge.js';
 import { createPocketEar, toPocketRate } from './pocket.js';
 import { loadModel, useProcessor, vendor } from './store.js';
-import { sungLine } from './tune-line.js';
+import { inTune, sungLine } from './tune-line.js';
 import { networksFor, separate } from './voice.js';
 
 const SR = 22050; // of the sound the page sends
-const JUDGE = 5; // version of judge.json: a browser may still keep an older one
+const JUDGE = 6; // version of judge.json: a browser may still keep an older one
 const PATIENCE = 90_000; // ms for a file whose progress nobody tells
 
 /** What `promise` gives; rejects when it takes too long. */
@@ -53,6 +54,7 @@ function getModel(report) {
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
 let stopped = 0; // jobs up to this id are no longer wanted
 let last = null; // {id, heard, tune}: only the newest recording is kept
+let rounds = []; // of a song with a singer, the newest two: {id, strikes, light, notes}, in the time of the ear
 
 const jobs = {
   async ready(_, post) {
@@ -98,11 +100,26 @@ const jobs = {
     const chance = (facts) => chanceOf(noisy && !left ? judge.noisy : judge.chance, facts);
     const strikes = left ? weighedLeft(heard, slower, judge) : weighed(heard, slower, chance);
     const notes = playedNotes(heard, slower, { chance, length: (facts) => lengthOf(judge.length, facts) }, strikes);
+    if (left) rounds = [...rounds.filter((x) => x.id !== id).slice(-1), { id, strikes, light: slower, notes }];
     return {
       agrees: agreement(cleanNotes(slower), ownStrikes(heard)),
       notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune, rings: x.rings / tune })),
       strikes: strikes.map((x) => ({ midi: x.midi, start: x.start / tune, sure: x.sure })),
     };
+  },
+  /**
+   * What both rounds of a song with a singer decide together, see both.js, or the first one alone. The last one is the newest recording.
+   * @param {{first:number, again:number|null, line:import('./tune-line.js').SungLine|null}} job
+   */
+  async both({ first, again, line }) {
+    const [one, two] = [first, again].map((id) => rounds.find((x) => x.id === id));
+    if (!one || last?.id !== (again ?? first)) throw new Error('These recordings are no longer known');
+    const { judge } = await getModel(() => {});
+    const { heard, tune } = last;
+    const strikes = weighedByBoth([one, two], line && inTune(line, tune), judge);
+    const found = playedNotes(heard, (two ?? one).light, { length: (facts) => lengthOf(judge.length, facts) }, strikes);
+    const notes = notesOfBoth(found, one.notes);
+    return { notes: notes.map((x) => ({ ...x, start: x.start / tune, end: x.end / tune, rings: x.rings / tune })) };
   },
 };
 

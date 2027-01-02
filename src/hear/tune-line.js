@@ -98,6 +98,11 @@ const DEEP = 48; // C3: below it hardly anybody sings
 const CERTAIN = 2; // how sure both rounds are of a note that the piano plays together with the singer
 const SUNG = 4; // and so much surer, the more of it is on the pitch of the singer
 
+/** The line as the small ear hears it: that one plays a recording at the speed at which it is in tune. @param {SungLine} line @param {number} tune */
+export const inTune = (line, tune) => ({
+  ...line, at: line.at * tune, step: line.step * tune, midi: line.midi.map((m) => (m ? m - 12 * Math.log2(tune) : 0)),
+});
+
 /**
  * The notes without what the singer sings. A note that the piano plays on the pitch of the singer stays only where the ear
  * is very sure of it (`sure`, from both rounds: see settleTwice); where it does not say how sure it is, the note is gone.
