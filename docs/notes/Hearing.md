@@ -7,7 +7,7 @@ tags: [noctave, hearing]
 - **Exact version:** Transkun, on the graphics chip or, slower, on the processor (`hear.js`, `network.js`, `decode.js`).
 - **Good version:** Basic Pitch, corrected by a small piano model and a judge (`pocket.js`, `judge.js`), where the exact one cannot run.
 - **With a singer:** the voice, bass and drums are taken out (`parts.js`), the exact model listens a second time, and both rounds decide together (`settleTwice`). Then what follows the pitch of the singer goes (`withoutTune`), except what both rounds are very sure of: `sure − 4 × (share of the note on the singer's pitch) > 2`.
-- **With a singer, good version:** two rounds as well: the recording without the singer, then the piano alone. `both.js` weighs every strike that either of them thinks possible: one small network (146 facts: both rounds, the quick ear, the singer's pitch, the keys around it) for both rounds, one for the first round alone, which is the first sheet. Then 3 log-odds are taken off where the strike is on the pitch of the singer. See [[#A singer over the piano, good version]].
+- **With a singer, good version:** two rounds as well: the recording without the singer, then the piano alone. `both.js` weighs every strike that either of them thinks possible: one small network (146 facts: both rounds, the quick ear, the singer's pitch, the keys around it) for both rounds, one for the first round alone, which is the first sheet. Then 5 log-odds are taken off where the strike is on the pitch of the singer. See [[#A singer over the piano, good version]].
 
 ## How good it is
 
@@ -60,12 +60,12 @@ Weakest: very fast piano with a singer, 122 notes missed in the fastest piece (2
 
 | | missed / wrong before | now | wrong on the singer's pitch |
 |---|---|---|---|
-| first sheet | 554 / 946 | 727 / 466 | 52, now 17 |
-| finished sheet | 785 / 454 | 723 / 359 | 41, now 12 |
-| finished, pop songs only (1,460) | 101 / 176 | 54 / 155 | |
+| first sheet | 554 / 946 | 760 / 449 | 52, now 3 |
+| finished sheet | 785 / 454 | 753 / 348 | 41, now 3 |
+| finished, pop songs only (1,460) | 101 / 176 | 74 / 153 | |
 
 - The lesson: 340 free pieces of 25 s with synthesized and real singers (vocadito, LibriSpeech), heard by both rounds as the site does it. 70 pieces gave less, 170 nearly as much as 340; four networks together gave nothing.
-- The network alone let **more** of the singing through (81 notes): always count the wrong notes on the singer's pitch by themselves. Taking off 3 log-odds costs almost no real note.
+- The network alone let **more** of the singing through (81 notes): always count the wrong notes on the singer's pitch by themselves. Taking off 3 log-odds left 12 of them (723 / 359), 5 left 3. The owner wants no singing on the sheet, so it is 5. In the owner's own song 24 of 695 notes are on the singer's pitch, and the exact model hears 22 of these as well.
 - The doubt and the limit were chosen on these same 22 pieces; both halves of them agree.
 - The limit for this phone version is what it hears in the piano without a singer: 214 missed, 112 wrong of the 2,977 concert notes.
 - If a piano alone were taken for a singer's song: 280 / 69 in place of 214 / 112. In the tests that never happened.

@@ -12,7 +12,7 @@ const HELD = 0.4; // s of a strike that are compared with the singer
 const TOGETHER = 0.06; // s, struck with it
 const AROUND = 1.5; // s on both sides: how busy the music is
 const LIKELY = 0.5; // odds
-const DOUBT = 3; // odds less for a strike on the pitch of the singer: better one note too few than the voice on the sheet
+const DOUBT = 5; // odds less for a strike on the pitch of the singer: better one note too few than the voice on the sheet
 const SUNG = 10; // which fact says how much of it is on the pitch of the singer
 /** How many facts there are about one strike in a round (judge.js). */
 const FACTS = 59;
