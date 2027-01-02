@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BINS, createCamera, createPrinter, findNoise, pictures } from '../src/clear/noise.js';
+import { LONG, withoutClicks } from '../src/clear/clicks.js';
 import { createLimiter, LOUD, loudness } from '../src/clear/loud.js';
 import { forNetwork, partsOf, singer, withoutNoise } from '../src/clear/parts.js';
 import { asItWas, createMixer, heard } from '../src/clear/mix.js';
@@ -122,6 +123,60 @@ test('a knock does not open the door for the noise around it', () => {
   const at = (x, s) => rms(x, Math.round(s * RATE), Math.round((s + 0.05) * RATE));
   assert.ok(db(at(clean, 5) / at(given, 5)) > -3, 'the knock is still there');
   for (const s of [4.75, 4.85, 5.15, 5.25]) assert.ok(db(at(noise, s) / at(clean, s)) > 15, `${db(at(noise, s) / at(clean, s)).toFixed(1)} dB less at ${s}`);
+});
+
+/** Bursts in the high tones at these seconds. */
+function bursts(seconds, at, long, loud) {
+  const next = seededRng(5);
+  const out = new Float32Array(seconds * RATE);
+  for (const s of at) {
+    let was = 0;
+    for (let i = 0; i < long * RATE; i++) {
+      const v = next() * 2 - 1;
+      out[Math.round(s * RATE) + i] = loud * (v - was) * Math.sin((Math.PI * i) / (long * RATE));
+      was = v;
+    }
+  }
+  return out;
+}
+/** How loud the high tones are there, dB: three times the difference from one value to the next. */
+function high(x, at, long) {
+  let sum = 0;
+  for (const s of at) for (let i = Math.round(s * RATE), end = i + long * RATE; i < end; i++) sum += (x[i + 3] - 3 * x[i + 2] + 3 * x[i + 1] - x[i]) ** 2;
+  return 10 * Math.log10(sum / (at.length * long * RATE));
+}
+
+test('clicks go, and the keys that are struck stay', () => {
+  const at = [0.52, 1.37, 1.41, 2.6, 3.7, 4.45, 5.3]; // two of them close together
+  const struck = [1, 2, 3, 4, 5];
+  const music = plus(keys(6), hiss(6, 0.0004));
+  const click = bursts(6, at, 0.006, 0.06);
+  const x = plus(music, click);
+  const { many } = withoutClicks([x], RATE);
+  assert.ok(many >= 6 && many <= 9, `${many} found`);
+  const [before, after] = [high(plus(music, click), at, 0.006), high(x, at, 0.006)];
+  assert.ok(after < before - 14, `the clicks went from ${before.toFixed(1)} to ${after.toFixed(1)} dB`);
+  assert.ok(Math.abs(high(x, struck, 0.02) - high(music, struck, 0.02)) < 0.3, 'the strikes are as they were');
+  const same = music.slice();
+  assert.equal(withoutClicks([same], RATE).many, 0);
+  assert.deepEqual(same, music);
+});
+
+test('a sleeve is taken away too, but not where a key is struck', () => {
+  const music = plus(keys(6), hiss(6, 0.0004));
+  const [alone, struck] = [[1.5, 3.55], [4.98]];
+  const noise = bursts(6, [...alone, ...struck], 0.07, 0.03);
+  const was = plus(music, noise);
+  const x = was.slice();
+  withoutClicks([x], RATE, undefined, LONG);
+  assert.ok(high(x, alone, 0.07) < high(was, alone, 0.07) - 8, `${high(was, alone, 0.07).toFixed(1)} to ${high(x, alone, 0.07).toFixed(1)} dB`);
+  assert.ok(Math.abs(high(x, struck, 0.07) - high(was, struck, 0.07)) < 0.5);
+});
+
+test('only a recording of a room is searched for clicks: a finished song has drums', () => {
+  const ticks = bursts(8, [1.3, 2.4, 3.6, 4.3, 5.5, 6.6], 0.006, 0.06);
+  assert.equal(withoutNoise([plus(keys(8), ticks)], RATE).clicks, 0);
+  assert.ok(withoutNoise([plus(keys(8), ticks, hiss(8, 0.003))], RATE).clicks >= 5);
 });
 
 test('a clean recording stays as it is, and a silent one is no trouble', () => {

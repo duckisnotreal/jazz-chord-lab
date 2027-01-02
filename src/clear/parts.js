@@ -1,5 +1,6 @@
 // From a recording to its parts, clean: the noise goes, the tone is put right, and with the help of a network that knows voices the
 // singer and the piano come apart. All of it is done by turning tones up and down, so the two parts always add up to the whole.
+import { LONG, withoutClicks } from './clicks.js';
 import { BINS, HOP, SIZE, createCamera, createCleaner, createPrinter, findNoise, pictures } from './noise.js';
 import { findTone } from './tone.js';
 import { LOUD, loudness } from './loud.js';
@@ -49,6 +50,14 @@ function printed(channels, outs, each, onProgress) {
   }
 }
 
+const MICROPHONE = -43; // dB: noise against music. Recordings of a room have -19 to -37, finished songs less than -49
+
+/** Is it a recording of a room, and not a finished song? */
+function microphone({ noise, music }, rate) {
+  const sum = (x, from, to) => x.subarray(Math.round((from * SIZE) / rate), Math.round((to * SIZE) / rate)).reduce((s, v) => s + v, 0);
+  return 10 * Math.log10((sum(noise, 1000, 10000) + 1e-20) / (sum(music, 50, 10000) + 1e-20)) > MICROPHONE;
+}
+
 /**
  * Takes the noise out of a recording; the channels that are given become the clean ones.
  * @param {Float32Array[]} channels one or two
@@ -56,11 +65,14 @@ function printed(channels, outs, each, onProgress) {
  * @param {(f:number)=>void} [onProgress]
  */
 export function withoutNoise(channels, rate, onProgress = () => {}) {
-  const found = findNoise(channels, rate, (f) => onProgress(f / 2));
+  const found = findNoise(channels, rate, (f) => onProgress(0.45 * f));
+  // Before the noise goes: or each click would let some of it in around itself. Finished songs have no fingernails in them, but drums.
+  const room = microphone(found, rate);
+  const clicks = room ? withoutClicks(channels, rate, (f) => onProgress(0.45 + 0.1 * f)).many : 0;
   const clean = createCleaner(channels, found);
   const gains = new Float32Array(BINS);
-  printed(channels, [{ channels, gains }], (t) => clean(t, gains), (f) => onProgress((1 + f) / 2));
-  return { channels, found };
+  printed(channels, [{ channels, gains }], (t) => clean(t, gains), (f) => onProgress(0.55 + 0.45 * f));
+  return { channels, found, room, clicks };
 }
 
 /** What the network says: how the power of each picture is shared between the singer and the rest. */
@@ -142,6 +154,7 @@ const peakOf = (channels) => channels.reduce((top, c) => c.reduce((m, v) => Math
  * @property {number} level dB of the singer against the piano, while somebody sings
  * @property {number} gained dB that the recording is louder than it was, before any slider is moved
  * @property {number[]} bands what was done to the tone, dB from deep to high
+ * @property {number} clicks how many were taken away
  */
 
 /**
@@ -152,8 +165,9 @@ const peakOf = (channels) => channels.reduce((top, c) => c.reduce((m, v) => Math
  * @param {(f:number)=>void} [onProgress]
  * @returns {Parts}
  */
-export function partsOf({ channels, found }, rate, heard, onProgress = () => {}) {
+export function partsOf({ channels, found, room, clicks = 0 }, rate, heard, onProgress = () => {}) {
   const sung = heard && singer(heard);
+  if (room && heard && !sung) clicks += withoutClicks(channels, rate, () => {}, LONG).many;
   const tone = findTone(found, rate, sung?.share ?? 0);
   const length = channels[0].length;
   const whole = channels; // printed over itself
@@ -179,6 +193,7 @@ export function partsOf({ channels, found }, rate, heard, onProgress = () => {})
     loud: { piano: 0, voice: -Infinity },
     level: sung?.level ?? -Infinity,
     bands: tone.bands,
+    clicks,
   };
   if (one) {
     parts.loud.voice = loudness(channels.map(() => one), rate);
