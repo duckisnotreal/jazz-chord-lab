@@ -4,7 +4,8 @@ import { longest, makeClear } from '../clear/clear.js';
 import { createPlayer } from '../clear/player.js';
 import { MIDDLE } from '../clear/tone.js';
 import { kindsFor, makeFile, nameFor } from '../clear/take.js';
-import { calm } from './motion.js';
+import { initClearExample } from './clear-example.js';
+import { createTurn, drawWave, inkOf } from './wave.js';
 
 /** @typedef {import('../clear/parts.js').Parts} Parts */
 
@@ -17,8 +18,6 @@ const WRONG = {
 const SAVE = { video: 'Download the video', m4a: 'Download M4A', mp3: 'Download MP3', wav: 'Download WAV' };
 const COLUMNS = 240; // of the picture of the sound
 const LOOKS = 400; // samples that are looked at for each column
-const TALL = 0.8; // power that a column shows its loudness with: soft places can be seen as well
-const TURN = 420; // ms from before to after
 const DRAG = 80; // ms between two changes while a slider moves
 const STAYS = 8; // of 100: so near the middle a slider stays there
 const MIN = 60;
@@ -49,8 +48,6 @@ export function initClear(root) {
   let job = null; // the work on a file
   let song = null; // {file, was, parts, late, before, mixer, shapes}
   let after = true;
-  let shown = 1; // 0: the picture of before, 1: of after
-  let turning = 0;
   let writing = null; // {stop}: a file is being written
   let ready = null; // {kind, file}: a file that waits for a tap, on a phone
   let filmUrl = '';
@@ -86,70 +83,28 @@ export function initClear(root) {
   };
   function draw() {
     if (!song) return;
-    const canvas = ui.wave;
-    const { clientWidth: w, clientHeight: h } = canvas;
-    if (!w) return;
-    const scale = Math.min(3, devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * scale)) canvas.width = Math.round(w * scale);
-    if (canvas.height !== Math.round(h * scale)) canvas.height = Math.round(h * scale);
-    const c = canvas.getContext('2d');
-    c.setTransform(scale, 0, 0, scale, 0, 0);
-    c.clearRect(0, 0, w, h);
-    const look = getComputedStyle(root);
-    const colour = (name) => look.getPropertyValue(name).trim();
+    const { shown } = turn;
     const { piano, voice, was } = song.shapes;
     const up = heard(song.parts, wishes());
-    const top = song.top;
-    const tall = (v) => Math.min(1, v / top) ** TALL * (h / 2 - 2);
-    const played = (Number(ui.seek.value) / seconds()) * w;
-    const x = (i) => ((i + 0.5) / COLUMNS) * w;
-    // `up`, `down`: how loud each column is over the middle and under it
-    const fill = (up, down, ink) => {
-      for (const [from, to, strength] of [[0, played, 1], [played, w, 0.55]]) {
-        if (to <= from) continue;
-        c.save();
-        c.beginPath();
-        c.rect(from, 0, to - from, h);
-        c.clip();
-        c.globalAlpha = strength;
-        for (const [list, way, name] of [[up, -1, ink[0]], [down, 1, ink[1]]]) {
-          c.fillStyle = name;
-          c.beginPath();
-          c.moveTo(0, h / 2);
-          for (let i = 0; i < COLUMNS; i++) c.lineTo(x(i), h / 2 + way * Math.max(0.5, tall(list[i])));
-          c.lineTo(w, h / 2);
-          c.fill();
-        }
-        c.restore();
-      }
-    };
     // From one to the other, every column grows out of what it was: with a singer the piano above and the voice below.
     const grown = (list, by) => list.map((v, i) => was[i] + shown * (v * by - was[i]));
     const above = grown(piano, up.piano);
-    const below = voice ? grown(voice, up.voice) : above;
-    const mix = (name) => `color-mix(in srgb, ${colour(name)} ${Math.round(100 * shown)}%, ${colour('--muted')})`;
-    fill(above, below, [mix('--rh'), mix(voice ? '--voice' : '--rh')]);
+    drawWave(ui.wave, {
+      up: above,
+      down: voice ? grown(voice, up.voice) : above,
+      ink: [inkOf(root, '--rh', shown), inkOf(root, voice ? '--voice' : '--rh', shown)],
+      top: song.top,
+      played: Number(ui.seek.value) / seconds(),
+    });
   }
-  function turn() {
-    cancelAnimationFrame(turning);
-    const goal = after ? 1 : 0;
-    const from = shown;
-    const begin = performance.now();
-    const go = (now) => {
-      const f = calm() ? 1 : Math.min(1, Math.max(0, now - begin) / TURN);
-      shown = from + (goal - from) * (1 - (1 - f) ** 3);
-      draw();
-      if (f < 1) turning = requestAnimationFrame(go);
-    };
-    turning = requestAnimationFrame(go);
-  }
+  const turn = createTurn(draw);
 
   function hear(way) {
     after = way;
     root.dataset.way = after ? 'after' : 'before';
     for (const input of ways) input.checked = (input.value === 'after') === after;
     player.use(after ? song.mixer : song.before);
-    turn();
+    turn.to(after ? 1 : 0);
   }
 
   /** In words, what was done to it. */
@@ -191,6 +146,7 @@ export function initClear(root) {
   }
 
   async function take(file) {
+    example.stop();
     restart();
     stage('busy');
     ui.progress.value = 0;
@@ -242,7 +198,7 @@ export function initClear(root) {
     const lost = ui.cancel === document.activeElement; // the button that goes now
     stage('done');
     if (lost) ui.play.focus({ preventScroll: true });
-    shown = 0;
+    turn.jump(0);
     hear(true);
     player.seek(0);
     showPlaying();
@@ -367,7 +323,9 @@ export function initClear(root) {
   for (const button of buttons()) button.addEventListener('click', () => save(button));
   new ResizeObserver(draw).observe(ui.wave);
   new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  const example = initClearExample(root.querySelector('.cl-example'));
   window.addEventListener('hashchange', () => {
+    if (root.hidden) example.stop();
     if (root.hidden && player.playing) {
       player.pause();
       showPlaying();

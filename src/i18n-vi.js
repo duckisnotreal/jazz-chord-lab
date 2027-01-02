@@ -32,6 +32,8 @@ export const ENTRIES = [
   ['Place in the recording', 'Vị trí trong bản thu'],
   ['Compare', 'So sánh'],
   ['Before', 'Trước'],
+  ['Hear the difference', 'Nghe sự khác biệt'],
+  ['A piano next to a fan, before and after Noctave.', 'Đàn piano cạnh chiếc quạt, trước và sau khi qua Noctave.'],
   ['After', 'Sau'],
   ['What was done', 'Những gì đã làm'],
   ['Less noise.', 'Ít tiếng ồn hơn.'],
