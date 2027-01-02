@@ -57,18 +57,9 @@ function printed(channels, outs, each, onProgress) {
  */
 export function withoutNoise(channels, rate, onProgress = () => {}) {
   const found = findNoise(channels, rate, (f) => onProgress(f / 2));
-  const clean = createCleaner(found);
+  const clean = createCleaner(channels, found);
   const gains = new Float32Array(BINS);
-  let [now, next] = [new Float32Array(BINS), new Float32Array(BINS)];
-  const ahead = createCamera(channels);
-  ahead.look(0);
-  ahead.power(next);
-  printed(channels, [{ channels, gains }], (t) => {
-    [now, next] = [next, now];
-    ahead.look(t + 1);
-    ahead.power(next);
-    clean(t, now, next, gains);
-  }, (f) => onProgress((1 + f) / 2));
+  printed(channels, [{ channels, gains }], (t) => clean(t, gains), (f) => onProgress((1 + f) / 2));
   return { channels, found };
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BINS, createCamera, createPrinter, pictures } from '../src/clear/noise.js';
+import { BINS, createCamera, createPrinter, findNoise, pictures } from '../src/clear/noise.js';
 import { createLimiter, LOUD, loudness } from '../src/clear/loud.js';
 import { forNetwork, partsOf, singer, withoutNoise } from '../src/clear/parts.js';
 import { asItWas, createMixer, heard } from '../src/clear/mix.js';
@@ -27,6 +27,19 @@ const hiss = (seconds, loud, seed = 1, rate = RATE) => {
   const next = seededRng(seed);
   return Float32Array.from({ length: seconds * rate }, () => loud * (next() + next() + next() - 1.5) * 2);
 };
+
+const keys24 = keys(24);
+/** Nothing above 16 kHz, like most files from a phone. */
+function without16(x) {
+  const out = x.slice();
+  const [camera, print] = [createCamera([out]), createPrinter([out])];
+  const gains = Float32Array.from({ length: BINS }, (_, k) => ((k * RATE) / 4096 < 16000 ? 1 : 0));
+  for (let t = 0; t < pictures(x.length); t++) {
+    camera.look(t);
+    print(t, camera, gains);
+  }
+  return out;
+}
 
 test('a recording that is taken apart into pictures and printed over itself is the same again', () => {
   const [left, right] = [plus(keys(2), hiss(2, 0.01)), tone(700, 2)];
@@ -69,13 +82,46 @@ test('the noise goes, and the piano stays', () => {
   const given = plus(music, noise);
   const { channels: [clean] } = withoutNoise([given], RATE);
   const pause = (x) => rms(x, 7.3 * RATE, 7.8 * RATE);
-  // (Taking away more of it takes quiet keys with it: tried, docs/notes/Hearing.md.)
-  assert.ok(db(pause(noise) / pause(clean)) > 4.5, `${db(pause(noise) / pause(clean))} dB less where nothing sounds`);
+  assert.ok(db(pause(noise) / pause(clean)) > 20, `${db(pause(noise) / pause(clean))} dB less where nothing sounds`);
   const struck = (x) => rms(x, Math.round(6 * RATE), Math.round(6.3 * RATE));
   assert.ok(Math.abs(db(struck(clean) / struck(music))) < 0.5, `${db(struck(clean) / struck(music))} dB while a chord sounds`);
   const error = clean.map((v, i) => v - music[i]);
   assert.ok(rms(error) < 0.6 * rms(noise), 'nearer to the piano than it was');
   assert.equal(clean, given, 'in the same memory');
+});
+
+test('the noise is found under music that never rests, also when it changes and when the file ends at 16 kHz', () => {
+  const music = keys(24).map((v, i) => v + 0.3 * (i >= RATE / 2 ? keys24[i - RATE / 2] : 0)); // a second hand half a second later: no rest
+  const louder = (i) => 10 ** ((4 * Math.sin((2 * Math.PI * i) / (12 * RATE))) / 20); // a microphone that turns itself up and down
+  const noise = without16(hiss(24, 0.004, 3)).map((v, i) => v * louder(i));
+  const { at } = findNoise([plus(music, noise)], RATE);
+  const camera = createCamera([noise]);
+  const power = new Float32Array(BINS);
+  for (const [from, to] of [[200, 800], [2000, 6000], [8000, 12000], [13500, 15500]]) {
+    for (const s of [3, 9, 15, 21]) { // loudest, quietest, loudest, quietest
+      const [a, b] = [from, to].map((f) => Math.round((f * 4096) / RATE));
+      const all = (x) => x.subarray(a, b).reduce((v, y) => v + y, 0);
+      let [is, found] = [0, 0];
+      for (let t = Math.round((s * RATE) / 1024) - 20; t < Math.round((s * RATE) / 1024) + 20; t++) {
+        camera.look(t);
+        camera.power(power);
+        is += all(power);
+        found += all(at(t));
+      }
+      const off = db(found / is) / 2;
+      assert.ok(Math.abs(off) < 3, `${off.toFixed(1)} dB off at ${from} Hz, second ${s}`);
+    }
+  }
+});
+
+test('a knock does not open the door for the noise around it', () => {
+  const noise = hiss(10, 0.004);
+  const given = noise.slice();
+  for (let i = 0; i < 480; i++) given[5 * RATE + i] += 0.4 * Math.exp(-i / 80) * (i % 7 < 3 ? 1 : -1);
+  const { channels: [clean] } = withoutNoise([given], RATE);
+  const at = (x, s) => rms(x, Math.round(s * RATE), Math.round((s + 0.05) * RATE));
+  assert.ok(db(at(clean, 5) / at(given, 5)) > -3, 'the knock is still there');
+  for (const s of [4.75, 4.85, 5.15, 5.25]) assert.ok(db(at(noise, s) / at(clean, s)) > 15, `${db(at(noise, s) / at(clean, s)).toFixed(1)} dB less at ${s}`);
 });
 
 test('a clean recording stays as it is, and a silent one is no trouble', () => {

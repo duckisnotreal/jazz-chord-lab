@@ -28,14 +28,14 @@ function inBands(power, rate) {
 }
 
 /**
- * @param {{music:Float32Array, passages:Float32Array[]}} found what findNoise says
+ * @param {{music:Float32Array, noise:Float32Array}} found what findNoise says
  * @param {number} rate samples in a second
  * @param {number} [sung] how much of the music is the singer, 0..1
  * @returns {{gains:Float32Array, bands:number[]}} what every tone is multiplied by, and the same in dB for each band
  */
-export function findTone({ music, passages }, rate, sung = 0) {
+export function findTone({ music, noise: all }, rate, sung = 0) {
   const have = inBands(music, rate);
-  const noise = passages.map((x) => inBands(x, rate)).reduce((all, x) => all.map((v, i) => v + x[i] / passages.length), MIDDLE.map(() => 0));
+  const noise = inBands(all, rate);
   const want = PIANO.map((v, i) => db((1 - sung) * 10 ** (v / 10) + sung * 10 ** (VOICE[i] / 10)));
   // As loud as each other where most of the music is: each of these bands counts the same, so that one loud key does not decide.
   const middle = [4, 5, 6, 7, 8, 9].map((i) => have[i] - want[i]).sort((a, b) => a - b);

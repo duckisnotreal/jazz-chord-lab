@@ -43,21 +43,48 @@ The page *Clear sound* (`#clear`, wished for on 2027-01-01) makes the recording 
 
 The way, all at 48 kHz and in the browser (`src/clear/clear-worker.js`, a worker):
 
-1. `noise.js`: the steady noise of every passage of 24 s is measured in the quietest tenth of the time. Where the quietest quarter is clearly louder than that, it was music dying away, not noise. Then it is turned down by at most 16 dB.
+1. `noise.js`: finds the steady noise and turns it down by up to 28 dB, see *Noise* below.
 2. `parts.js`: the small voice network (`vendor/voice-model`) tells the singer from the rest. A singer counts from 3 % of the time and 1.5 s on.
 3. `tone.js`: how loud every half octave is, next to eight clear recordings. Only what lies outside of what those differ by is changed: +7 dB at most, −4 dB at most, nothing above 6 kHz turned down.
 4. `loud.js`, `mix.js`: −14 LUFS with a limiter at −1 dB; a singer under the piano is raised by at most 4 dB. The sliders work on the finished parts, so they are heard at once.
 5. `encode.js`, `mp4.js`: a video keeps its own picture, byte for byte; only the sound track is a new one. The encoders (AAC, MP3) are `vendor/encoders`.
 
+### Noise
+
+Written anew on 2027-01-02: "theres still background noise". The first version took 1 to 7 dB away where nobody plays, and the loudness step brought that much back. In the user's own recording the rests came out louder than they went in.
+
+How it is found (`findNoise`), no rest needed:
+
+1. Patches of 8 moments by 5 tones are noise where all are about equally loud. A histogram per third of an octave gives the level; towards the bass it may rise by 4 dB an octave at most, or quiet bass notes would count.
+2. Where a band is *even* for a second (the mean of the logarithms close to the logarithm of the mean), its noise is simply measured. At least four even bands together say how loud the others are at that second: a phone turns its microphone up and down for all at once.
+3. Where by then only noise sounds, it is measured once more, every 0.7 s. More rounds of this take music away.
+
+Files from phones end at 13 to 16 kHz and have holes up there (`endOf`, `HOLES`). Hum of the mains is a tone that is always there.
+
+How it is turned down (`createCleaner`, the rule is called OM-LSA): a tone that goes on over the pictures before and after is music, a single peak is not. What sounds around a moment counts only as far as the moment has some of it itself, or every knock would let noise in around it.
+
+Measured on 12 pieces of 24 s with known noise (phone, pink, hiss, fan, hum, microphone that turns itself up; four with a singer, four without any rest), and on the user's recording:
+
+| | first version | now |
+|---|---|---|
+| noise taken away in the rests | 3.8 dB | 24.1 dB |
+| noise taken away while music sounds | 2.6 dB | 5.9 dB |
+| music lost (mean over the bands) | 0.6 dB | 1.5 dB |
+| the user's recording, rests, whole way with loudness: −41.9 dB before | −40.3 dB | −57.3 dB |
+
+Clean recordings lose 0.00 to 0.34 dB. Six minutes take 22 s instead of 14 on the test computer, in the same memory.
+
+**A lesson:** one number for "distance to the clean one" hid all this, and for a day these notes said that taking away more noise makes things worse. Look at the rests and at the music separately.
+
 Measured:
 
-- Eight clean recordings made bad on purpose (noise, a phone's tone, quiet): distance to the clean one 3.56 dB before, 2.71 after. Clean ones are hardly touched (0.2–1.4).
+- Eight clean recordings made bad on purpose (noise, a phone's tone, quiet), with the first version of the noise step: distance to the clean one 3.56 dB before, 2.71 after. Clean ones are hardly touched (0.2–1.4).
 - Piano alone is never taken for a singer (8 renders and two real recordings); all mixes with a singer are found.
 - A song of 5½ minutes needs at most 1.0 GB of memory (1.4 before the noise step worked in place). So at most 6 minutes on a phone, 12 on a computer.
 
 Tried and dropped:
 
-- **Taking away more noise** where nothing but noise seems to sound (five ways): rests get quieter, but soft keys go too; distance 2.23 → 2.35–2.67.
+- Measuring where only noise sounds two or three times over, or counting more places as such: pieces without a rest lose up to 4.8 dB of music.
 - **Taking away echo**: worse on every recording.
 - The network for the whole "rest" and the four networks together: bass and low piano were taken for the voice, and four take 4–5 times as long.
 
