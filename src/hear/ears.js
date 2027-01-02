@@ -7,9 +7,9 @@ import { BP_SR, detectNotes, retune } from '../audio/detect.js';
 import { PIECE, STEP } from './hear.js';
 import { HOP } from './features.js';
 import { hearsPiano } from './agree.js';
-import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketHear, pocketNotes, pocketReady, pocketRests, pocketStrikes } from './listen.js';
+import { hearLive, hearPiano, leave, leaveFast, onlyPart, pianoReady, pianoRests, pocketBoth, pocketHear, pocketNotes, pocketReady, pocketRests, pocketStrikes } from './listen.js';
 import { bassLine, hasBass } from './bass.js';
-import { createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
+import { agreed, createSingerCheck, heardTwice, voiceWasThere } from './singing.js';
 import { singerNotes } from './sung-notes.js';
 import { withoutOvertones } from './decode.js';
 import { withoutTune } from './tune-line.js';
@@ -276,10 +276,21 @@ export async function hearInPocket(pcm, tune, { onLoading, left = false, ...on }
   return {
     async correct(light, agree = POCKET_AGREES, noisy = false) {
       const { notes, strikes, agrees } = await pocketNotes(heard, light, left, noisy);
-      return agrees < agree ? null : { notes, strikes };
+      return agrees < agree ? null : { notes, strikes, heard };
     },
   };
 }
+
+/**
+ * Both rounds of a song with a singer decide together which notes the piano plays: that leaves out what is sung as well.
+ * @param {import('./singing.js').Round} first the recording without the singer
+ * @param {import('./singing.js').Round|null} again the piano alone, just heard; null before that
+ * @param {import('./tune-line.js').SungLine|null} line what the singer sings
+ * @param {number} tune
+ * @returns {Promise<Note[]>}
+ */
+export const heardByBoth = (first, again, line, tune) =>
+  pocketBoth(first.heard, again?.heard ?? null, line).then((x) => x.notes).catch(() => withoutTune(again ? agreed(first, again) : first.notes, line, tune)); // the worker may have been closed in between
 
 /**
  * What a singer sings in a recording.

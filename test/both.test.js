@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bothFacts, notesOfBoth, weighedByBoth } from '../src/hear/both.js';
+import { inTune } from '../src/hear/tune-line.js';
+
+const judge = JSON.parse(readFileSync(new URL('../vendor/pocket-ear/judge.json', import.meta.url), 'utf8'));
+const strike = (midi, start, sure) => ({ midi, start, sure, amp: 0.5, facts: new Float32Array(59) });
+const round = (...strikes) => ({ strikes, light: strikes.filter((x) => x.sure > 0.5).map((x) => ({ ...x, end: x.start + 0.5 })) });
+/** A singer who holds one pitch for 4 s. */
+const line = (midi) => ({ at: 0, step: 0.02, midi: new Float32Array(200).fill(midi), loud: new Float32Array(200).fill(1) });
+
+test('bothFacts: one row for a strike that both rounds heard, and as many facts as the network wants', () => {
+  const rows = bothFacts([round(strike(60, 1, 0.9), strike(64, 1, 0.3)), round(strike(60, 1.02, 0.8), strike(67, 2, 0.04))], line(64));
+  assert.deepEqual(rows.map((x) => [x.midi, x.start]), [[60, 1], [64, 1]], 'what no round believes in is no strike');
+  for (const x of rows) assert.ok(x.facts.length === judge.both.mean.length && x.facts.every(Number.isFinite));
+  assert.ok(rows[0].facts[1] > 1 && rows[1].facts[1] === -4, 'the second round knows nothing of the other key');
+  assert.deepEqual(rows.map((x) => x.facts[10]), [0, 1], 'the singer sings the second one');
+  assert.deepEqual(bothFacts([round(), round()], null), []);
+  assert.equal(bothFacts([round(strike(60, 1, 0.9)), round()], null)[0].facts[10], 0, 'nobody knows what is sung');
+});
+
+test('bothFacts: each strike keeps its own facts, also where a key is struck again at once', () => {
+  const rows = bothFacts([round(strike(60, 1, 0.9), strike(60, 1.12, 0.9), strike(48, 1, 0.9)), round(strike(60, 1.13, 0.9))], null);
+  assert.deepEqual(rows.map((x) => [x.midi, x.start]), [[48, 1], [60, 1], [60, 1.12]]);
+  assert.ok(rows[1].facts[1] === -4 && rows[2].facts[1] > 1);
+});
+
+test('the network on file: what both rounds hear counts, what only the singer could have sung does not', () => {
+  const sure = (rounds, sung) => weighedByBoth(rounds, sung, judge).map((x) => x.sure);
+  const heard = sure([round(strike(60, 1, 0.97)), round(strike(60, 1, 0.97))], null)[0];
+  const sung = sure([round(strike(60, 1, 0.6)), round(strike(60, 1, 0.1))], line(60))[0];
+  assert.ok(heard > 0.4 && sung < 0.4 && heard > sung, `${heard} ${sung}`);
+});
+
+test('notesOfBoth: lengths of the first round, and a note ends when its key is struck again', () => {
+  const note = (midi, start, end) => ({ midi, start, end, rings: end + 1, amp: 0.5 });
+  const notes = notesOfBoth([note(60, 1, 1.2), note(64, 1, 1.3), note(60, 1.5, 2)], [note(60, 1.01, 1.9), note(72, 1, 3)]);
+  assert.deepEqual(notes.map((x) => [x.midi, x.start, x.end, x.rings]), [[60, 1, 1.5, 1.5], [64, 1, 1.3, 2.3], [60, 1.5, 2, 3]]);
+});
+
+test('inTune: a recording that is too high is played slower, and its singer is lower', () => {
+  const tune = 2 ** (0.5 / 12);
+  const low = inTune({ ...line(60.5), midi: Float32Array.of(60.5, 0) }, tune);
+  assert.ok(Math.abs(low.midi[0] - 60) < 1e-4 && low.midi[1] === 0 && Math.abs(low.step - 0.02 * tune) < 1e-9);
+});
+
+test('weighedByBoth: the first round alone has its own network, and the singer makes it doubt', () => {
+  const [free] = weighedByBoth([round(strike(60, 1, 0.9))], line(72), judge);
+  const [sung] = weighedByBoth([round(strike(60, 1, 0.9))], line(60), judge);
+  assert.ok(sung.sure < free.sure / 2, `${sung.sure} ${free.sure}`);
+});

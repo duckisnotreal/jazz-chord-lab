@@ -20,7 +20,7 @@ tags: [noctave, todo]
 - [ ] The new look, the lid menu, the eclipse, the gliding notes and the exact version on a real iPhone
 - [ ] A noisy recording on a real iPhone: how long does taking the noise away last?
 - [ ] Good version with noise: people talking and a street still cost the most notes. More lessons for the pocket ear did not help, see [[Hearing]]
-- [ ] Good version with a singer: many wrong notes in its first round, with noise or without
+- [ ] Good version with a singer: better now, but in fast concert music it still misses about one note in four or five, see [[Hearing#A singer over the piano, good version]]
 - [ ] Clear sound on a real iPhone: a voice memo, a video from the camera, and saving the result
 
 ## Admin panel

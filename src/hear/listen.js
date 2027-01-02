@@ -152,5 +152,14 @@ export const pocketRests = () => askPocket.close();
  */
 export const pocketNotes = (heard, light, left, noisy) => askPocket({ type: 'notes', heard, light, left, noisy });
 
+/**
+ * What two recordings of one song with a singer say together, after pocketNotes for both of them.
+ * @param {number} first what was heard of the recording without the singer
+ * @param {number|null} again and of the piano alone, just now; null before that
+ * @param {import('./tune-line.js').SungLine|null} line what the singer sings
+ * @returns {Promise<{notes:import('../music/theory.js').Note[]}>}
+ */
+export const pocketBoth = (first, again, line) => askPocket({ type: 'both', first, again, line });
+
 /** The keys that are struck in a short stretch of sound. @param {Float32Array} pcm mono at 22050 Hz; it is taken over @returns {Promise<{strikes:import('../practice/by-ear.js').Strike[]}>} */
 export const pocketStrikes = (pcm) => askPocket({ type: 'strikes', pcm }, [pcm.buffer]);

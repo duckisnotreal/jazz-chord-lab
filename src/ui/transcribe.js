@@ -7,11 +7,11 @@ import { decodeFile } from '../input/file.js';
 import { clock } from './clock.js';
 import { BP_SR, detectNotes, loadEngine, toBasicPitchRate } from '../audio/detect.js';
 import { estimateTuning } from '../analysis/chroma.js';
-import { agreed, createSingerCheck } from '../hear/singing.js';
+import { createSingerCheck } from '../hear/singing.js';
 import { singerNotes } from '../hear/sung-notes.js';
 import { withoutRoomNoise } from '../clear/quiet.js';
 import { withoutTune } from '../hear/tune-line.js';
-import { canFollow, follow as followPiano, hearBass, hearClosely, hearInPocket, hearSinger, isPhone, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
+import { canFollow, follow as followPiano, heardByBoth, hearBass, hearClosely, hearInPocket, hearSinger, isPhone, LIVE_SECONDS, onlyInstruments, timeFor, unsure, warmPocket, warmUp } from '../hear/ears.js';
 import { createPcmBuffer, createResampler } from '../audio/pcm-buffer.js';
 import { piano } from '../audio/piano.js';
 import { tapTempo } from '../analysis/tempo.js';
@@ -816,8 +816,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
       const seeSound = (pcm) => !stale() && !state.cache?.notes.length && listening.begin(pcm, BP_SR);
       seeSound(pcm22);
       let shown = false;
-      const show = async (heard, close, { second, pedal, singer = singerNotes(tuneLine, tune) } = {}) => {
-        const notes = withoutTune(heard, tuneLine, tune);
+      /** piano: not a note of it is the singer's */
+      const show = async (heard, close, { second, pedal, piano = false, singer = singerNotes(tuneLine, tune) } = {}) => {
+        const notes = piano ? heard : withoutTune(heard, tuneLine, tune);
         // The first sheet of a song counts as one of the free songs.
         while (notes.length >= COUNTS_FROM) {
           const answer = await account.take(song, goOn);
@@ -953,7 +954,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (stale()) return;
         const round = await heard?.correct(light, undefined, noisy).catch(() => null);
         if (stale()) return;
-        if (round) await show(round.notes, true, { second: light });
+        const played = round && sound !== pcm22 ? await heardByBoth(round, null, tuneLine, tune) : null; // somebody sings
+        if (stale()) return;
+        if (round) await show(played ?? round.notes, true, { second: light, piano: Boolean(played) });
         else if (!shown) await show(light, false);
         corrected = Boolean(round);
         best = round;
@@ -970,7 +973,9 @@ export function initTranscribe(root, account = OPEN, library = NO_LIBRARY) {
         if (stale()) return;
         const pocket = await hearInPocket(alone.pcm, tune, { left: true, shouldStop: stale, onProgress: (f) => say(0.6 + f * 0.4) });
         const again = stale() ? null : await pocket?.correct(quick, 0);
-        if (again && !stale()) await show(agreed(best, again), true, { second: light });
+        if (!again || stale()) return;
+        const notes = await heardByBoth(best, again, tuneLine, tune);
+        if (!stale()) await show(notes, true, { second: light, piano: true });
       };
 
       let first = false; // the first version is on the page

@@ -142,11 +142,11 @@ export function possible(heard, light) {
   });
 }
 
-/** @typedef {{mean:number[], spread:number[], layers:{m:number[][], b:number[]}[]}} Judge */
+/** @typedef {{mean:number[], spread:number[], limit?:number, layers:{m:number[][], b:number[]}[]}} Judge */
 
 /** What a small network makes of some facts. */
-function think({ mean, spread, layers }, facts) {
-  let x = facts.map((v, i) => (v - mean[i]) / spread[i]);
+function think({ mean, spread, limit = Infinity, layers }, facts) {
+  let x = facts.map((v, i) => Math.max(-limit, Math.min(limit, (v - mean[i]) / spread[i])));
   layers.forEach(({ m, b }, k) => {
     const last = k === layers.length - 1;
     x = m.map((row, i) => {
@@ -161,10 +161,12 @@ function think({ mean, spread, layers }, facts) {
 /** The strikes that the pocket ear hears without the help of the quick one. */
 export const ownStrikes = (heard) => possible(heard, []).filter((x) => x.facts[1] >= OWN);
 
-const chanceFrom = (odds) => 1 / (1 + Math.exp(-odds));
+export const chanceFrom = (odds) => 1 / (1 + Math.exp(-odds));
 
 /** The chance, 0..1, that a note with these facts was played. */
 export const chanceOf = (net, facts) => chanceFrom(think(net, facts));
+/** The same as log-odds. */
+export const oddsOf = (net, facts) => think(net, facts);
 /** How long a note was held, as the logarithm of seconds. */
 export const lengthOf = (net, facts) => think(net, facts);
 
