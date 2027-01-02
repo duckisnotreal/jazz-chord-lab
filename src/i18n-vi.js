@@ -36,6 +36,7 @@ export const ENTRIES = [
   ['After', 'Sau'],
   ['What was done', 'Những gì đã làm'],
   ['Less noise.', 'Ít tiếng ồn hơn.'],
+  ['Fewer clicks.', 'Ít tiếng lách cách hơn.'],
   ['{n} dB louder.', 'To hơn {n} dB.'],
   ['Less boom in the bass.', 'Tiếng trầm bớt ù.'],
   ['Clearer high notes.', 'Nốt cao rõ hơn.'],

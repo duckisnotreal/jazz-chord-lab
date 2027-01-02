@@ -161,6 +161,7 @@ export function initClear(root) {
     };
     return [
       'Less noise.',
+      ...(parts.clicks >= 3 ? ['Fewer clicks.'] : []),
       ...(louder >= 1 ? [`${louder} dB louder.`] : []),
       ...(mean(50, 250) <= -1 ? ['Less boom in the bass.'] : []),
       ...(mean(700, 4000) >= 1 ? ['Clearer high notes.'] : []),

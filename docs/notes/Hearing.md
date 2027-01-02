@@ -74,6 +74,17 @@ Measured on 12 pieces of 24 s with known noise (phone, pink, hiss, fan, hum, mic
 
 Clean recordings lose 0.00 to 0.34 dB. Six minutes take 22 s instead of 14 on the test computer, in the same memory.
 
+### Clicks
+
+Since 2027-01-02 (`src/clear/clicks.js`), only in recordings with the noise of a microphone (noise against music above −43 dB; recordings of a room had −19 to −37, finished songs below −49): finished songs have drums and come out exactly as before.
+
+1. **Short ones**, before the noise step: pictures of 5 to 11 ms, 12 bands from 1 to 15 kHz. What is louder in a third of the bands than 13 to 64 ms before *and* after is a click and is turned down to what is around it. A struck key goes on afterwards, so it stays.
+2. **Long ones** (a sleeve, 60 to 120 ms), after the noise step and only when the network heard no singer, because an "s" looks the same. Not where the low tones rise by 3 dB close by: there a key was struck.
+
+Measured on the user's recording, whole way: eleven clicks 15 dB quieter (above 5 kHz), two of four sleeves 14 to 18 dB, two untouched because keys are struck there. 47 strikes: 0.0 dB at 200 to 1000 Hz, −0.25 dB at 1 to 2.5 kHz. A loud singer alone loses 3 dB or more in about 1 of 100 strong moments; with a piano next to it 1 in 1000. Six minutes take 5 s for each of the two steps.
+
+Dropped: wider windows for the short ones (they take a "t" and "k" in 7 of 100 strong moments); doubting more in the noise step to get at the noise under the music (four variants: for 0.1 to 0.3 dB less noise the music lost as much).
+
 **A lesson:** one number for "distance to the clean one" hid all this, and for a day these notes said that taking away more noise makes things worse. Look at the rests and at the music separately.
 
 Measured:
