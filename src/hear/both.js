@@ -1,7 +1,7 @@
 // Somebody sings: the two rounds of the small ears, the recording without the singer and the piano alone, decide
 // together about every strike that one of them thinks possible. A small network weighs what both know about it, what
 // the singer sings at that moment, and which other keys sound with it.
-import { DEEP, chanceFrom, oddsOf } from './judge.js';
+import { DEEP, PLAYED, chanceFrom, oddsOf } from './judge.js';
 import { isSung } from './tune-line.js';
 
 const SAME = 0.05; // s, both rounds mean one strike
@@ -13,6 +13,8 @@ const TOGETHER = 0.06; // s, struck with it
 const AROUND = 1.5; // s on both sides: how busy the music is
 const LIKELY = 0.5; // odds
 const DOUBT = 5; // odds less for a strike on the pitch of the singer: better one note too few than the voice on the sheet
+const BASS = 0.5; // odds more for a strike below C3: a chord without its bass is another chord
+const FULL = 3; // so many keys struck above a bass note speak for it
 const SUNG = 10; // which fact says how much of it is on the pitch of the singer
 /** How many facts there are about one strike in a round (judge.js). */
 const FACTS = 59;
@@ -97,7 +99,28 @@ export function bothFacts(rounds, line) {
  */
 export function weighedByBoth([one, two], line, judge) {
   const net = two ? judge.both : judge.first;
-  return bothFacts([one, two ?? { strikes: [], light: [] }], line).map(({ facts, ...x }) => ({ ...x, sure: chanceFrom(oddsOf(net, facts) - DOUBT * facts[SUNG]) }));
+  const found = bothFacts([one, two ?? { strikes: [], light: [] }], line).map(({ facts, ...x }) => ({
+    ...x,
+    sure: chanceFrom(oddsOf(net, facts) - DOUBT * facts[SUNG] + (x.midi < DEEP ? BASS : 0)),
+    heard: Math.max(facts[0], (facts[0] + facts[1]) / 2) >= odds(PLAYED), // by the rounds themselves
+  }));
+  return underChords(found).map(({ heard, ...x }) => x);
+}
+
+/** The bass of a full chord stays where the rounds heard it, also if the network doubts it. */
+function underChords(strikes) {
+  const byTime = [...strikes].sort((a, b) => a.start - b.start);
+  const bass = new Set();
+  let from = 0;
+  for (const x of byTime) {
+    if (x.midi >= DEEP || !x.heard || x.sure >= PLAYED) continue;
+    while (byTime[from].start < x.start - TOGETHER) from++;
+    const others = [];
+    for (let i = from; i < byTime.length && byTime[i].start <= x.start + TOGETHER; i++) if (byTime[i] !== x) others.push(byTime[i]);
+    const lower = others.some((y) => y.midi < x.midi && (y.sure >= PLAYED || y.heard));
+    if (!lower && others.filter((y) => y.midi > x.midi && y.sure >= PLAYED).length >= FULL) bass.add(x);
+  }
+  return strikes.map((x) => (bass.has(x) ? { ...x, sure: PLAYED } : x));
 }
 
 /**

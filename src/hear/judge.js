@@ -170,7 +170,7 @@ export const oddsOf = (net, facts) => think(net, facts);
 /** How long a note was held, as the logarithm of seconds. */
 export const lengthOf = (net, facts) => think(net, facts);
 
-const PLAYED = 0.4;
+export const PLAYED = 0.4;
 const AGAIN = 0.055; // s: struck twice this soon is one strike heard twice
 const HOLES = 2; // frames below a limit that end the ringing
 const SHORT = 0.06; // s

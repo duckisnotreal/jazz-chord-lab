@@ -50,3 +50,20 @@ test('weighedByBoth: the first round alone has its own network, and the singer m
   const [sung] = weighedByBoth([round(strike(60, 1, 0.9))], line(60), judge);
   assert.ok(sung.sure < free.sure / 2, `${sung.sure} ${free.sure}`);
 });
+
+test('weighedByBoth: a full chord keeps the bass that the rounds heard, a bass note by itself has to be surer', () => {
+  // A network that believes the first round, but never in a key below C3.
+  const rows = bothFacts([round(strike(38, 1, 0.9), strike(60, 1, 0.9)), round()], null);
+  const deep = rows[0].facts.findIndex((v, i) => i > 11 && v === 1 && rows[1].facts[i] === 0);
+  const size = rows[0].facts.length;
+  const row = Array.from({ length: size }, (_, i) => (i === 0 ? 1 : i === deep ? -9 : 0));
+  const net = { mean: Array(size).fill(0), spread: Array(size).fill(1), layers: [{ m: [row], b: [0] }] };
+  const kept = (...strikes) => weighedByBoth([round(...strikes), round(...strikes)], null, { both: net }).filter((x) => x.sure >= 0.4).map((x) => x.midi);
+  const chord = [53, 57, 60].map((midi) => strike(midi, 1, 0.95));
+  assert.deepEqual(kept(strike(38, 1, 0.9)), [], 'by itself');
+  assert.deepEqual(kept(strike(38, 1, 0.9), ...chord.slice(1)), [57, 60], 'two keys are no full chord');
+  assert.deepEqual(kept(strike(38, 1, 0.9), ...chord), [38, 53, 57, 60]);
+  assert.deepEqual(kept(strike(38, 1, 0.2), ...chord), [53, 57, 60], 'the rounds did not hear it');
+  assert.deepEqual(kept(strike(38, 1, 0.9), strike(43, 1, 0.9), ...chord), [38, 53, 57, 60], 'only the lowest one');
+  assert.deepEqual(kept(strike(38, 1.3, 0.9), ...chord), [53, 57, 60], 'struck with the chord');
+});
