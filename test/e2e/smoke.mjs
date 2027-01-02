@@ -2154,6 +2154,21 @@ const PARTS = {
     await computer.waitForSelector('#clear:not([hidden])');
     check(await computer.isHidden('.pair') && await computer.isVisible('.tabs a[href="#clear"]'), 'a computer has both in its row of names');
     await computer.close();
+    // The example: before, and by itself after. What somebody chose by hand stays.
+    const way = () => page.$eval('.cl-example input:checked', (x) => x.value);
+    const playing = (on) => page.waitForFunction((want) => /Pause/.test(document.querySelector('.cl-example .cl-play').textContent) === want, on, { timeout: TIMEOUT });
+    check(await way() === 'before', 'the example begins with the noisy one');
+    await page.click('.cl-example .cl-play');
+    await playing(true);
+    await page.waitForFunction(() => document.querySelector('.cl-example input:checked').value === 'after', null, { timeout: TIMEOUT });
+    await page.click('.cl-example label:has([value="before"])');
+    await page.waitForTimeout(400);
+    check(await way() === 'before', 'after a few seconds it turns to the clear one, and back by hand it stays');
+    await page.evaluate(() => (location.hash = '#chords'));
+    await playing(false);
+    check(true, 'the example stops on another page');
+    await page.evaluate(() => (location.hash = '#clear'));
+    await page.waitForSelector('#clear:not([hidden])');
     const done = () => page.waitForSelector('#clear[data-stage="done"]', { timeout: TIMEOUT });
     const upload = (file) => page.setInputFiles('#cl-file', file);
     const bytes = async (press) => {
@@ -2190,7 +2205,7 @@ const PARTS = {
     check((await painted()) > 0.02, 'the sound is drawn');
     await page.click('#cl-play');
     await page.waitForFunction(() => Number(document.querySelector('#cl-seek').value) > 0.3, null, { timeout: MINUTE });
-    await page.click('.cl-ways label:has([value="before"])');
+    await page.click('.cl-done .cl-ways label:has([value="before"])');
     const then = Number(await page.inputValue('#cl-seek'));
     await page.waitForFunction((t) => Number(document.querySelector('#cl-seek').value) > t + 0.3, then, { timeout: MINUTE });
     check(await page.getAttribute('#cl-play', 'aria-pressed') === 'true', 'Before and After change while it plays');

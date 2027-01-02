@@ -117,5 +117,6 @@ The last page with the old order (typing first, the result far below); since 31 
 
 - One button first, then one picture, *Play* beside *Before / After*, and the gold download: all in sight on a phone without scrolling. What was done is said in words under it; the sliders come after that.
 - The picture is the sound itself: the piano above the line in blue, a singer below it in red (`--voice`). *Before* is grey and as loud as it was, and each column grows out of it into *After*.
+- Before a file is chosen, the empty space under the button shows what the page does: *Hear the difference*, a piano next to a fan, for one tap. It begins with *Before* and turns to *After* by itself after 5 s; a hand on the switch keeps it. Both sides of `vendor/example/clear.mp3` are real: the right one is what this page made of the left one. The drawing is in the page already (`src/ui/clear-example.js`), the sound loads with the tap. Picture and turning are shared with the result (`src/ui/wave.js`).
 - Six names do not fit beside the header's buttons under 72rem: there the menu has them all.
 
